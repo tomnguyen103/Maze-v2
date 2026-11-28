@@ -1,8 +1,8 @@
 import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { identityPath, runVitest } from "./run-vitest-gate.mjs";
-import { identityLines } from "./vitest-gate.mjs";
+import { identityPath, root, runVitest } from "./run-vitest-gate.mjs";
+import { identityLines, integrationLanesArmed } from "./vitest-gate.mjs";
 
 /**
  * Regenerate `scripts/vitest-test-identity.txt` from one full Vitest run with
@@ -10,17 +10,14 @@ import { identityLines } from "./vitest-gate.mjs";
  * the gate compares against. The manifest counts stay a deliberate edit.
  */
 async function main() {
-  if (
-    process.env.RUN_DATABASE_INTEGRATION === "1" ||
-    process.env.RUN_AUDIT_SINK_INTEGRATION === "1"
-  ) {
+  if (integrationLanesArmed(process.env)) {
     throw new Error("Regenerate the identity list with the integration lanes dark.");
   }
   const run = await runVitest();
   if (run.code !== 0 || !run.report) {
     throw new Error(`Vitest exited with code ${run.code}; no list written.`);
   }
-  const lines = identityLines(run.report, resolve(import.meta.dirname, ".."));
+  const lines = identityLines(run.report, root);
   await writeFile(identityPath, `${lines.join("\n")}\n`);
   console.log(`Wrote ${lines.length} test identities to scripts/vitest-test-identity.txt.`);
 }

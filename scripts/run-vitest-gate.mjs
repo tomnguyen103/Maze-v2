@@ -4,16 +4,17 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
-  armedSkippedCount,
   assertCanonicalGateArgs,
   assertTestIdentity,
   assertVitestGate,
   containsWorkerLoss,
+  expectedSkips,
   identityLines,
+  integrationLanesArmed,
   summarizeReport
 } from "./vitest-gate.mjs";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const countPath = join(root, "scripts", "vitest-test-count.json");
 export const identityPath = join(root, "scripts", "vitest-test-identity.txt");
 const vitestPath = join(root, "node_modules", "vitest", "vitest.mjs");
@@ -30,7 +31,7 @@ const MAX_ATTEMPTS = 3;
 
 /** The local Node range the unit gate supports: `>=22.23 <27`. */
 export const NODE_RANGE = { min: [22, 23, 0], maxMajorExclusive: 27 };
-const NODE_RANGE_TEXT = ">=22.23 <27";
+const NODE_RANGE_TEXT = `>=${NODE_RANGE.min[0]}.${NODE_RANGE.min[1]} <${NODE_RANGE.maxMajorExclusive}`;
 
 /**
  * Stop with a message that names the range when the Node version is outside it.
@@ -97,7 +98,14 @@ export async function runVitest({
     const run = await runChild();
     return { ...run, report: await readReport(reportPath) };
   } finally {
-    await rm(reportDirectory, { recursive: true, force: true });
+    try {
+      await rm(reportDirectory, { recursive: true, force: true });
+    } catch (error) {
+      // A failed cleanup must not replace the run result or the run's error.
+      console.error(
+        `Vitest gate could not remove ${reportDirectory}: ${/** @type {Error} */ (error).message}`
+      );
+    }
   }
 
   /** @returns {Promise<{ code: number | null, signal: string | null, output: string, stderr: string, workerLossDetected: boolean }>} */
@@ -123,10 +131,9 @@ export async function runVitest({
         }
       );
 
-      // Two buffers, not one. The summary the gate parses is written to
-      // stdout, but a test that logs to stderr interleaves into the same
-      // stream at arbitrary byte offsets — including in the middle of the
-      // summary line. Merging them reproduced a gate failure on green code.
+      // Two buffers, not one. Stdout feeds only the worker-loss scan; the
+      // counts come from the JSON report. Merging the streams would splice a
+      // stderr fragment into a worker-loss marker.
       let stdout = "";
       let stderr = "";
       let workerLossDetected = false;
@@ -155,8 +162,8 @@ export async function runVitest({
         stderr = `${stderr}${text}`.slice(-OUTPUT_TAIL_LIMIT);
       });
       child.once("error", rejectRun);
-      // `exit` can fire before stdout/stderr have flushed the final summary.
-      // Wait for `close` so the parser sees the complete reporter output.
+      // `exit` can fire before stdout/stderr have flushed. Wait for `close` so
+      // the worker-loss scan sees the complete output.
       child.once("close", (code, signal) =>
         resolveRun({ code, signal, output: stdout, stderr, workerLossDetected })
       );
@@ -165,15 +172,18 @@ export async function runVitest({
 }
 
 /**
- * A child that crashed before it wrote the report leaves no file: that is a
- * null report, not an error. Any other read failure is real.
+ * A child that crashed before it wrote the report leaves no file, or a cut-off
+ * one: both are a null report, so the native-crash retry still runs. Any other
+ * read failure is real.
  *
  * @param {string} reportPath
+ * @returns {Promise<import("./vitest-gate.mjs").VitestReport | null>}
  */
 async function readReport(reportPath) {
   try {
     return JSON.parse(await readFile(reportPath, "utf8"));
   } catch (error) {
+    if (error instanceof SyntaxError) return null;
     if (/** @type {NodeJS.ErrnoException} */ (error).code === "ENOENT") {
       return null;
     }
@@ -189,14 +199,14 @@ async function readReport(reportPath) {
  * The gate retries a run that exits with the native crash code before it prints
  * a summary, up to `MAX_ATTEMPTS` runs in total. Any other failure is final.
  *
- * @param {{ nodeVersion?: string, run?: () => Promise<{ code: number | null, signal: string | null, output: string, stderr?: string, workerLossDetected?: boolean, report?: import("./vitest-gate.mjs").VitestReport | null }>, expected?: { testFiles: number, tests: number, skipped?: number } | null, identity?: string[] | null, armed?: boolean, rootDirectory?: string, logRetry?: (message: string) => void }} options
+ * @param {{ nodeVersion?: string, run?: () => Promise<{ code: number | null, signal: string | null, output: string, stderr?: string, workerLossDetected?: boolean, report?: import("./vitest-gate.mjs").VitestReport | null }>, expected?: { testFiles: number, tests: number, skipped?: number } | null, identity?: string[] | null, env?: Record<string, string | undefined>, rootDirectory?: string, logRetry?: (message: string) => void }} options
  */
 export async function runVitestGate({
   nodeVersion = process.versions.node,
   run = runVitest,
   expected = null,
   identity = null,
-  armed = false,
+  env = {},
   rootDirectory = root,
   logRetry = (message) => console.error(message)
 } = {}) {
@@ -253,11 +263,16 @@ export async function runVitestGate({
       throw new Error(`Vitest exited with ${exitDescription}.`);
     }
 
-    if (identity && result.report) {
+    if (identity) {
       assertTestIdentity({
-        actual: identityLines(result.report, rootDirectory),
+        actual: identityLines(
+          /** @type {import("./vitest-gate.mjs").VitestReport} */ (
+            result.report
+          ),
+          rootDirectory
+        ),
         expected: identity,
-        armed
+        env
       });
     }
 
@@ -267,37 +282,32 @@ export async function runVitestGate({
 
 /**
  * The manifest pins `skipped` for the default configuration, where the
- * database and object-store lanes are dark. An operator who arms those lanes
- * executes the lane-file tests the identity list marks skipped. The armed pin
- * stays strict: it is the count of skips outside the lane files, so one more
- * skipped test still fails.
+ * database and object-store lanes are dark. An operator who arms a lane
+ * executes the tests of that lane's files, which the identity list marks
+ * skipped. The armed pin stays strict: it counts the listed skips of every
+ * lane that is not armed, so one more skipped test still fails.
  *
- * @returns {Promise<{ expected: { testFiles: number, tests: number, skipped: number }, identity: string[], armed: boolean }>}
+ * @returns {Promise<{ expected: { testFiles: number, tests: number, skipped: number }, identity: string[], env: NodeJS.ProcessEnv }>}
  */
 async function expectedForEnv() {
   const manifest = JSON.parse(await readFile(countPath, "utf8"));
   const identity = (await readFile(identityPath, "utf8"))
     .split(/\r?\n/)
     .filter(Boolean);
-  const armed =
-    process.env.RUN_DATABASE_INTEGRATION === "1" ||
-    process.env.RUN_AUDIT_SINK_INTEGRATION === "1";
-  if (!armed) return { expected: manifest, identity, armed };
-  const skipped = armedSkippedCount(identity);
+  const env = process.env;
+  if (!integrationLanesArmed(env)) return { expected: manifest, identity, env };
+  const skipped = expectedSkips(identity, env);
   console.log(
     `Integration lanes are armed, so exactly ${skipped} skipped tests are expected.`
   );
-  return { expected: { ...manifest, skipped }, identity, armed };
+  return { expected: { ...manifest, skipped }, identity, env };
 }
 
 /**
  * @param {{ passed: number, skipped: number, testFiles: number, tests: number, retries: number }} gate
  */
 export function gatePassLine(gate) {
-  const retried =
-    gate.retries > 0
-      ? ` after ${gate.retries} native-crash ${gate.retries === 1 ? "retry" : "retries"}`
-      : "";
+  const retried = ` after ${gate.retries} native-crash ${gate.retries === 1 ? "retry" : "retries"}`;
   return `Vitest gate passed${retried}: ${gate.passed} passed, ${gate.skipped} skipped across ${gate.testFiles} files (${gate.tests} total).`;
 }
 

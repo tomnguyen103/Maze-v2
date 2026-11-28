@@ -1,13 +1,15 @@
 import { EventEmitter } from "node:events";
 import { writeFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import {
-  armedSkippedCount,
   assertCanonicalGateArgs,
   assertTestIdentity,
   assertVitestGate,
+  expectedSkips,
   identityLines,
+  integrationLanesArmed,
+  LANE_RULES,
   parseVitestSummary,
   summarizeReport
 } from "../scripts/vitest-gate.mjs";
@@ -36,18 +38,15 @@ function summary(overrides = {}) {
   };
 }
 
-/** A report with the EXPECTED counts and no per-test rows. */
+/** A report with the EXPECTED counts: 18 skipped tests over 147 files. */
 function countReport() {
-  return {
-    numTotalTests: 1324,
-    numPassedTests: 1306,
-    numFailedTests: 0,
-    numPendingTests: 18,
-    testResults: Array.from({ length: 147 }, (_, index) => ({
-      name: `/repo/tests/file-${index}.test.js`,
-      assertionResults: []
-    }))
-  };
+  return namedReport(
+    Array.from({ length: 1324 }, (_, index) => [
+      `tests/file-${index % 147}.test.js`,
+      `test ${index}`,
+      index < 18 ? "skipped" : "passed"
+    ])
+  );
 }
 
 /**
@@ -326,7 +325,7 @@ describe("native-crash retry", () => {
     const gate = { passed: 9, skipped: 1, testFiles: 2, tests: 10 };
 
     expect(gatePassLine({ ...gate, retries: 0 })).toBe(
-      "Vitest gate passed: 9 passed, 1 skipped across 2 files (10 total)."
+      "Vitest gate passed after 0 native-crash retries: 9 passed, 1 skipped across 2 files (10 total)."
     );
     expect(gatePassLine({ ...gate, retries: 1 })).toContain(
       "passed after 1 native-crash retry:"
@@ -462,11 +461,16 @@ describe("Node range", () => {
   });
 });
 
+const DATABASE_ARMED = {
+  RUN_DATABASE_INTEGRATION: "1",
+  DATABASE_URL: "postgres://runtime"
+};
+
 describe("test identity", () => {
   const rows = /** @type {Array<[string, string, string]>} */ ([
     ["tests/a.test.js", "alpha first", "passed"],
     ["tests/a.test.js", "alpha second", "skipped"],
-    ["tests/b.integration.test.js", "lane test", "skipped"]
+    ["tests/daily-store.integration.test.js", "lane test", "skipped"]
   ]);
   const listed = identityLines(namedReport(rows), "/repo");
 
@@ -474,7 +478,7 @@ describe("test identity", () => {
     expect(listed).toEqual([
       "tests/a.test.js > alpha first",
       "tests/a.test.js > alpha second [skip]",
-      "tests/b.integration.test.js > lane test [skip]"
+      "tests/daily-store.integration.test.js > lane test [skip]"
     ]);
   });
 
@@ -537,17 +541,86 @@ describe("test identity", () => {
       namedReport([
         ["tests/a.test.js", "alpha first", "passed"],
         ["tests/a.test.js", "alpha second", "skipped"],
-        ["tests/b.integration.test.js", "lane test", "passed"]
+        ["tests/daily-store.integration.test.js", "lane test", "passed"]
       ]),
       "/repo"
     );
     expect(() =>
-      assertTestIdentity({ actual: ran, expected: listed, armed: true })
+      assertTestIdentity({ actual: ran, expected: listed, env: DATABASE_ARMED })
     ).not.toThrow();
     expect(() =>
       assertTestIdentity({ actual: ran, expected: listed })
     ).toThrow("lane test");
-    expect(armedSkippedCount(listed)).toBe(1);
+    expect(expectedSkips(listed, DATABASE_ARMED)).toBe(1);
+  });
+
+  it("US-03.3: arms each lane on its own flag and URLs", () => {
+    const audit = "tests/audit-store.integration.test.js > Audit store a [skip]";
+    const sink =
+      "tests/audit-checkpoint-s3.integration.test.js > Audit checkpoint a [skip]";
+    const admin =
+      "tests/financial-facts-race.integration.test.js > Financial a [skip]";
+    const plain = "tests/a.test.js > alpha second [skip]";
+    const lines = [audit, sink, admin, plain];
+    // Dark: nothing runs.
+    expect(expectedSkips(lines, {})).toBe(4);
+    // Only the audit-sink lane: the database lane files stay skipped.
+    expect(
+      expectedSkips(lines, { RUN_AUDIT_SINK_INTEGRATION: "1" })
+    ).toBe(3);
+    // The flag without a URL arms nothing.
+    expect(
+      expectedSkips(lines, { RUN_DATABASE_INTEGRATION: "1" })
+    ).toBe(4);
+    // A runtime URL arms the runtime lane only; the admin lane needs its URL.
+    expect(expectedSkips(lines, DATABASE_ARMED)).toBe(3);
+    // Both lanes armed with every URL.
+    expect(
+      expectedSkips(lines, {
+        ...DATABASE_ARMED,
+        DATABASE_ADMIN_URL: "postgres://admin",
+        RUN_AUDIT_SINK_INTEGRATION: "1"
+      })
+    ).toBe(1);
+  });
+
+  it("US-03.3: a Funnel Counts describe needs the admin URL only where its guard does", () => {
+    const base = "tests/funnel-counts.integration.test.js > ";
+    const lines = [
+      `${base}Funnel Counts on PostgreSQL a [skip]`,
+      `${base}Funnel report on PostgreSQL b [skip]`
+    ];
+    expect(expectedSkips(lines, DATABASE_ARMED)).toBe(1);
+    expect(
+      expectedSkips(lines, { ...DATABASE_ARMED, DATABASE_ADMIN_URL: "x" })
+    ).toBe(0);
+  });
+
+  it("US-03.3: a partly armed run normalizes only the armed lane marks", () => {
+    const actual = [
+      "tests/audit-checkpoint-s3.integration.test.js > Audit checkpoint a",
+      "tests/audit-store.integration.test.js > Audit store a [skip]"
+    ];
+    const expected = actual.map((line) =>
+      line.endsWith("[skip]") ? line : `${line} [skip]`
+    );
+    const env = { RUN_AUDIT_SINK_INTEGRATION: "1" };
+    expect(() => assertTestIdentity({ actual, expected, env })).not.toThrow();
+    expect(() => assertTestIdentity({ actual, expected })).toThrow();
+  });
+
+  it("US-03.3: reports a lane as armed when any lane flag is set", () => {
+    expect(integrationLanesArmed({})).toBe(false);
+    expect(integrationLanesArmed({ RUN_AUDIT_SINK_INTEGRATION: "1" })).toBe(true);
+    expect(integrationLanesArmed({ RUN_DATABASE_INTEGRATION: "1" })).toBe(true);
+  });
+
+  it("US-03.3: holds an arming rule for every lane file", async () => {
+    const files = (await readdir(new URL("../tests", import.meta.url)))
+      .filter((name) => name.endsWith(".integration.test.js"))
+      .map((name) => `tests/${name}`)
+      .sort();
+    expect(Object.keys(LANE_RULES).sort()).toEqual(files);
   });
 
   it("US-03.4: runVitest reads the JSON report the child wrote", async () => {
@@ -565,6 +638,38 @@ describe("test identity", () => {
       writeStderr: () => {}
     });
     expect(result.report?.numTotalTests).toBe(1324);
+  });
+
+  it("US-03.4: a cut-off report is a null report", async () => {
+    const result = await runVitest({
+      spawnProcess: (_executable, args) => {
+        const flag = String(
+          args.find((arg) => arg.startsWith("--outputFile.json="))
+        );
+        writeFileSync(flag.slice("--outputFile.json=".length), '{"numTotal');
+        return fakeChild(["."]);
+      },
+      writeStdout: () => {},
+      writeStderr: () => {}
+    });
+    expect(result.report).toBeNull();
+  });
+
+  it("spawns Vitest with no NODE_OPTIONS in its env", async () => {
+    /** @type {Record<string, string | undefined> | undefined} */
+    let spawnedEnv;
+    await runVitest({
+      spawnProcess: (_executable, _args, options) => {
+        spawnedEnv = /** @type {{ env: Record<string, string | undefined> }} */ (
+          options
+        ).env;
+        return fakeChild(["."]);
+      },
+      writeStdout: () => {},
+      writeStderr: () => {}
+    });
+    expect(spawnedEnv).toBeDefined();
+    expect(spawnedEnv).not.toHaveProperty("NODE_OPTIONS");
   });
 
   it("US-03.4: a child that wrote no report leaves a null report", async () => {

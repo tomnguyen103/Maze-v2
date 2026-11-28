@@ -24,6 +24,8 @@ export function assertCanonicalGateArgs(args) {
   }
 }
 
+const SKIPPED_STATUSES = new Set(["skipped", "pending", "todo", "disabled"]);
+
 /**
  * @typedef {Object} VitestSummary
  * @property {number} testFiles
@@ -60,7 +62,6 @@ export function parseVitestSummary(output) {
  * @property {number} numPassedTests
  * @property {number} numFailedTests
  * @property {number} numPendingTests
- * @property {number} [numTodoTests]
  * @property {Array<{ name: string, assertionResults: Array<{ fullName: string, status: string }> }>} testResults
  */
 
@@ -83,13 +84,16 @@ export function summarizeReport(report) {
     tests: report.numTotalTests,
     passed: report.numPassedTests,
     failed: report.numFailedTests,
-    skipped: report.numPendingTests + (report.numTodoTests ?? 0)
+    // Same source as the identity lines: the per-test statuses.
+    skipped: report.testResults.reduce(
+      (count, file) =>
+        count +
+        file.assertionResults.filter((test) => SKIPPED_STATUSES.has(test.status))
+          .length,
+      0
+    )
   };
 }
-
-const SKIPPED_STATUSES = new Set(["skipped", "pending", "todo", "disabled"]);
-/** A database or object-store lane file: its tests run only on an armed lane. */
-const LANE_FILE_SUFFIX = ".integration.test.js";
 
 /**
  * One line per test, `<file> > <full name>`, sorted by code unit. A test that
@@ -116,30 +120,109 @@ export function identityLines(report, rootDirectory) {
   return lines.sort();
 }
 
+/** A database or object-store lane file: its tests run only on an armed lane. */
+const LANE_FILE_SUFFIX = ".integration.test.js";
+const DATABASE_FLAG = "RUN_DATABASE_INTEGRATION";
+const AUDIT_SINK_FLAG = "RUN_AUDIT_SINK_INTEGRATION";
+
+/** @typedef {{ flag: string, urls: string[] }} LaneRule A lane runs when its flag is `1` and every URL is set. */
+
+/** @type {LaneRule} */
+const DATABASE_RULE = { flag: DATABASE_FLAG, urls: ["DATABASE_URL"] };
+/** @type {LaneRule} */
+const ADMIN_RULE = { flag: DATABASE_FLAG, urls: ["DATABASE_ADMIN_URL"] };
+/** @type {LaneRule} */
+const DATABASE_AND_ADMIN_RULE = {
+  flag: DATABASE_FLAG,
+  urls: ["DATABASE_URL", "DATABASE_ADMIN_URL"]
+};
+
 /**
- * On an armed lane the lane files execute tests the list marks skipped, so the
- * mark of a lane-file line is dropped before the compare.
+ * The arming condition of each lane file, copied from the `runIf` guard at the
+ * top of that file. A function value picks the rule by test name, for a file
+ * whose describe blocks differ. A lane file missing here never counts as run.
+ *
+ * @type {Record<string, LaneRule | ((name: string) => LaneRule)>}
+ */
+export const LANE_RULES = {
+  "tests/access-store.integration.test.js": DATABASE_RULE,
+  "tests/audit-checkpoint-s3.integration.test.js": {
+    flag: AUDIT_SINK_FLAG,
+    urls: []
+  },
+  "tests/audit-store.integration.test.js": DATABASE_RULE,
+  "tests/classroom-rls.integration.test.js": DATABASE_AND_ADMIN_RULE,
+  "tests/daily-store.integration.test.js": DATABASE_RULE,
+  "tests/financial-facts-race.integration.test.js": ADMIN_RULE,
+  "tests/funnel-counts.integration.test.js": (name) =>
+    name.startsWith("Funnel Counts on PostgreSQL")
+      ? DATABASE_RULE
+      : DATABASE_AND_ADMIN_RULE,
+  "tests/learning-journal-store.integration.test.js": DATABASE_RULE,
+  "tests/lifetime-confirm-race.integration.test.js": DATABASE_RULE,
+  "tests/player-store.integration.test.js": DATABASE_RULE,
+  "tests/rbac-store.integration.test.js": DATABASE_RULE
+};
+
+/**
+ * True when any lane flag is set. The identity writer refuses to run then.
+ *
+ * @param {Record<string, string | undefined>} env
+ */
+export function integrationLanesArmed(env) {
+  return env[DATABASE_FLAG] === "1" || env[AUDIT_SINK_FLAG] === "1";
+}
+
+/**
+ * @param {string} line
+ * @returns {[string, string]} the path and the test name of an identity line
+ */
+function splitIdentityLine(line) {
+  const at = line.indexOf(" > ");
+  return at < 0 ? [line, ""] : [line.slice(0, at), line.slice(at + 3)];
+}
+
+/**
+ * True when the line is a lane-file test that the environment arms, so the
+ * test executes and its `[skip]` mark must not count.
+ *
+ * @param {string} line
+ * @param {Record<string, string | undefined>} env
+ */
+function laneTestRuns(line, env) {
+  const [path, name] = splitIdentityLine(line);
+  if (!path.endsWith(LANE_FILE_SUFFIX)) return false;
+  const entry = LANE_RULES[path];
+  if (!entry) return false;
+  const rule = typeof entry === "function" ? entry(name) : entry;
+  return env[rule.flag] === "1" && rule.urls.every((url) => Boolean(env[url]));
+}
+
+/**
+ * The mark of an armed lane-file line is dropped before the compare, because
+ * the armed test runs and passes.
  *
  * @param {string[]} lines
- * @param {boolean} armed
+ * @param {Record<string, string | undefined>} env
  */
-export function normalizeIdentity(lines, armed) {
-  if (!armed) return lines;
+export function normalizeIdentity(lines, env) {
   return lines
     .map((line) =>
-      line.includes(`${LANE_FILE_SUFFIX} > `) ? line.replace(/ \[skip\]$/, "") : line
+      laneTestRuns(line, env) ? line.replace(/ \[skip\]$/, "") : line
     )
     .sort();
 }
 
 /**
- * The skipped count an armed lane must report: every skip outside the lane files.
+ * The skipped count the environment must report: every listed skip except the
+ * tests of a lane whose condition is met.
  *
  * @param {string[]} lines
+ * @param {Record<string, string | undefined>} env
  */
-export function armedSkippedCount(lines) {
+export function expectedSkips(lines, env) {
   return lines.filter(
-    (line) => line.endsWith(" [skip]") && !line.includes(`${LANE_FILE_SUFFIX} > `)
+    (line) => line.endsWith(" [skip]") && !laneTestRuns(line, env)
   ).length;
 }
 
@@ -149,15 +232,15 @@ const IDENTITY_DIFF_LIMIT = 40;
  * Fail when the run's tests differ from the committed identity list. A rename
  * keeps every count equal, which the count pin cannot see.
  *
- * @param {{ actual: string[], expected: string[], armed?: boolean }} input
+ * @param {{ actual: string[], expected: string[], env?: Record<string, string | undefined> }} input
  */
-export function assertTestIdentity({ actual, expected, armed = false }) {
+export function assertTestIdentity({ actual, expected, env = {} }) {
   /** @type {Map<string, number>} */
   const balance = new Map();
-  for (const line of normalizeIdentity(expected, armed)) {
+  for (const line of normalizeIdentity(expected, env)) {
     balance.set(line, (balance.get(line) ?? 0) + 1);
   }
-  for (const line of normalizeIdentity(actual, armed)) {
+  for (const line of normalizeIdentity(actual, env)) {
     balance.set(line, (balance.get(line) ?? 0) - 1);
   }
   /** @type {string[]} */
