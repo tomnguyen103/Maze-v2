@@ -1,3 +1,4 @@
+import { relative } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 
 const WORKER_LOSS_PATTERN = /worker exited unexpectedly/i;
@@ -22,6 +23,8 @@ export function assertCanonicalGateArgs(args) {
     );
   }
 }
+
+const SKIPPED_STATUSES = new Set(["skipped", "pending", "todo", "disabled"]);
 
 /**
  * @typedef {Object} VitestSummary
@@ -54,6 +57,218 @@ export function parseVitestSummary(output) {
 }
 
 /**
+ * @typedef {Object} VitestReport The fields of Vitest's JSON reporter that the gate reads.
+ * @property {number} numTotalTests
+ * @property {number} numPassedTests
+ * @property {number} numFailedTests
+ * @property {number} numPendingTests
+ * @property {Array<{ name: string, assertionResults: Array<{ fullName: string, status: string }> }>} testResults
+ */
+
+/**
+ * Read the counts from Vitest's JSON report, the structured oracle of the gate.
+ *
+ * @param {VitestReport | null | undefined} report
+ * @returns {VitestSummary}
+ */
+export function summarizeReport(report) {
+  if (
+    !report ||
+    !Array.isArray(report.testResults) ||
+    typeof report.numTotalTests !== "number"
+  ) {
+    throw new Error("Vitest did not emit a complete test report.");
+  }
+  return {
+    testFiles: report.testResults.length,
+    tests: report.numTotalTests,
+    passed: report.numPassedTests,
+    failed: report.numFailedTests,
+    // Same source as the identity lines: the per-test statuses.
+    skipped: report.testResults.reduce(
+      (count, file) =>
+        count +
+        file.assertionResults.filter((test) => SKIPPED_STATUSES.has(test.status))
+          .length,
+      0
+    )
+  };
+}
+
+/**
+ * One line per test, `<file> > <full name>`, sorted by code unit. A test that
+ * did not run carries the ` [skip]` mark.
+ *
+ * @param {VitestReport} report
+ * @param {string} rootDirectory
+ * @returns {string[]}
+ */
+export function identityLines(report, rootDirectory) {
+  /** @type {string[]} */
+  const lines = [];
+  for (const file of report.testResults) {
+    const path = relative(rootDirectory, file.name).replaceAll("\\", "/");
+    for (const test of file.assertionResults) {
+      const mark = SKIPPED_STATUSES.has(test.status)
+        ? " [skip]"
+        : test.status === "passed"
+          ? ""
+          : ` [${test.status}]`;
+      lines.push(`${path} > ${test.fullName.replace(/\r?\n/g, " ")}${mark}`);
+    }
+  }
+  return lines.sort();
+}
+
+/** A database or object-store lane file: its tests run only on an armed lane. */
+const LANE_FILE_SUFFIX = ".integration.test.js";
+const DATABASE_FLAG = "RUN_DATABASE_INTEGRATION";
+const AUDIT_SINK_FLAG = "RUN_AUDIT_SINK_INTEGRATION";
+
+/** @typedef {{ flag: string, urls: string[] }} LaneRule A lane runs when its flag is `1` and every URL is set. */
+
+/** @type {LaneRule} */
+const DATABASE_RULE = { flag: DATABASE_FLAG, urls: ["DATABASE_URL"] };
+/** @type {LaneRule} */
+const ADMIN_RULE = { flag: DATABASE_FLAG, urls: ["DATABASE_ADMIN_URL"] };
+/** @type {LaneRule} */
+const DATABASE_AND_ADMIN_RULE = {
+  flag: DATABASE_FLAG,
+  urls: ["DATABASE_URL", "DATABASE_ADMIN_URL"]
+};
+
+/**
+ * The arming condition of each lane file, copied from the `runIf` guard at the
+ * top of that file. A function value picks the rule by test name, for a file
+ * whose describe blocks differ. A lane file missing here never counts as run.
+ *
+ * @type {Record<string, LaneRule | ((name: string) => LaneRule)>}
+ */
+export const LANE_RULES = {
+  "tests/access-store.integration.test.js": DATABASE_RULE,
+  "tests/audit-checkpoint-s3.integration.test.js": {
+    flag: AUDIT_SINK_FLAG,
+    urls: []
+  },
+  "tests/audit-store.integration.test.js": DATABASE_RULE,
+  "tests/classroom-rls.integration.test.js": DATABASE_AND_ADMIN_RULE,
+  "tests/daily-store.integration.test.js": DATABASE_RULE,
+  "tests/financial-facts-race.integration.test.js": ADMIN_RULE,
+  "tests/funnel-counts.integration.test.js": (name) =>
+    name.startsWith("Funnel Counts on PostgreSQL")
+      ? DATABASE_RULE
+      : DATABASE_AND_ADMIN_RULE,
+  "tests/learning-journal-store.integration.test.js": DATABASE_RULE,
+  "tests/lifetime-confirm-race.integration.test.js": DATABASE_RULE,
+  "tests/player-store.integration.test.js": DATABASE_RULE,
+  "tests/rbac-store.integration.test.js": DATABASE_RULE
+};
+
+/**
+ * True when any lane flag is set. The identity writer refuses to run then.
+ *
+ * @param {Record<string, string | undefined>} env
+ */
+export function integrationLanesArmed(env) {
+  return env[DATABASE_FLAG] === "1" || env[AUDIT_SINK_FLAG] === "1";
+}
+
+/**
+ * @param {string} line
+ * @returns {[string, string]} the path and the test name of an identity line
+ */
+function splitIdentityLine(line) {
+  const at = line.indexOf(" > ");
+  return at < 0 ? [line, ""] : [line.slice(0, at), line.slice(at + 3)];
+}
+
+/**
+ * True when the line is a lane-file test that the environment arms, so the
+ * test executes and its `[skip]` mark must not count.
+ *
+ * @param {string} line
+ * @param {Record<string, string | undefined>} env
+ */
+function laneTestRuns(line, env) {
+  const [path, name] = splitIdentityLine(line);
+  if (!path.endsWith(LANE_FILE_SUFFIX)) return false;
+  const entry = LANE_RULES[path];
+  if (!entry) return false;
+  const rule = typeof entry === "function" ? entry(name) : entry;
+  return env[rule.flag] === "1" && rule.urls.every((url) => Boolean(env[url]));
+}
+
+/**
+ * The mark of an armed lane-file line is dropped before the compare, because
+ * the armed test runs and passes.
+ *
+ * @param {string[]} lines
+ * @param {Record<string, string | undefined>} env
+ */
+export function normalizeIdentity(lines, env) {
+  return lines
+    .map((line) =>
+      laneTestRuns(line, env) ? line.replace(/ \[skip\]$/, "") : line
+    )
+    .sort();
+}
+
+/**
+ * The skipped count the environment must report: every listed skip except the
+ * tests of a lane whose condition is met.
+ *
+ * @param {string[]} lines
+ * @param {Record<string, string | undefined>} env
+ */
+export function expectedSkips(lines, env) {
+  return lines.filter(
+    (line) => line.endsWith(" [skip]") && !laneTestRuns(line, env)
+  ).length;
+}
+
+const IDENTITY_DIFF_LIMIT = 40;
+
+/**
+ * Fail when the run's tests differ from the committed identity list. A rename
+ * keeps every count equal, which the count pin cannot see.
+ *
+ * @param {{ actual: string[], expected: string[], env?: Record<string, string | undefined> }} input
+ */
+export function assertTestIdentity({ actual, expected, env = {} }) {
+  /** @type {Map<string, number>} */
+  const balance = new Map();
+  for (const line of normalizeIdentity(expected, env)) {
+    balance.set(line, (balance.get(line) ?? 0) + 1);
+  }
+  for (const line of normalizeIdentity(actual, env)) {
+    balance.set(line, (balance.get(line) ?? 0) - 1);
+  }
+  /** @type {string[]} */
+  const removed = [];
+  /** @type {string[]} */
+  const added = [];
+  for (const [line, count] of balance) {
+    for (let i = 0; i < Math.abs(count); i += 1) {
+      (count > 0 ? removed : added).push(line);
+    }
+  }
+  if (removed.length === 0 && added.length === 0) return;
+  /** @param {string} sign @param {string[]} lines */
+  const show = (sign, lines) => [
+    ...lines.sort().slice(0, IDENTITY_DIFF_LIMIT).map((line) => `${sign} ${line}`),
+    ...(lines.length > IDENTITY_DIFF_LIMIT
+      ? [`${sign} ... ${lines.length - IDENTITY_DIFF_LIMIT} more`]
+      : [])
+  ];
+  throw new Error(
+    `The test identity list differs from the run (${removed.length} removed, ${added.length} added). Run \`npm run test:identity\` to regenerate it after a deliberate change.\n${[
+      ...show("-", removed),
+      ...show("+", added)
+    ].join("\n")}`
+  );
+}
+
+/**
  * @param {string} output
  * @param {string} label
  */
@@ -82,7 +297,7 @@ function parseSummaryLine(output, label) {
 }
 
 /**
- * @param {{ summary: VitestSummary, output: string, stderr?: string, expected: { testFiles: number, tests: number, skipped?: number | null, maxSkipped?: number }, workerLossDetected?: boolean }} input
+ * @param {{ summary: VitestSummary, output: string, stderr?: string, expected: { testFiles: number, tests: number, skipped?: number }, workerLossDetected?: boolean }} input
  */
 export function assertVitestGate({
   summary,
@@ -117,31 +332,19 @@ export function assertVitestGate({
     );
   }
 
-  // `null` means the caller has declared the pin inapplicable to this run —
-  // an armed integration lane executes tests the manifest counts as skipped.
-  // `undefined` means the manifest simply has no pin, which is the hole this
-  // check exists to close: a green run once printed "gate passed" while 18
-  // tests never executed.
-  if (expected.skipped === undefined) {
+  // The pin is a number in every configuration. An armed integration lane
+  // passes its own strict number, so one more skip fails there too. A missing
+  // pin is the hole this check closes: a green run once printed "gate passed"
+  // while 18 tests never executed.
+  if (typeof expected.skipped !== "number") {
     throw new Error(
       "The test-count manifest must pin `skipped`. Without it a run can move tests from executed to skipped and still report a passing gate."
     );
   }
 
-  if (expected.skipped !== null && summary.skipped !== expected.skipped) {
+  if (summary.skipped !== expected.skipped) {
     throw new Error(
       `Vitest expected ${expected.skipped} skipped tests, received ${summary.skipped}.`
-    );
-  }
-
-  // With the pin opted out, the count still cannot grow: arming a lane can
-  // only move tests from skipped to executed, never the other way.
-  if (
-    typeof expected.maxSkipped === "number" &&
-    summary.skipped > expected.maxSkipped
-  ) {
-    throw new Error(
-      `Vitest expected at most ${expected.maxSkipped} skipped tests, received ${summary.skipped}.`
     );
   }
 

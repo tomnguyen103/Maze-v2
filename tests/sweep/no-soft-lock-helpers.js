@@ -1,0 +1,363 @@
+import { expect } from "vitest";
+import { applyAction, createRun } from "../../src/game/game-session.js";
+import { normalizeKnownRunRuleset } from "../../src/game/run-ruleset.js";
+import {
+  QUEST_LEVELS,
+  getLabyrinthConfig
+} from "../../src/questions/quest-levels.js";
+
+// Shared by tests/no-soft-lock.test.js (the gate sample) and
+// tests/sweep/no-soft-lock.sweep.test.js (the exhaustive cases).
+
+/** @typedef {ReturnType<typeof createRun>} TestRun */
+/** @typedef {[row: number, col: number, mask: number, phase: number]} OracleState */
+
+export const LABYRINTH_COUNT = 20;
+export const MOVES = /** @type {const} */ ([
+  ["up", -1, 0],
+  ["right", 0, 1],
+  ["down", 1, 0],
+  ["left", 0, -1]
+]);
+
+/**
+ * Exact state oracle for US-01. A state is (position, Echo mask, Tide phase).
+ * Forward search over-approximates play: a Pulse may flip the Tide phase at
+ * any time. Rescue search uses Move edges only, so it under-approximates play.
+ * A state that the forward search reaches and the rescue search misses is a
+ * trap.
+ *
+ * @param {TestRun} run
+ */
+export function exploreStates(run) {
+  const revision = run.ruleset.revision;
+  const width = run.labyrinth[0].length;
+  const key = (/** @type {number} */ row, /** @type {number} */ col) =>
+    row * width + col;
+  const echoKeys = run.echoes.map((echo) => key(echo.row, echo.col));
+  const fullMask = (1 << echoKeys.length) - 1;
+  const windways = new Map(
+    revision.startsWith("windways-")
+      ? run.windways.map((windway) => [
+          key(windway.source.row, windway.source.col),
+          windway.destination
+        ])
+      : []
+  );
+  const bridges = revision === "echo-bridges-v1" ? run.echoBridges : [];
+  const tides = revision === "tide-doors-v1" ? run.tideDoors : [];
+  const isPassage = (/** @type {number} */ row, /** @type {number} */ col) =>
+    run.labyrinth[row]?.[col] === 1;
+
+  /**
+   * @param {{ from: { row: number, col: number }, to: { row: number, col: number } }[]} shortcuts
+   * @param {(shortcut: any) => boolean} isOpen
+   * @param {number} row
+   * @param {number} col
+   * @param {number} wallRow
+   * @param {number} wallCol
+   */
+  const crossing = (shortcuts, isOpen, row, col, wallRow, wallCol) => {
+    for (const shortcut of shortcuts) {
+      if (!isOpen(shortcut)) continue;
+      const midRow = (shortcut.from.row + shortcut.to.row) / 2;
+      const midCol = (shortcut.from.col + shortcut.to.col) / 2;
+      if (midRow !== wallRow || midCol !== wallCol) continue;
+      if (shortcut.from.row === row && shortcut.from.col === col) return shortcut.to;
+      if (shortcut.to.row === row && shortcut.to.col === col) return shortcut.from;
+    }
+    return null;
+  };
+
+  /** @returns {OracleState | null} */
+  const move = (
+    /** @type {OracleState} */ [row, col, mask, phase],
+    /** @type {number} */ dRow,
+    /** @type {number} */ dCol
+  ) => {
+    const targetRow = row + dRow;
+    const targetCol = col + dCol;
+    const bridge = crossing(
+      bridges,
+      (shortcut) => ((mask >> shortcut.echoIndex) & 1) === 1,
+      row,
+      col,
+      targetRow,
+      targetCol
+    );
+    const tide = crossing(
+      tides,
+      (shortcut) => (phase === 0 ? shortcut.open : !shortcut.open),
+      row,
+      col,
+      targetRow,
+      targetCol
+    );
+    if (!isPassage(targetRow, targetCol) && !bridge && !tide) return null;
+    const windway = windways.get(key(targetRow, targetCol));
+    if (!bridge && !tide && windway && !isPassage(windway.row, windway.col)) {
+      return null;
+    }
+    const destination = bridge ?? tide ?? windway ?? { row: targetRow, col: targetCol };
+    const echoIndex = echoKeys.indexOf(key(destination.row, destination.col));
+    const nextMask = echoIndex >= 0 ? mask | (1 << echoIndex) : mask;
+    return [destination.row, destination.col, nextMask, tides.length > 0 ? 1 - phase : 0];
+  };
+
+  const stateKey = (/** @type {OracleState} */ [row, col, mask, phase]) =>
+    (key(row, col) * 512 + mask) * 2 + phase;
+  /** @type {OracleState} */
+  const start = [run.explorer.row, run.explorer.col, 0, 0];
+  /** @type {Map<number, { state: OracleState, parent: number | null, direction: string | null }>} */
+  const seen = new Map([[stateKey(start), { state: start, parent: null, direction: null }]]);
+  /** @type {Map<number, number[]>} */
+  const predecessors = new Map();
+  const queue = [start];
+  /** @type {number[]} */
+  const wins = [];
+
+  for (let index = 0; index < queue.length; index += 1) {
+    const state = queue[index];
+    const current = stateKey(state);
+    if (state[2] === fullMask && state[0] === run.gate.row && state[1] === run.gate.col) {
+      wins.push(current);
+      continue;
+    }
+    for (const [direction, dRow, dCol] of MOVES) {
+      const next = move(state, dRow, dCol);
+      if (!next) continue;
+      const nextKey = stateKey(next);
+      const list = predecessors.get(nextKey) ?? [];
+      list.push(current);
+      predecessors.set(nextKey, list);
+      if (!seen.has(nextKey)) {
+        seen.set(nextKey, { state: next, parent: current, direction });
+        queue.push(next);
+      }
+    }
+    if (tides.length > 0) {
+      /** @type {OracleState} */
+      const pulsed = [state[0], state[1], state[2], 1 - state[3]];
+      const pulsedKey = stateKey(pulsed);
+      if (!seen.has(pulsedKey)) {
+        seen.set(pulsedKey, { state: pulsed, parent: current, direction: null });
+        queue.push(pulsed);
+      }
+    }
+  }
+
+  const rescued = new Set(wins);
+  const rescueQueue = [...wins];
+  for (let index = 0; index < rescueQueue.length; index += 1) {
+    for (const previous of predecessors.get(rescueQueue[index]) ?? []) {
+      if (!rescued.has(previous)) {
+        rescued.add(previous);
+        rescueQueue.push(previous);
+      }
+    }
+  }
+
+  for (const [trapKey, entry] of seen) {
+    if (rescued.has(trapKey)) continue;
+    /** @type {string[]} */
+    const path = [];
+    for (let at = seen.get(trapKey); at?.parent !== null && at; at = seen.get(at.parent)) {
+      path.unshift(at.direction ?? "pulse");
+    }
+    return { trap: entry.state, path, states: seen.size };
+  }
+  return { trap: null, path: [], states: seen.size };
+}
+
+export const WINDWAYS_V1 = normalizeKnownRunRuleset({
+  atlasRegionId: "developing",
+  revision: "windways-v1"
+});
+
+/**
+ * Every shipped Labyrinth configuration, grouped by ruleset and board size.
+ *
+ * @param {(labyrinthNumber: number) => { atlasRegionId: string, revision: string, label: string }} rulesetFor
+ */
+export function shippedConfigsBySize(rulesetFor) {
+  /** @type {Map<string, { ruleset: any, size: number, configs: { levelId: string, labyrinthNumber: number, config: any }[] }>} */
+  const groups = new Map();
+  for (let labyrinthNumber = 1; labyrinthNumber <= LABYRINTH_COUNT; labyrinthNumber += 1) {
+    const ruleset = rulesetFor(labyrinthNumber);
+    for (const level of QUEST_LEVELS) {
+      const config = getLabyrinthConfig(level.id, labyrinthNumber);
+      const groupKey = `${ruleset.revision}|${ruleset.atlasRegionId}|${config.size}`;
+      const group = groups.get(groupKey) ?? { ruleset, size: config.size, configs: [] };
+      group.configs.push({ levelId: level.id, labyrinthNumber, config });
+      groups.set(groupKey, group);
+    }
+  }
+  return [...groups.values()];
+}
+
+/**
+ * @param {ReturnType<typeof shippedConfigsBySize>} groups
+ * @param {number} seedsPerSize
+ */
+export function sweep(groups, seedsPerSize) {
+  /** @type {string[]} */
+  const traps = [];
+  let runs = 0;
+  for (const group of groups) {
+    for (let seedIndex = 0; seedIndex < seedsPerSize; seedIndex += 1) {
+      const { levelId, labyrinthNumber, config } =
+        group.configs[seedIndex % group.configs.length];
+      const seed = `NSL-${levelId}-${labyrinthNumber}-${seedIndex}`;
+      const run = createRun(seed, { ...config, ruleset: group.ruleset });
+      runs += 1;
+      const { trap } = exploreStates(run);
+      if (trap) {
+        traps.push(
+          `${group.ruleset.revision} size ${group.size} seed ${seed} trap ${JSON.stringify(trap)}`
+        );
+      }
+    }
+  }
+  return { traps, runs };
+}
+
+/**
+ * Real engine search for US-01. Each state is a Run that `applyAction` returns.
+ * The search removes Wardens, because a Warden never changes which tile a Move
+ * reaches. A Gate Warden Challenge gets one correct answer, which is the
+ * shortest rescue. A Pulse turns the Tide, so the search expands it where Tide
+ * Doors exist. A state that reaches no won state is a trap.
+ *
+ * @param {TestRun} start
+ */
+export function engineTrap(start) {
+  /** @param {TestRun} run */
+  const stateKey = (run) =>
+    JSON.stringify([
+      run.explorer.row,
+      run.explorer.col,
+      run.echoes.map((echo) => echo.collected),
+      run.gate,
+      run.tideDoors.map((door) => door.open),
+      run.echoBridges,
+      run.status,
+      Boolean(run.challenge),
+      run.pulses
+    ]);
+  /** @type {Map<string, TestRun>} */
+  const states = new Map([[stateKey(start), start]]);
+  /** @type {Map<string, string[]>} */
+  const parents = new Map();
+  const queue = [start];
+  /** @param {TestRun} run */
+  const successors = (run) => {
+    if (run.status === "challenge") {
+      const asked = applyAction(run, {
+        type: "provide-question",
+        question: {
+          id: "engine-check",
+          prompt: "Engine check",
+          choices: [{ id: "a", label: "A" }],
+          answerId: "a",
+          explanation: "Engine check.",
+          hint: "Engine check.",
+          difficultyBand: "beginner",
+          topicId: "engine-check",
+          learningObjectiveId: "engine-check"
+        }
+      });
+      return [applyAction(asked, { type: "answer-question", answerId: "a" })];
+    }
+    if (run.status !== "active") return [];
+    const moves = MOVES.map(([direction]) =>
+      applyAction(run, {
+        type: "move",
+        direction: /** @type {import("../../src/game/game-session.js").Direction} */ (direction)
+      })
+    );
+    // Without Tide Doors a Pulse opens no path: it spends a Pulse and moves only removed Wardens.
+    return run.pulses > 0 && run.tideDoors.length > 0
+      ? [...moves, applyAction(run, { type: "pulse" })]
+      : moves;
+  };
+  while (queue.length > 0) {
+    const run = /** @type {TestRun} */ (queue.shift());
+    const key = stateKey(run);
+    for (const next of successors(run)) {
+      const nextKey = stateKey(next);
+      parents.set(nextKey, [...(parents.get(nextKey) ?? []), key]);
+      if (!states.has(nextKey)) {
+        states.set(nextKey, next);
+        queue.push(next);
+      }
+    }
+  }
+  const rescued = new Set(
+    [...states].filter(([, run]) => run.status === "won").map(([key]) => key)
+  );
+  const pending = [...rescued];
+  while (pending.length > 0) {
+    for (const parent of parents.get(/** @type {string} */ (pending.pop())) ?? []) {
+      if (rescued.has(parent)) continue;
+      rescued.add(parent);
+      pending.push(parent);
+    }
+  }
+  return {
+    won: rescued.size > 0,
+    trap: [...states.keys()].find((key) => !rescued.has(key)) ?? null,
+    challenged: [...states.values()].some((run) => run.status === "challenge")
+  };
+}
+
+/**
+ * The gate sample of one revision for the engine cross-check: the first
+ * configuration of each size group, plus the first Gate Warden milestone
+ * configuration (Labyrinth % 4 === 0) of the smallest size group that has one.
+ * The milestone makes the Challenge branch of `engineTrap` run; the smallest
+ * board keeps the exhaustive search inside the gate budget.
+ *
+ * @param {ReturnType<typeof shippedConfigsBySize>} groups the size groups of one revision
+ * @returns {Array<{ group: ReturnType<typeof shippedConfigsBySize>[number], configs: ReturnType<typeof shippedConfigsBySize>[number]["configs"] }>}
+ */
+export function engineSampleConfigs(groups) {
+  const bySize = [...groups].sort((left, right) => left.size - right.size);
+  const milestoneGroup = bySize.find((group) =>
+    group.configs.some(({ labyrinthNumber }) => labyrinthNumber % 4 === 0)
+  );
+  return bySize.map((group) => {
+    const milestone =
+      group === milestoneGroup
+        ? group.configs.find(({ labyrinthNumber }) => labyrinthNumber % 4 === 0)
+        : undefined;
+    return {
+      group,
+      configs: milestone && milestone !== group.configs[0] ? [group.configs[0], milestone] : [group.configs[0]]
+    };
+  });
+}
+
+/**
+ * Plays the real engine search on each configuration of one size group and
+ * returns the trap lines and the count of searches that reached a Challenge.
+ *
+ * @param {ReturnType<typeof shippedConfigsBySize>[number]} group
+ * @param {ReturnType<typeof shippedConfigsBySize>[number]["configs"]} configs
+ * @returns {{ traps: string[], challenges: number }}
+ */
+export function engineCrossCheck(group, configs) {
+  /** @type {string[]} */
+  const traps = [];
+  let challenges = 0;
+  for (const { levelId, labyrinthNumber, config } of configs) {
+    const seed = `ENGINE-${levelId}-${labyrinthNumber}`;
+    const run = createRun(seed, { ...config, ruleset: group.ruleset });
+    const result = engineTrap({ ...run, wardens: [] });
+    expect(result.won).toBe(true);
+    if (result.challenged) challenges += 1;
+    if (result.trap) {
+      traps.push(`${group.ruleset.revision} size ${group.size} seed ${seed} ${result.trap}`);
+    }
+  }
+  return { traps, challenges };
+}
