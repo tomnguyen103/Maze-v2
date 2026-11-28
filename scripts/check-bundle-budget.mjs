@@ -1,11 +1,9 @@
 import { readFile, readdir } from "node:fs/promises";
 import process from "node:process";
-import { URL } from "node:url";
+import { URL, fileURLToPath, pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 
-const assetsDirectory = new URL("../dist/assets/", import.meta.url);
-const files = await readdir(assetsDirectory);
-const budgets = [
+export const budgets = [
   { label: "landing JavaScript", prefix: "index-", suffix: ".js", maxKb: 8 },
   // Every chunk an Explorer downloads to start a Run, summed. Measuring
   // `main-` alone let the two heaviest pieces — the engine and the renderer —
@@ -162,62 +160,130 @@ const budgets = [
     suffix: ".js",
     maxKb: 120,
     optional: true
-  }
+  },
+  // Every JavaScript chunk that no row above holds. A new chunk lands here
+  // until it gets its own row, so no chunk ships unmeasured. The limit is the
+  // measured sum plus 5%, rounded up to 0.01 KB: 80.39 KB measured on 2026-11-28.
+  { label: "Other JavaScript", others: true, suffix: ".js", maxKb: 84.42 }
 ];
 
-let failed = false;
-for (const budget of budgets) {
-  // A budget may name several prefixes: what matters to a player is the total
-  // they wait for, not how the bundler happened to split it.
-  const prefixes = budget.prefixes ?? [budget.prefix];
-  // Every asset per prefix counts: a `?retry=1` import emits a second chunk with the same prefix.
-  const matched = prefixes.map((prefix) =>
-    files.filter(
-      (candidate) =>
-        candidate.startsWith(prefix) && candidate.endsWith(budget.suffix)
-    )
-  );
-  if (matched.some((group) => group.length === 0)) {
-    if (budget.optional) {
-      process.stdout.write(`SKIP ${budget.label}: not built
-`);
-      continue;
+/**
+ * Hash key of a chunk: its bytes without the `sourceMappingURL` line, so two
+ * chunks that differ only in that comment count one time.
+ *
+ * @param {Buffer} bytes
+ */
+function contentKey(bytes) {
+  return bytes
+    .toString("utf8")
+    .replace(/^\/\/# sourceMappingURL=.*$/gm, "")
+    .trimEnd();
+}
+
+/**
+ * Measures every budget row against the chunks in one directory. A row sums
+ * every chunk that matches one of its prefixes; chunks with equal content
+ * count one time. The `others` row sums each chunk no other row holds.
+ *
+ * @param {string} directory
+ * @param {Array<any>} [rows]
+ * @returns {Promise<Array<{ label: string, gzipKb: number, maxKb: number, status: "pass" | "over" | "skip" }>>}
+ */
+export async function measureBundle(directory, rows = budgets) {
+  const names = await readdir(directory);
+  const held = new Set();
+  /** @param {string[]} chosen */
+  const sumGzip = async (chosen) => {
+    const seen = new Set();
+    let gzipKb = 0;
+    for (const file of chosen) {
+      const bytes = await readFile(`${directory}/${file}`);
+      const key = contentKey(bytes);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      gzipKb += gzipSync(bytes).byteLength / 1024;
     }
-    const missing = prefixes.filter((_, at) => matched[at].length === 0);
-    throw new Error(
-      `Could not find ${budget.label} in dist/assets (${missing.join(", ")}).`
+    return gzipKb;
+  };
+  /** @type {Array<{ label: string, gzipKb: number, maxKb: number, status: "pass" | "over" | "skip" }>} */
+  const results = [];
+  for (const budget of rows.filter((row) => !row.others)) {
+    /** @type {string[]} */
+    const prefixes = budget.prefixes ?? [budget.prefix];
+    const matched = prefixes.map((prefix) =>
+      names.filter(
+        (name) => name.startsWith(prefix) && name.endsWith(budget.suffix)
+      )
     );
-  }
-  // Each retry duplicate is a separate download, so it faces the row limit alone.
-  // Prefixes of one row sum (total wait); duplicates under one prefix do not.
-  let gzipKb = 0;
-  for (const group of matched) {
-    let largest = 0;
-    for (const file of group) {
-      const bytes = await readFile(new URL(file, assetsDirectory));
-      largest = Math.max(largest, gzipSync(bytes).byteLength / 1024);
+    if (matched.some((group) => group.length === 0)) {
+      if (budget.optional) {
+        results.push({ label: budget.label, gzipKb: 0, maxKb: budget.maxKb, status: "skip" });
+        continue;
+      }
+      const missing = prefixes.filter((_, at) => matched[at].length === 0);
+      throw new Error(
+        `Could not find ${budget.label} in dist/assets (${missing.join(", ")}).`
+      );
     }
-    gzipKb += largest;
+    const chosen = matched.flat();
+    for (const file of chosen) held.add(file);
+    const gzipKb = await sumGzip(chosen);
+    results.push({
+      label: budget.label,
+      gzipKb,
+      maxKb: budget.maxKb,
+      status: gzipKb > budget.maxKb ? "over" : "pass"
+    });
   }
-  const result = `${budget.label}: ${gzipKb.toFixed(2)} KB gzip / ${budget.maxKb} KB`;
-  if (gzipKb > budget.maxKb) {
-    failed = true;
-    process.stderr.write(`OVER ${result}\n`);
-  } else {
-    process.stdout.write(`PASS ${result}\n`);
+  for (const budget of rows.filter((row) => row.others)) {
+    // Rows held by a prefix of another row are not "other", whatever their suffix.
+    const rest = names.filter(
+      (name) => name.endsWith(budget.suffix) && !held.has(name)
+    );
+    const gzipKb = await sumGzip(rest);
+    results.push({
+      label: budget.label,
+      gzipKb,
+      maxKb: budget.maxKb,
+      status: gzipKb > budget.maxKb ? "over" : "pass"
+    });
+  }
+  return results;
+}
+
+async function main() {
+  const assetsDirectory = new URL("../dist/assets/", import.meta.url);
+  const files = await readdir(assetsDirectory);
+  let failed = false;
+  for (const row of await measureBundle(fileURLToPath(assetsDirectory))) {
+    const result = `${row.label}: ${row.gzipKb.toFixed(2)} KB gzip / ${row.maxKb} KB`;
+    if (row.status === "skip") {
+      process.stdout.write(`SKIP ${row.label}: not built
+`);
+    } else if (row.status === "over") {
+      failed = true;
+      process.stderr.write(`OVER ${result}
+`);
+    } else {
+      process.stdout.write(`PASS ${result}
+`);
+    }
+  }
+  // index.html loads the entry chunk. A dynamic-import preload map that names
+  // it again adds a <link rel="modulepreload"> that is never used.
+  for (const file of files.filter((name) => name.endsWith(".js"))) {
+    const source = await readFile(new URL(file, assetsDirectory), "utf8");
+    if (/"assets\/index-[^"]*\.js"/.test(source)) {
+      failed = true;
+      process.stderr.write(`PRELOAD ${file} lists the entry chunk in its preload map
+`);
+    }
+  }
+  if (failed) {
+    process.exitCode = 1;
   }
 }
 
-// index.html loads the entry chunk. A dynamic-import preload map that names
-// it again adds a <link rel="modulepreload"> that is never used.
-for (const file of files.filter((name) => name.endsWith(".js"))) {
-  const source = await readFile(new URL(file, assetsDirectory), "utf8");
-  if (/"assets\/index-[^"]*\.js"/.test(source)) {
-    failed = true;
-    process.stderr.write(`PRELOAD ${file} lists the entry chunk in its preload map\n`);
-  }
-}
-
-if (failed) {
-  process.exitCode = 1;
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await main();
 }
