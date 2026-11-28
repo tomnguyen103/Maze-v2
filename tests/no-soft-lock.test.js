@@ -15,6 +15,8 @@ import {
 import {
   LABYRINTH_COUNT,
   WINDWAYS_V1,
+  engineCrossCheck,
+  engineSampleConfigs,
   engineTrap,
   exploreStates,
   shippedConfigsBySize,
@@ -24,10 +26,10 @@ import {
 /** @typedef {ReturnType<typeof createRun>} TestRun */
 /** @typedef {[row: number, col: number, mask: number, phase: number]} OracleState */
 
-// Gate sample: 20 seeds per size, and one configuration per size for the real
-// engine search. `npm run sweep` runs 300 seeds and every configuration
-// (tests/sweep/no-soft-lock.sweep.test.js). The sample is about 20 Runs per
-// ruleset size, measured under 30 s for this file.
+// Gate sample: 20 seeds per size. The real engine search takes the first
+// configuration and each Gate Warden milestone configuration per size.
+// `npm run sweep` runs 300 seeds and every configuration
+// (tests/sweep/no-soft-lock.sweep.test.js). The file measures about 45 s.
 const SEEDS_PER_SIZE = 20;
 
 describe("US-01 no trapped Labyrinth", () => {
@@ -125,17 +127,9 @@ describe("US-01 real engine cross-check", () => {
   it.each([...new Set(revisions.map((group) => group.ruleset.revision))])(
     "US-01.1: applyAction leaves no trapped state in %s",
     (revision) => {
-      /** @type {string[]} */
-      const traps = [];
-      for (const group of revisions.filter((item) => item.ruleset.revision === revision)) {
-        for (const { levelId, labyrinthNumber, config } of group.configs.slice(0, 1)) {
-          const seed = `ENGINE-${levelId}-${labyrinthNumber}`;
-          const run = createRun(seed, { ...config, ruleset: group.ruleset });
-          const result = engineTrap({ ...run, wardens: [] });
-          expect(result.won).toBe(true);
-          if (result.trap) traps.push(`${revision} size ${group.size} seed ${seed} ${result.trap}`);
-        }
-      }
+      const traps = revisions
+        .filter((item) => item.ruleset.revision === revision)
+        .flatMap((group) => engineCrossCheck(group, engineSampleConfigs(group)));
       expect(traps).toEqual([]);
     },
     // The search is exhaustive: tide-doors-v1 takes about 50 s alone and slower under the full gate.

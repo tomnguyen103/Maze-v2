@@ -1,3 +1,4 @@
+import { expect } from "vitest";
 import { applyAction, createRun } from "../../src/game/game-session.js";
 import { normalizeKnownRunRuleset } from "../../src/game/run-ruleset.js";
 import {
@@ -220,7 +221,6 @@ export function sweep(groups, seedsPerSize) {
   return { traps, runs };
 }
 
-
 /**
  * Real engine search for US-01. Each state is a Run that `applyAction` returns.
  * The search removes Wardens, because a Warden never changes which tile a Move
@@ -307,4 +307,40 @@ export function engineTrap(start) {
     won: rescued.size > 0,
     trap: [...states.keys()].find((key) => !rescued.has(key)) ?? null
   };
+}
+
+/**
+ * The gate sample of one size group for the engine cross-check: the first
+ * configuration plus every Gate Warden milestone configuration
+ * (Labyrinth % 4 === 0), so the Challenge branch of `engineTrap` runs.
+ *
+ * @param {ReturnType<typeof shippedConfigsBySize>[number]} group
+ */
+export function engineSampleConfigs(group) {
+  return group.configs.filter(
+    ({ labyrinthNumber }, at) => at === 0 || labyrinthNumber % 4 === 0
+  );
+}
+
+/**
+ * Plays the real engine search on each configuration of one size group and
+ * returns the trap lines.
+ *
+ * @param {ReturnType<typeof shippedConfigsBySize>[number]} group
+ * @param {ReturnType<typeof shippedConfigsBySize>[number]["configs"]} configs
+ * @returns {string[]}
+ */
+export function engineCrossCheck(group, configs) {
+  /** @type {string[]} */
+  const traps = [];
+  for (const { levelId, labyrinthNumber, config } of configs) {
+    const seed = `ENGINE-${levelId}-${labyrinthNumber}`;
+    const run = createRun(seed, { ...config, ruleset: group.ruleset });
+    const result = engineTrap({ ...run, wardens: [] });
+    expect(result.won).toBe(true);
+    if (result.trap) {
+      traps.push(`${group.ruleset.revision} size ${group.size} seed ${seed} ${result.trap}`);
+    }
+  }
+  return traps;
 }

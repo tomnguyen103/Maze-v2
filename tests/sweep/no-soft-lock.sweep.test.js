@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { createRun } from "../../src/game/game-session.js";
 import {
   getClassicRunRuleset,
   getQuestRunRuleset
 } from "../../src/game/run-ruleset.js";
 import {
-  engineTrap,
+  engineCrossCheck,
   shippedConfigsBySize,
   sweep
 } from "./no-soft-lock-helpers.js";
@@ -48,17 +47,9 @@ describe("US-01 sweep: real engine cross-check", () => {
   it.each([...new Set(revisions.map((group) => group.ruleset.revision))])(
     "applyAction leaves no trapped state in %s for every configuration",
     (revision) => {
-      /** @type {string[]} */
-      const traps = [];
-      for (const group of revisions.filter((item) => item.ruleset.revision === revision)) {
-        for (const { levelId, labyrinthNumber, config } of group.configs) {
-          const seed = `ENGINE-${levelId}-${labyrinthNumber}`;
-          const run = createRun(seed, { ...config, ruleset: group.ruleset });
-          const result = engineTrap({ ...run, wardens: [] });
-          expect(result.won).toBe(true);
-          if (result.trap) traps.push(`${revision} size ${group.size} seed ${seed} ${result.trap}`);
-        }
-      }
+      const traps = revisions
+        .filter((item) => item.ruleset.revision === revision)
+        .flatMap((group) => engineCrossCheck(group, group.configs));
       expect(traps).toEqual([]);
     },
     600_000
