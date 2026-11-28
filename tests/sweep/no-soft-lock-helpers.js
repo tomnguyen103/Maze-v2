@@ -305,42 +305,59 @@ export function engineTrap(start) {
   }
   return {
     won: rescued.size > 0,
-    trap: [...states.keys()].find((key) => !rescued.has(key)) ?? null
+    trap: [...states.keys()].find((key) => !rescued.has(key)) ?? null,
+    challenged: [...states.values()].some((run) => run.status === "challenge")
   };
 }
 
 /**
- * The gate sample of one size group for the engine cross-check: the first
- * configuration plus every Gate Warden milestone configuration
- * (Labyrinth % 4 === 0), so the Challenge branch of `engineTrap` runs.
+ * The gate sample of one revision for the engine cross-check: the first
+ * configuration of each size group, plus the first Gate Warden milestone
+ * configuration (Labyrinth % 4 === 0) of the smallest size group that has one.
+ * The milestone makes the Challenge branch of `engineTrap` run; the smallest
+ * board keeps the exhaustive search inside the gate budget.
  *
- * @param {ReturnType<typeof shippedConfigsBySize>[number]} group
+ * @param {ReturnType<typeof shippedConfigsBySize>} groups the size groups of one revision
+ * @returns {Array<{ group: ReturnType<typeof shippedConfigsBySize>[number], configs: ReturnType<typeof shippedConfigsBySize>[number]["configs"] }>}
  */
-export function engineSampleConfigs(group) {
-  return group.configs.filter(
-    ({ labyrinthNumber }, at) => at === 0 || labyrinthNumber % 4 === 0
+export function engineSampleConfigs(groups) {
+  const bySize = [...groups].sort((left, right) => left.size - right.size);
+  const milestoneGroup = bySize.find((group) =>
+    group.configs.some(({ labyrinthNumber }) => labyrinthNumber % 4 === 0)
   );
+  return bySize.map((group) => {
+    const milestone =
+      group === milestoneGroup
+        ? group.configs.find(({ labyrinthNumber }) => labyrinthNumber % 4 === 0)
+        : undefined;
+    return {
+      group,
+      configs: milestone && milestone !== group.configs[0] ? [group.configs[0], milestone] : [group.configs[0]]
+    };
+  });
 }
 
 /**
  * Plays the real engine search on each configuration of one size group and
- * returns the trap lines.
+ * returns the trap lines and the count of searches that reached a Challenge.
  *
  * @param {ReturnType<typeof shippedConfigsBySize>[number]} group
  * @param {ReturnType<typeof shippedConfigsBySize>[number]["configs"]} configs
- * @returns {string[]}
+ * @returns {{ traps: string[], challenges: number }}
  */
 export function engineCrossCheck(group, configs) {
   /** @type {string[]} */
   const traps = [];
+  let challenges = 0;
   for (const { levelId, labyrinthNumber, config } of configs) {
     const seed = `ENGINE-${levelId}-${labyrinthNumber}`;
     const run = createRun(seed, { ...config, ruleset: group.ruleset });
     const result = engineTrap({ ...run, wardens: [] });
     expect(result.won).toBe(true);
+    if (result.challenged) challenges += 1;
     if (result.trap) {
       traps.push(`${group.ruleset.revision} size ${group.size} seed ${seed} ${result.trap}`);
     }
   }
-  return traps;
+  return { traps, challenges };
 }

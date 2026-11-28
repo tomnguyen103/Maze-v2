@@ -27,9 +27,9 @@ import {
 /** @typedef {[row: number, col: number, mask: number, phase: number]} OracleState */
 
 // Gate sample: 20 seeds per size. The real engine search takes the first
-// configuration and each Gate Warden milestone configuration per size.
+// configuration per size and one Gate Warden milestone per revision.
 // `npm run sweep` runs 300 seeds and every configuration
-// (tests/sweep/no-soft-lock.sweep.test.js). The file measures about 45 s.
+// (tests/sweep/no-soft-lock.sweep.test.js). The file measures about 28 s.
 const SEEDS_PER_SIZE = 20;
 
 describe("US-01 no trapped Labyrinth", () => {
@@ -127,10 +127,12 @@ describe("US-01 real engine cross-check", () => {
   it.each([...new Set(revisions.map((group) => group.ruleset.revision))])(
     "US-01.1: applyAction leaves no trapped state in %s",
     (revision) => {
-      const traps = revisions
-        .filter((item) => item.ruleset.revision === revision)
-        .flatMap((group) => engineCrossCheck(group, engineSampleConfigs(group)));
-      expect(traps).toEqual([]);
+      const results = engineSampleConfigs(
+        revisions.filter((item) => item.ruleset.revision === revision)
+      ).map(({ group, configs }) => engineCrossCheck(group, configs));
+      expect(results.flatMap((result) => result.traps)).toEqual([]);
+      // Each revision ships Gate Warden milestones, so the sample reaches the Challenge branch.
+      expect(results.reduce((sum, result) => sum + result.challenges, 0)).toBeGreaterThan(0);
     },
     // The search is exhaustive: tide-doors-v1 takes about 50 s alone and slower under the full gate.
     300_000

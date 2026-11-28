@@ -49,7 +49,7 @@ describe("US-01 sweep: real engine cross-check", () => {
     (revision) => {
       const traps = revisions
         .filter((item) => item.ruleset.revision === revision)
-        .flatMap((group) => engineCrossCheck(group, group.configs));
+        .flatMap((group) => engineCrossCheck(group, group.configs).traps);
       expect(traps).toEqual([]);
     },
     600_000
