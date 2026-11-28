@@ -658,6 +658,8 @@ describe("test identity", () => {
   it("spawns Vitest with no NODE_OPTIONS in its env", async () => {
     /** @type {Record<string, string | undefined> | undefined} */
     let spawnedEnv;
+    const previous = process.env.NODE_OPTIONS;
+    process.env.NODE_OPTIONS = "--inspect";
     await runVitest({
       spawnProcess: (_executable, _args, options) => {
         spawnedEnv = /** @type {{ env: Record<string, string | undefined> }} */ (
@@ -667,6 +669,9 @@ describe("test identity", () => {
       },
       writeStdout: () => {},
       writeStderr: () => {}
+    }).finally(() => {
+      if (previous === undefined) delete process.env.NODE_OPTIONS;
+      else process.env.NODE_OPTIONS = previous;
     });
     expect(spawnedEnv).toBeDefined();
     expect(spawnedEnv).not.toHaveProperty("NODE_OPTIONS");

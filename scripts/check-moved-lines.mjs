@@ -19,7 +19,8 @@ export function compareMovedLines(diff) {
   let inHeader = false;
   for (const line of diff.split(/\r?\n/)) {
     if (line.startsWith("diff --git ")) {
-      inSource = / b\/src\//.test(line);
+      // git quotes a header path that holds a non-ASCII byte.
+      inSource = / "?b\/src\//.test(line);
       inHeader = true;
       continue;
     }
@@ -27,7 +28,13 @@ export function compareMovedLines(diff) {
       inHeader = false;
       continue;
     }
-    if (!inSource || inHeader) continue;
+    if (!inSource) continue;
+    if (line.startsWith("Binary files ")) {
+      // A binary change has no lines to compare, so it can never prove a move.
+      balance.set(line, (balance.get(line) ?? 0) - 1);
+      continue;
+    }
+    if (inHeader) continue;
     const sign = line[0];
     if (sign !== "+" && sign !== "-") continue;
     const text = line.slice(1).trim();
@@ -87,7 +94,8 @@ function git(args) {
     maxBuffer: 64 * 1024 * 1024
   });
   if (run.status !== 0) {
-    throw new Error(`git ${args[0]} failed: ${run.stderr.trim()}`);
+    const reason = run.error ? run.error.message : run.stderr?.trim();
+    throw new Error(`git ${args[0]} failed: ${reason}`);
   }
   return run.stdout;
 }

@@ -401,8 +401,8 @@ tests/bundle-budget.test.js > bundle budget US-04.7 pins the game JavaScript row
 tests/bundle-budget.test.js > bundle measure US-03.2 counts two chunks of equal bytes one time, ignoring the sourceMappingURL line
 tests/bundle-budget.test.js > bundle measure US-03.2 sums chunks of one row that differ
 tests/bundle-budget.test.js > bundle measure US-03.3 fails an Other JavaScript chunk over its limit
+tests/bundle-budget.test.js > bundle measure US-03.3 fails on a partly built optional row, so no chunk ships unmeasured
 tests/bundle-budget.test.js > bundle measure US-03.3 keeps a chunk a row holds out of Other JavaScript
-tests/bundle-budget.test.js > bundle measure US-03.3 keeps the matched chunks of a partly built optional row out of Other JavaScript
 tests/bundle-budget.test.js > bundle measure US-03.3 measures a chunk no row holds as Other JavaScript and passes it inside the limit
 tests/campfire-resume-view.test.js > Campfire Resume view names the immutable Learning Deck in the recovery handoff
 tests/can.test.js > can denies an unknown role rather than guessing
@@ -1433,6 +1433,8 @@ tests/moved-lines.test.js > moved-line check US-03.2 passes a pure move between 
 tests/moved-lines.test.js > moved-line check US-03.2 refuses a dirty tree and untracked files under src/ only
 tests/moved-lines.test.js > moved-line check US-03.2 rejects a base that starts with a dash
 tests/moved-lines.test.js > moved-line check US-03.2 skips the file headers of a second file
+tests/moved-lines.test.js > moved-line check US-03.3 fails on a changed binary file under src/
+tests/moved-lines.test.js > moved-line check US-03.3 reads a quoted header of a src/ path
 tests/no-soft-lock.test.js > US-01 no trapped Labyrinth US-01.1/US-01.2: every reachable state of classic-v1 reaches the Gate with every Echo
 tests/no-soft-lock.test.js > US-01 no trapped Labyrinth US-01.1/US-01.2: every reachable state of echo-bridges-v1 reaches the Gate with every Echo
 tests/no-soft-lock.test.js > US-01 no trapped Labyrinth US-01.1/US-01.2: every reachable state of echo-hush-v1 reaches the Gate with every Echo

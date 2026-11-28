@@ -62,4 +62,18 @@ describe("moved-line check", () => {
     expect(dirtyTreeReason("?? src/new.js\n")).toContain("src/new.js");
     expect(dirtyTreeReason(" M README.md\n")).toContain("README.md");
   });
+
+  it("US-03.3 fails on a changed binary file under src/", () => {
+    const diff =
+      "diff --git a/src/icon.png b/src/icon.png\n" +
+      "Binary files a/src/icon.png and b/src/icon.png differ\n";
+    expect(compareMovedLines(diff).ok).toBe(false);
+  });
+
+  it("US-03.3 reads a quoted header of a src/ path", () => {
+    const diff =
+      'diff --git "a/src/\\303\\251.js" "b/src/\\303\\251.js"\n' +
+      '--- "a/src/\\303\\251.js"\n+++ "b/src/\\303\\251.js"\n@@ -1 +1 @@\n-gone();\n';
+    expect(compareMovedLines(diff).removedOnly).toEqual(["gone();"]);
+  });
 });

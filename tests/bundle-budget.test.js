@@ -98,23 +98,21 @@ describe("bundle measure", () => {
     }
   });
 
-  it("US-03.3 keeps the matched chunks of a partly built optional row out of Other JavaScript", async () => {
+  it("US-03.3 fails on a partly built optional row, so no chunk ships unmeasured", async () => {
     const directory = fixture({ "alpha-1.js": body("a") });
     try {
-      const results = await measureBundle(directory, [
-        {
-          label: "split",
-          prefixes: ["alpha-", "beta-"],
-          suffix: ".js",
-          maxKb: 50,
-          optional: true
-        },
-        { label: "Other JavaScript", others: true, suffix: ".js", maxKb: 0 }
-      ]);
-      expect(results.map((row) => [row.label, row.status])).toEqual([
-        ["split", "skip"],
-        ["Other JavaScript", "pass"]
-      ]);
+      await expect(
+        measureBundle(directory, [
+          {
+            label: "split",
+            prefixes: ["alpha-", "beta-"],
+            suffix: ".js",
+            maxKb: 50,
+            optional: true
+          },
+          { label: "Other JavaScript", others: true, suffix: ".js", maxKb: 0 }
+        ])
+      ).rejects.toThrow("Could not find split in dist/assets (beta-).");
     } finally {
       rmSync(directory, { force: true, recursive: true });
     }

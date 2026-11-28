@@ -134,7 +134,7 @@ describe("US-01 real engine cross-check", () => {
       // Each revision ships Gate Warden milestones, so the sample reaches the Challenge branch.
       expect(results.reduce((sum, result) => sum + result.challenges, 0)).toBeGreaterThan(0);
     },
-    // The search is exhaustive: tide-doors-v1 takes about 50 s alone and slower under the full gate.
+    // The sample takes about 28 s; the limit leaves room for a loaded machine.
     300_000
   );
 

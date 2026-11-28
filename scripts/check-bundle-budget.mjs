@@ -229,9 +229,9 @@ export async function measureBundle(directory, rows = budgets) {
       )
     );
     if (matched.some((group) => group.length === 0)) {
-      if (budget.optional) {
-        // Chunks of a partly built row still belong to it, not to "Other".
-        for (const file of matched.flat()) held.add(file);
+      // An optional row skips only when none of its chunks exist. A partly built
+      // row fails, so no chunk ships without a measure.
+      if (budget.optional && matched.every((group) => group.length === 0)) {
         results.push({ label: budget.label, gzipKb: 0, maxKb: budget.maxKb, status: "skip" });
         continue;
       }

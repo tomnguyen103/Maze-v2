@@ -114,6 +114,8 @@ export async function runVitest({
       /** @type {NodeJS.ProcessEnv} */
       const childEnv = { ...process.env, FORCE_COLOR: "0" };
       delete childEnv.NO_COLOR;
+      // An inherited --inspect or --require would change the run the gate measures.
+      delete childEnv.NODE_OPTIONS;
       const child = spawnProcess(
         executable,
         [
