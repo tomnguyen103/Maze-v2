@@ -1,8 +1,21 @@
 import { readFile, readdir } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import process from "node:process";
 import { URL, fileURLToPath, pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 
+/**
+ * @typedef {object} BudgetRow
+ * @property {string} label
+ * @property {string} [prefix]
+ * @property {string[]} [prefixes]
+ * @property {string} suffix
+ * @property {number} maxKb
+ * @property {boolean} [optional]
+ * @property {boolean} [others]
+ */
+
+/** @type {BudgetRow[]} */
 export const budgets = [
   { label: "landing JavaScript", prefix: "index-", suffix: ".js", maxKb: 8 },
   // Every chunk an Explorer downloads to start a Run, summed. Measuring
@@ -164,6 +177,7 @@ export const budgets = [
   // Every JavaScript chunk that no row above holds. A new chunk lands here
   // until it gets its own row, so no chunk ships unmeasured. The limit is the
   // measured sum plus 5%, rounded up to 0.01 KB: 80.39 KB measured on 2026-11-28.
+  // Raw measure: 82,323 bytes gzip (80.39 KB) on 2026-11-28.
   { label: "Other JavaScript", others: true, suffix: ".js", maxKb: 84.42 }
 ];
 
@@ -186,7 +200,7 @@ function contentKey(bytes) {
  * count one time. The `others` row sums each chunk no other row holds.
  *
  * @param {string} directory
- * @param {Array<any>} [rows]
+ * @param {BudgetRow[]} [rows]
  * @returns {Promise<Array<{ label: string, gzipKb: number, maxKb: number, status: "pass" | "over" | "skip" }>>}
  */
 export async function measureBundle(directory, rows = budgets) {
@@ -197,7 +211,7 @@ export async function measureBundle(directory, rows = budgets) {
     const seen = new Set();
     let gzipKb = 0;
     for (const file of chosen) {
-      const bytes = await readFile(`${directory}/${file}`);
+      const bytes = await readFile(join(directory, file));
       const key = contentKey(bytes);
       if (seen.has(key)) continue;
       seen.add(key);
@@ -209,7 +223,7 @@ export async function measureBundle(directory, rows = budgets) {
   const results = [];
   for (const budget of rows.filter((row) => !row.others)) {
     /** @type {string[]} */
-    const prefixes = budget.prefixes ?? [budget.prefix];
+    const prefixes = budget.prefixes ?? [/** @type {string} */ (budget.prefix)];
     const matched = prefixes.map((prefix) =>
       names.filter(
         (name) => name.startsWith(prefix) && name.endsWith(budget.suffix)
@@ -217,6 +231,8 @@ export async function measureBundle(directory, rows = budgets) {
     );
     if (matched.some((group) => group.length === 0)) {
       if (budget.optional) {
+        // Chunks of a partly built row still belong to it, not to "Other".
+        for (const file of matched.flat()) held.add(file);
         results.push({ label: budget.label, gzipKb: 0, maxKb: budget.maxKb, status: "skip" });
         continue;
       }
@@ -284,6 +300,12 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await main();
+if (
+  process.argv[1] &&
+  pathToFileURL(resolve(process.argv[1])).href === import.meta.url
+) {
+  main().catch((error) => {
+    console.error(`Bundle budget check failed: ${error.message}`);
+    process.exitCode = 1;
+  });
 }

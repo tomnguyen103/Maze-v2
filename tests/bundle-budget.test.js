@@ -97,4 +97,26 @@ describe("bundle measure", () => {
       rmSync(directory, { force: true, recursive: true });
     }
   });
+
+  it("US-03.3 keeps the matched chunks of a partly built optional row out of Other JavaScript", async () => {
+    const directory = fixture({ "alpha-1.js": body("a") });
+    try {
+      const results = await measureBundle(directory, [
+        {
+          label: "split",
+          prefixes: ["alpha-", "beta-"],
+          suffix: ".js",
+          maxKb: 50,
+          optional: true
+        },
+        { label: "Other JavaScript", others: true, suffix: ".js", maxKb: 0 }
+      ]);
+      expect(results.map((row) => [row.label, row.status])).toEqual([
+        ["split", "skip"],
+        ["Other JavaScript", "pass"]
+      ]);
+    } finally {
+      rmSync(directory, { force: true, recursive: true });
+    }
+  });
 });
