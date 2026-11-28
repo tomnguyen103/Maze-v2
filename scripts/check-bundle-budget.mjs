@@ -222,8 +222,7 @@ export async function measureBundle(directory, rows = budgets) {
   /** @type {Array<{ label: string, gzipKb: number, maxKb: number, status: "pass" | "over" | "skip" }>} */
   const results = [];
   for (const budget of rows.filter((row) => !row.others)) {
-    /** @type {string[]} */
-    const prefixes = budget.prefixes ?? [/** @type {string} */ (budget.prefix)];
+    const prefixes = /** @type {string[]} */ (budget.prefixes ?? [budget.prefix]);
     const matched = prefixes.map((prefix) =>
       names.filter(
         (name) => name.startsWith(prefix) && name.endsWith(budget.suffix)
