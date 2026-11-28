@@ -78,7 +78,8 @@ export function dirtyTreeReason(porcelain) {
   const dirty = porcelain
     .split(/\r?\n/)
     .filter(Boolean)
-    .filter((line) => !line.startsWith("??") || line.slice(3).startsWith("src/"));
+    // git quotes a path that holds a space or a non-ASCII byte.
+    .filter((line) => !line.startsWith("??") || /^"?src\//.test(line.slice(3)));
   return dirty.length === 0
     ? null
     : `The working tree is dirty. Commit or stash first:\n${dirty.join("\n")}`;
@@ -103,7 +104,7 @@ function git(args) {
 function main() {
   const base = process.argv[2] ?? "main";
   assertSafeBase(base);
-  const reason = dirtyTreeReason(git(["status", "--porcelain"]));
+  const reason = dirtyTreeReason(git(["status", "--porcelain", "--untracked-files=all"]));
   if (reason) throw new Error(reason);
   const tip = git([
     "rev-parse",

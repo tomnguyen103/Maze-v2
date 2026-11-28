@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const hook = readFileSync(".githooks/pre-push", "utf8");
@@ -51,9 +51,9 @@ function runHookWithStubbedNpm(failingStep, failureStatus = 1) {
   try {
     return spawnSync(shell, [".githooks/pre-push"], {
       encoding: "utf8",
-      // ":" regardless of platform: the PATH is read by the POSIX shell this
-      // spawns, not by Windows, and that shell splits on ":" everywhere.
-      env: { ...process.env, PATH: `${directory}:${process.env.PATH ?? ""}` }
+      // Node resolves the shell from this PATH first, so it needs the platform
+      // delimiter. Git's shell converts a Windows PATH to its own form at start.
+      env: { ...process.env, PATH: `${directory}${delimiter}${process.env.PATH ?? ""}` }
     });
   } finally {
     rmSync(directory, { force: true, recursive: true });

@@ -60,6 +60,7 @@ describe("moved-line check", () => {
     expect(dirtyTreeReason("?? docs/design/mockups/x/\n")).toBeNull();
     expect(dirtyTreeReason(" M src/a.js\n")).toContain("src/a.js");
     expect(dirtyTreeReason("?? src/new.js\n")).toContain("src/new.js");
+    expect(dirtyTreeReason('?? "src/new file.js"\n')).toContain("src/new file.js");
     expect(dirtyTreeReason(" M README.md\n")).toContain("README.md");
   });
 
