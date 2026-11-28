@@ -7,6 +7,7 @@ import {
   parseVitestSummary
 } from "../scripts/vitest-gate.mjs";
 import {
+  assertNodeRange,
   gatePassLine,
   NATIVE_CRASH_EXIT_CODE,
   runVitest,
@@ -354,5 +355,46 @@ describe("summary parsing", () => {
       writeStderr: () => {}
     });
     expect(parseVitestSummary(result.output)).toMatchObject({ tests: 1324 });
+  });
+});
+
+describe("Node range", () => {
+  it.each(["22.23.0", "26.13.1", "26.99.0"])(
+    "US-01.1/US-01.2: accepts Node %s",
+    (version) => {
+      expect(() => assertNodeRange(version)).not.toThrow();
+    }
+  );
+
+  it.each(["22.22.9", "27.0.0", "20.11.0"])(
+    "US-01.2/US-01.3: stops on Node %s and names the range",
+    (version) => {
+      expect(() => assertNodeRange(version)).toThrow(
+        `Node ${version} is outside the supported range >=22.23 <27.`
+      );
+    }
+  );
+
+  it("US-01.3: stops before Vitest starts", async () => {
+    let started = false;
+    await expect(
+      runVitestGate({
+        expected: EXPECTED,
+        nodeVersion: "20.11.0",
+        run: async () => {
+          started = true;
+          return { code: 0, signal: null, output: reporterOutput() };
+        }
+      })
+    ).rejects.toThrow(">=22.23 <27");
+    expect(started).toBe(false);
+  });
+
+  it("pins the webstorage runner flag in the Vitest config", async () => {
+    const config = await readFile(
+      new URL("../vite.config.mjs", import.meta.url),
+      "utf8"
+    );
+    expect(config).toContain('execArgv: ["--no-experimental-webstorage"]');
   });
 });

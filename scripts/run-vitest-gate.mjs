@@ -23,6 +23,30 @@ const WORKER_LOSS_SCAN_TAIL = 128;
 export const NATIVE_CRASH_EXIT_CODE = 3221226505;
 const MAX_ATTEMPTS = 3;
 
+/** The local Node range the unit gate supports: `>=22.23 <27`. */
+export const NODE_RANGE = { min: [22, 23, 0], maxMajorExclusive: 27 };
+const NODE_RANGE_TEXT = ">=22.23 <27";
+
+/**
+ * Stop with a message that names the range when the Node version is outside it.
+ *
+ * @param {string} version A `major.minor.patch` string, as in `process.versions.node`.
+ */
+export function assertNodeRange(version) {
+  const parts = version.split(".").map(Number);
+  const [major, minor, patch] = [parts[0] ?? NaN, parts[1] ?? 0, parts[2] ?? 0];
+  const [minMajor, minMinor, minPatch] = NODE_RANGE.min;
+  const atLeastMin =
+    major > minMajor ||
+    (major === minMajor &&
+      (minor > minMinor || (minor === minMinor && patch >= minPatch)));
+  if (!atLeastMin || major >= NODE_RANGE.maxMajorExclusive) {
+    throw new Error(
+      `Node ${version} is outside the supported range ${NODE_RANGE_TEXT}.`
+    );
+  }
+}
+
 /**
  * @typedef {Object} ChildProcessLike
  * @property {{ on: (event: string, listener: (chunk: Buffer) => void) => void }} stdout
@@ -122,13 +146,15 @@ export function runVitest({
  * The gate retries a run that exits with the native crash code before it prints
  * a summary, up to `MAX_ATTEMPTS` runs in total. Any other failure is final.
  *
- * @param {{ run?: () => Promise<{ code: number | null, signal: string | null, output: string, stderr?: string, workerLossDetected?: boolean }>, expected?: { testFiles: number, tests: number, skipped?: number | null } | null, logRetry?: (message: string) => void }} options
+ * @param {{ nodeVersion?: string, run?: () => Promise<{ code: number | null, signal: string | null, output: string, stderr?: string, workerLossDetected?: boolean }>, expected?: { testFiles: number, tests: number, skipped?: number | null } | null, logRetry?: (message: string) => void }} options
  */
 export async function runVitestGate({
+  nodeVersion = process.versions.node,
   run = runVitest,
   expected = null,
   logRetry = (message) => console.error(message)
 } = {}) {
+  assertNodeRange(nodeVersion);
   const expectedManifest =
     expected ?? JSON.parse(await readFile(countPath, "utf8"));
 
