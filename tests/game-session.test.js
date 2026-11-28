@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 import { applyAction, createRun } from "../src/game/game-session.js";
 import { getQuestRunRuleset } from "../src/game/run-ruleset.js";
 import { getLabyrinthConfig } from "../src/questions/quest-levels.js";
+import { stressRegion } from "./sweep/region-stress-helpers.js";
+
+// Gate sample of the Region stress loops: 48 seeds cover every level and
+// Labyrinth pairing four times. `npm run sweep` runs 2,000 seeds
+// (tests/sweep/region-stress.sweep.test.js).
+const REGION_SAMPLE_SEEDS = 48;
 
 /** @typedef {ReturnType<typeof createRun>} TestRun */
 /** @typedef {"up" | "right" | "down" | "left"} TestDirection */
@@ -311,20 +317,8 @@ describe("GameSession", () => {
     expect(createRun("ECHO-BRIDGES-09").echoBridges).toEqual([]);
   });
 
-  it("creates one Echo Bridge per Echo across 2,000 Region 3 seeds", () => {
-    const levels = ["bright-start", "trail-scout", "maze-master"];
-    for (let index = 0; index < 2_000; index += 1) {
-      const levelId = levels[index % levels.length];
-      const labyrinthNumber = 9 + (index % 4);
-      const run = createRun(`BRIDGE-STRESS-${index}`, {
-        ...getLabyrinthConfig(levelId, labyrinthNumber),
-        ruleset: getQuestRunRuleset(labyrinthNumber)
-      });
-      expect(
-        run.echoBridges.length,
-        `${levelId} seed ${index}`
-      ).toBe(run.echoes.length);
-    }
+  it("creates one Echo Bridge per Echo across a 48-seed Region 3 sample", () => {
+    stressRegion("bridges", REGION_SAMPLE_SEEDS);
   });
 
   it("opens only the Bridge paired with a recovered Echo", () => {
@@ -492,16 +486,8 @@ describe("GameSession", () => {
     expect(createRun("TIDE-DOORS-13").tideDoors).toEqual([]);
   });
 
-  it("creates both Tide Doors across 2,000 Region 4 seeds", () => {
-    const levels = ["bright-start", "trail-scout", "maze-master"];
-    for (let index = 0; index < 2_000; index += 1) {
-      const labyrinthNumber = 13 + (index % 4);
-      const run = createRun(`TIDE-STRESS-${index}`, {
-        ...getLabyrinthConfig(levels[index % levels.length], labyrinthNumber),
-        ruleset: getQuestRunRuleset(labyrinthNumber)
-      });
-      expect(run.tideDoors, `seed ${index}`).toHaveLength(2);
-    }
+  it("creates both Tide Doors across a 48-seed Region 4 sample", () => {
+    stressRegion("tideDoors", REGION_SAMPLE_SEEDS);
   });
 
   it("crosses an open Tide Door, resolves Wardens in that phase, then seals every Door", () => {
@@ -648,16 +634,8 @@ describe("GameSession", () => {
     expect(createRun("WARDEN-BELLS-17").signalBells).toEqual([]);
   });
 
-  it("creates both Signal Bells across 2,000 Region 5 seeds", () => {
-    const levels = ["bright-start", "trail-scout", "maze-master"];
-    for (let index = 0; index < 2_000; index += 1) {
-      const labyrinthNumber = 17 + (index % 4);
-      const run = createRun(`BELL-STRESS-${index}`, {
-        ...getLabyrinthConfig(levels[index % levels.length], labyrinthNumber),
-        ruleset: getQuestRunRuleset(labyrinthNumber)
-      });
-      expect(run.signalBells, `seed ${index}`).toHaveLength(2);
-    }
+  it("creates both Signal Bells across a 48-seed Region 5 sample", () => {
+    stressRegion("signalBells", REGION_SAMPLE_SEEDS);
   });
 
   it("rings only an adjacent unspent Bell for exactly one action and Move", () => {
