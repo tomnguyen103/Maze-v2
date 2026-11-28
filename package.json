@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.sw.json",
     "test": "node scripts/run-vitest-gate.mjs",
     "test:db": "node scripts/run-database-lane.mjs",
+    "sweep": "vitest run --config vitest.sweep.config.mjs",
     "test:identity": "node scripts/write-vitest-identity.mjs",
     "test:focused": "vitest run",
     "test:watch": "vitest",

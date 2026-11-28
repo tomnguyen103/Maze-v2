@@ -22,6 +22,7 @@
     "eslint.config.mjs",
     "scripts/**/*.mjs",
     "vite.config.mjs",
+    "vitest.sweep.config.mjs",
     "playwright.config.mjs"
   ]
 }
