@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { compareMovedLines } from "../scripts/check-moved-lines.mjs";
+import {
+  assertSafeBase,
+  compareMovedLines,
+  dirtyTreeReason
+} from "../scripts/check-moved-lines.mjs";
 
 const header = (/** @type {string} */ file) =>
   `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -1 +1 @@\n`;
@@ -30,5 +34,32 @@ describe("moved-line check", () => {
 
   it("US-03.2 ignores files outside src/", () => {
     expect(compareMovedLines(`${header("tests/a.js")}-gone();\n`).ok).toBe(true);
+  });
+
+  it("US-03.2 counts a dropped `--i;` and an added `++n;` inside a hunk", () => {
+    const diff = `${header("src/a.js")}---i;\n+++n;\n`;
+    expect(compareMovedLines(diff)).toEqual({
+      ok: false,
+      removedOnly: ["--i;"],
+      addedOnly: ["++n;"]
+    });
+  });
+
+  it("US-03.2 skips the file headers of a second file", () => {
+    const diff = `${header("src/a.js")}-x();\n${header("src/b.js")}+x();\n`;
+    expect(compareMovedLines(diff).ok).toBe(true);
+  });
+
+  it("US-03.2 rejects a base that starts with a dash", () => {
+    expect(() => assertSafeBase("--output=x")).toThrow("starts with");
+    expect(() => assertSafeBase("main")).not.toThrow();
+  });
+
+  it("US-03.2 refuses a dirty tree and untracked files under src/ only", () => {
+    expect(dirtyTreeReason("")).toBeNull();
+    expect(dirtyTreeReason("?? docs/design/mockups/x/\n")).toBeNull();
+    expect(dirtyTreeReason(" M src/a.js\n")).toContain("src/a.js");
+    expect(dirtyTreeReason("?? src/new.js\n")).toContain("src/new.js");
+    expect(dirtyTreeReason(" M README.md\n")).toContain("README.md");
   });
 });
