@@ -131,8 +131,9 @@ try {
       query: client.query.bind(client)
     });
     if (!anchored.valid) {
+      const failed = /** @type {{ key: string, reason: string }} */ (anchored);
       outcome.broken =
-        `immutable audit checkpoint ${anchored.key} is invalid (${anchored.reason}).`;
+        `immutable audit checkpoint ${failed.key} is invalid (${failed.reason}).`;
     }
   }
   await client.query("COMMIT");

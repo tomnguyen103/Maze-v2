@@ -28,6 +28,11 @@ function hookSteps() {
  * @param {number} [failureStatus]
  */
 function runHookWithStubbedNpm(failingStep, failureStatus = 1) {
+  if (shell === undefined) {
+    throw new Error(
+      "The pre-push hook tests need a POSIX shell (`sh` or `bash`) on PATH. Install Git for Windows or add its bash to PATH."
+    );
+  }
   const directory = mkdtempSync(join(tmpdir(), "echo-maze-pre-push-"));
   writeFileSync(
     join(directory, "npm"),
@@ -44,7 +49,7 @@ function runHookWithStubbedNpm(failingStep, failureStatus = 1) {
     { mode: 0o755 }
   );
   try {
-    return spawnSync(/** @type {string} */ (shell), [".githooks/pre-push"], {
+    return spawnSync(shell, [".githooks/pre-push"], {
       encoding: "utf8",
       // ":" regardless of platform: the PATH is read by the POSIX shell this
       // spawns, not by Windows, and that shell splits on ":" everywhere.
@@ -63,7 +68,6 @@ const shell = ["sh", "bash"].find(
   (candidate) =>
     spawnSync(candidate, ["-c", "exit 0"], { encoding: "utf8" }).status === 0
 );
-const shellAvailable = shell !== undefined;
 
 describe("pre-push hook", () => {
   it("runs exactly the steps `npm run check` runs, in the same order", () => {
@@ -73,7 +77,7 @@ describe("pre-push hook", () => {
     expect(hookSteps()).toEqual(checkSteps());
   });
 
-  it.skipIf(!shellAvailable)("names the step that failed", () => {
+  it("names the step that failed", () => {
     const result = runHookWithStubbedNpm("typecheck");
     expect(result.status).not.toBe(0);
     const output = `${result.stdout}${result.stderr}`;
@@ -83,7 +87,7 @@ describe("pre-push hook", () => {
     expect(output).toContain("npm run typecheck");
   });
 
-  it.skipIf(!shellAvailable)("stops at the first failure", () => {
+  it("stops at the first failure", () => {
     const result = runHookWithStubbedNpm("lint");
     const output = `${result.stdout}${result.stderr}`;
     expect(result.status).not.toBe(0);
@@ -93,13 +97,13 @@ describe("pre-push hook", () => {
     }
   });
 
-  it.skipIf(!shellAvailable)("exits with the status the step exited with", () => {
+  it("exits with the status the step exited with", () => {
     // Collapsing every failure to 1 would hide what the step actually reported.
     expect(runHookWithStubbedNpm("test", 2).status).toBe(2);
     expect(runHookWithStubbedNpm("build", 7).status).toBe(7);
   });
 
-  it.skipIf(!shellAvailable)("still exits zero when every step passes", () => {
+  it("still exits zero when every step passes", () => {
     const result = runHookWithStubbedNpm(null);
     expect(result.status).toBe(0);
   });

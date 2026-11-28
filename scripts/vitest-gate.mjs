@@ -1,3 +1,4 @@
+import { relative } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 
 const WORKER_LOSS_PATTERN = /worker exited unexpectedly/i;
@@ -54,6 +55,137 @@ export function parseVitestSummary(output) {
 }
 
 /**
+ * @typedef {Object} VitestReport The fields of Vitest's JSON reporter that the gate reads.
+ * @property {number} numTotalTests
+ * @property {number} numPassedTests
+ * @property {number} numFailedTests
+ * @property {number} numPendingTests
+ * @property {number} [numTodoTests]
+ * @property {Array<{ name: string, assertionResults: Array<{ fullName: string, status: string }> }>} testResults
+ */
+
+/**
+ * Read the counts from Vitest's JSON report, the structured oracle of the gate.
+ *
+ * @param {VitestReport | null | undefined} report
+ * @returns {VitestSummary}
+ */
+export function summarizeReport(report) {
+  if (
+    !report ||
+    !Array.isArray(report.testResults) ||
+    typeof report.numTotalTests !== "number"
+  ) {
+    throw new Error("Vitest did not emit a complete test report.");
+  }
+  return {
+    testFiles: report.testResults.length,
+    tests: report.numTotalTests,
+    passed: report.numPassedTests,
+    failed: report.numFailedTests,
+    skipped: report.numPendingTests + (report.numTodoTests ?? 0)
+  };
+}
+
+const SKIPPED_STATUSES = new Set(["skipped", "pending", "todo", "disabled"]);
+/** A database or object-store lane file: its tests run only on an armed lane. */
+const LANE_FILE_SUFFIX = ".integration.test.js";
+
+/**
+ * One line per test, `<file> > <full name>`, sorted by code unit. A test that
+ * did not run carries the ` [skip]` mark.
+ *
+ * @param {VitestReport} report
+ * @param {string} rootDirectory
+ * @returns {string[]}
+ */
+export function identityLines(report, rootDirectory) {
+  /** @type {string[]} */
+  const lines = [];
+  for (const file of report.testResults) {
+    const path = relative(rootDirectory, file.name).replaceAll("\\", "/");
+    for (const test of file.assertionResults) {
+      const mark = SKIPPED_STATUSES.has(test.status)
+        ? " [skip]"
+        : test.status === "passed"
+          ? ""
+          : ` [${test.status}]`;
+      lines.push(`${path} > ${test.fullName.replace(/\r?\n/g, " ")}${mark}`);
+    }
+  }
+  return lines.sort();
+}
+
+/**
+ * On an armed lane the lane files execute tests the list marks skipped, so the
+ * mark of a lane-file line is dropped before the compare.
+ *
+ * @param {string[]} lines
+ * @param {boolean} armed
+ */
+export function normalizeIdentity(lines, armed) {
+  if (!armed) return lines;
+  return lines
+    .map((line) =>
+      line.includes(`${LANE_FILE_SUFFIX} > `) ? line.replace(/ \[skip\]$/, "") : line
+    )
+    .sort();
+}
+
+/**
+ * The skipped count an armed lane must report: every skip outside the lane files.
+ *
+ * @param {string[]} lines
+ */
+export function armedSkippedCount(lines) {
+  return lines.filter(
+    (line) => line.endsWith(" [skip]") && !line.includes(`${LANE_FILE_SUFFIX} > `)
+  ).length;
+}
+
+const IDENTITY_DIFF_LIMIT = 40;
+
+/**
+ * Fail when the run's tests differ from the committed identity list. A rename
+ * keeps every count equal, which the count pin cannot see.
+ *
+ * @param {{ actual: string[], expected: string[], armed?: boolean }} input
+ */
+export function assertTestIdentity({ actual, expected, armed = false }) {
+  /** @type {Map<string, number>} */
+  const balance = new Map();
+  for (const line of normalizeIdentity(expected, armed)) {
+    balance.set(line, (balance.get(line) ?? 0) + 1);
+  }
+  for (const line of normalizeIdentity(actual, armed)) {
+    balance.set(line, (balance.get(line) ?? 0) - 1);
+  }
+  /** @type {string[]} */
+  const removed = [];
+  /** @type {string[]} */
+  const added = [];
+  for (const [line, count] of balance) {
+    for (let i = 0; i < Math.abs(count); i += 1) {
+      (count > 0 ? removed : added).push(line);
+    }
+  }
+  if (removed.length === 0 && added.length === 0) return;
+  /** @param {string} sign @param {string[]} lines */
+  const show = (sign, lines) => [
+    ...lines.sort().slice(0, IDENTITY_DIFF_LIMIT).map((line) => `${sign} ${line}`),
+    ...(lines.length > IDENTITY_DIFF_LIMIT
+      ? [`${sign} ... ${lines.length - IDENTITY_DIFF_LIMIT} more`]
+      : [])
+  ];
+  throw new Error(
+    `The test identity list differs from the run (${removed.length} removed, ${added.length} added). Run \`npm run test:identity\` to regenerate it after a deliberate change.\n${[
+      ...show("-", removed),
+      ...show("+", added)
+    ].join("\n")}`
+  );
+}
+
+/**
  * @param {string} output
  * @param {string} label
  */
@@ -82,7 +214,7 @@ function parseSummaryLine(output, label) {
 }
 
 /**
- * @param {{ summary: VitestSummary, output: string, stderr?: string, expected: { testFiles: number, tests: number, skipped?: number | null, maxSkipped?: number }, workerLossDetected?: boolean }} input
+ * @param {{ summary: VitestSummary, output: string, stderr?: string, expected: { testFiles: number, tests: number, skipped?: number }, workerLossDetected?: boolean }} input
  */
 export function assertVitestGate({
   summary,
@@ -117,31 +249,19 @@ export function assertVitestGate({
     );
   }
 
-  // `null` means the caller has declared the pin inapplicable to this run —
-  // an armed integration lane executes tests the manifest counts as skipped.
-  // `undefined` means the manifest simply has no pin, which is the hole this
-  // check exists to close: a green run once printed "gate passed" while 18
-  // tests never executed.
-  if (expected.skipped === undefined) {
+  // The pin is a number in every configuration. An armed integration lane
+  // passes its own strict number, so one more skip fails there too. A missing
+  // pin is the hole this check closes: a green run once printed "gate passed"
+  // while 18 tests never executed.
+  if (typeof expected.skipped !== "number") {
     throw new Error(
       "The test-count manifest must pin `skipped`. Without it a run can move tests from executed to skipped and still report a passing gate."
     );
   }
 
-  if (expected.skipped !== null && summary.skipped !== expected.skipped) {
+  if (summary.skipped !== expected.skipped) {
     throw new Error(
       `Vitest expected ${expected.skipped} skipped tests, received ${summary.skipped}.`
-    );
-  }
-
-  // With the pin opted out, the count still cannot grow: arming a lane can
-  // only move tests from skipped to executed, never the other way.
-  if (
-    typeof expected.maxSkipped === "number" &&
-    summary.skipped > expected.maxSkipped
-  ) {
-    throw new Error(
-      `Vitest expected at most ${expected.maxSkipped} skipped tests, received ${summary.skipped}.`
     );
   }
 

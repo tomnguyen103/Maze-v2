@@ -51,7 +51,7 @@ try {
      * @param {unknown[]} [values]
      */
     async query(sql, values) {
-      const result = await pool.query(sql, values);
+      const result = await /** @type {Pool} */ (pool).query(sql, values);
       return {
         rows: /** @type {Record<string, unknown>[]} */ (result.rows)
       };
