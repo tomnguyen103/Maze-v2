@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { identityPath, root, runVitest } from "./run-vitest-gate.mjs";
+import { assertNodeRange, identityPath, root, runVitest } from "./run-vitest-gate.mjs";
 import { identityLines, integrationLanesArmed } from "./vitest-gate.mjs";
 
 /**
@@ -13,9 +13,11 @@ async function main() {
   if (integrationLanesArmed(process.env)) {
     throw new Error("Regenerate the identity list with the integration lanes dark.");
   }
+  assertNodeRange(process.versions.node);
   const run = await runVitest();
-  if (run.code !== 0 || !run.report) {
-    throw new Error(`Vitest exited with code ${run.code}; no list written.`);
+  // Vitest can exit 0 after a lost worker, and the list would then be short.
+  if (run.code !== 0 || !run.report || run.workerLossDetected) {
+    throw new Error(`Vitest exited with code ${run.code}${run.workerLossDetected ? " after a lost worker" : ""}; no list written.`);
   }
   const lines = identityLines(run.report, root);
   await writeFile(identityPath, `${lines.join("\n")}\n`);

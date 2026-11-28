@@ -29,7 +29,7 @@ import {
 // Gate sample: 20 seeds per size. The real engine search takes the first
 // configuration per size and one Gate Warden milestone per revision.
 // `npm run sweep` runs 300 seeds and every configuration
-// (tests/sweep/no-soft-lock.sweep.test.js). The file measures about 28 s.
+// (tests/sweep/no-soft-lock.sweep.test.js). The whole file measures about 28 s.
 const SEEDS_PER_SIZE = 20;
 
 describe("US-01 no trapped Labyrinth", () => {
@@ -134,7 +134,7 @@ describe("US-01 real engine cross-check", () => {
       // Each revision ships Gate Warden milestones, so the sample reaches the Challenge branch.
       expect(results.reduce((sum, result) => sum + result.challenges, 0)).toBeGreaterThan(0);
     },
-    // The sample takes about 28 s; the limit leaves room for a loaded machine.
+    // The limit leaves room for a loaded machine.
     300_000
   );
 
