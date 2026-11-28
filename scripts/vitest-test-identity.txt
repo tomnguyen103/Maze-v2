@@ -402,6 +402,7 @@ tests/bundle-budget.test.js > bundle measure US-03.2 counts two chunks of equal 
 tests/bundle-budget.test.js > bundle measure US-03.2 sums chunks of one row that differ
 tests/bundle-budget.test.js > bundle measure US-03.3 fails an Other JavaScript chunk over its limit
 tests/bundle-budget.test.js > bundle measure US-03.3 keeps a chunk a row holds out of Other JavaScript
+tests/bundle-budget.test.js > bundle measure US-03.3 keeps the matched chunks of a partly built optional row out of Other JavaScript
 tests/bundle-budget.test.js > bundle measure US-03.3 measures a chunk no row holds as Other JavaScript and passes it inside the limit
 tests/campfire-resume-view.test.js > Campfire Resume view names the immutable Learning Deck in the recovery handoff
 tests/can.test.js > can denies an unknown role rather than guessing
@@ -950,10 +951,10 @@ tests/funnel-triggers.test.js > Funnel Count migration 0033 US-09.2 stores only 
 tests/game-session.test.js > GameSession announces that the milestone Gate is open but sealed after the final Echo
 tests/game-session.test.js > GameSession applies Echo Hush only to the Echo-collecting action
 tests/game-session.test.js > GameSession charges Vitality for later Question Skips
-tests/game-session.test.js > GameSession creates both Signal Bells across 2,000 Region 5 seeds
-tests/game-session.test.js > GameSession creates both Tide Doors across 2,000 Region 4 seeds
+tests/game-session.test.js > GameSession creates both Signal Bells across a 48-seed Region 5 sample
+tests/game-session.test.js > GameSession creates both Tide Doors across a 48-seed Region 4 sample
 tests/game-session.test.js > GameSession creates different labyrinths from distinct known seeds
-tests/game-session.test.js > GameSession creates one Echo Bridge per Echo across 2,000 Region 3 seeds
+tests/game-session.test.js > GameSession creates one Echo Bridge per Echo across a 48-seed Region 3 sample
 tests/game-session.test.js > GameSession creates the same run from the same seed
 tests/game-session.test.js > GameSession creates two deterministic visible Tide Doors without changing the sealed base maze
 tests/game-session.test.js > GameSession crosses an open Echo Bridge in one Move and blocks its sealed form
@@ -1424,10 +1425,14 @@ tests/migration.test.js > Windways v2 shared-score partition migration (ADR 0053
 tests/migrations.test.js > Financial facts migration US-01.1 binds each fact to the spec amount, currency and status
 tests/migrations.test.js > Financial facts migration US-01.1 creates the fact table idempotently with a bounded lock timeout
 tests/migrations.test.js > Financial facts migration US-04.2 holds no account, contact, Checkout Session or name column
+tests/moved-lines.test.js > moved-line check US-03.2 counts a dropped `--i;` and an added `++n;` inside a hunk
 tests/moved-lines.test.js > moved-line check US-03.2 counts a repeated line as many times as it appears
 tests/moved-lines.test.js > moved-line check US-03.2 fails a diff that drops one line and names it
 tests/moved-lines.test.js > moved-line check US-03.2 ignores files outside src/
 tests/moved-lines.test.js > moved-line check US-03.2 passes a pure move between files, ignoring indent and blank lines
+tests/moved-lines.test.js > moved-line check US-03.2 refuses a dirty tree and untracked files under src/ only
+tests/moved-lines.test.js > moved-line check US-03.2 rejects a base that starts with a dash
+tests/moved-lines.test.js > moved-line check US-03.2 skips the file headers of a second file
 tests/no-soft-lock.test.js > US-01 no trapped Labyrinth US-01.1/US-01.2: every reachable state of classic-v1 reaches the Gate with every Echo
 tests/no-soft-lock.test.js > US-01 no trapped Labyrinth US-01.1/US-01.2: every reachable state of echo-bridges-v1 reaches the Gate with every Echo
 tests/no-soft-lock.test.js > US-01 no trapped Labyrinth US-01.1/US-01.2: every reachable state of echo-hush-v1 reaches the Gate with every Echo
@@ -2384,9 +2389,16 @@ tests/vitest-gate.test.js > test identity US-03.1: lists one sorted line per tes
 tests/vitest-gate.test.js > test identity US-03.1: passes when the list matches the run
 tests/vitest-gate.test.js > test identity US-03.1: reads the counts from the JSON report
 tests/vitest-gate.test.js > test identity US-03.2: fails a renamed test whose counts are equal
+tests/vitest-gate.test.js > test identity US-03.3: a Funnel Counts describe needs the admin URL only where its guard does
+tests/vitest-gate.test.js > test identity US-03.3: a partly armed run normalizes only the armed lane marks
 tests/vitest-gate.test.js > test identity US-03.3: an armed lane ignores the skip mark of lane files only
+tests/vitest-gate.test.js > test identity US-03.3: arms each lane on its own flag and URLs
+tests/vitest-gate.test.js > test identity US-03.3: holds an arming rule for every lane file
+tests/vitest-gate.test.js > test identity US-03.3: reports a lane as armed when any lane flag is set
 tests/vitest-gate.test.js > test identity US-03.4: a child that wrote no report leaves a null report
+tests/vitest-gate.test.js > test identity US-03.4: a cut-off report is a null report
 tests/vitest-gate.test.js > test identity US-03.4: runVitest reads the JSON report the child wrote
+tests/vitest-gate.test.js > test identity spawns Vitest with no NODE_OPTIONS in its env
 tests/warden-behavior.test.js > Warden behavior harness Classic Runs: live Wardens keep every rule and never stop a correct Explorer
 tests/warden-behavior.test.js > Warden behavior harness Quest Runs: live Wardens keep every rule and never stop a correct Explorer
 tests/warden-behavior.test.js > Warden behavior harness a Gate Warden holds the open Gate until its Challenge is won
