@@ -10,14 +10,17 @@ import {
   cases,
   planWithoutWardens,
   runWardenCases,
+  sampleCases,
   withoutWardens
 } from "./sweep/warden-helpers.js";
 
-/** @typedef {{ type: "move", direction: import("../src/game/game-session.js").Direction } | { type: "pulse" }} PlanStep */
+/** @typedef {import("./sweep/warden-helpers.js").PlanStep} PlanStep */
 
-// Gate sample: every 7th case, 2 Runs each. A stride coprime to the 5 Quest
-// levels rotates through every level. `npm run sweep` plays all 50 cases per
-// ruleset (tests/sweep/warden-behavior.sweep.test.js).
+// Gate sample per ruleset: every 7th of the 30 cases plus the first case of each
+// Gate Warden milestone Labyrinth (4, 8, 12, 16, 20). That is 10 cases, 20 Runs
+// per ruleset and 40 Runs in total. The file measures about 8 s.
+// `npm run sweep` plays all 30 cases per ruleset
+// (tests/sweep/warden-behavior.sweep.test.js).
 const SAMPLE_STRIDE = 7;
 
 describe("Warden behavior harness", () => {
@@ -28,7 +31,7 @@ describe("Warden behavior harness", () => {
     "%s Runs: live Wardens keep every rule and never stop a correct Explorer",
     (_name, rulesetFor) => {
       const { failures, totals } = runWardenCases(
-        cases(rulesetFor).filter((_case, at) => at % SAMPLE_STRIDE === 0)
+        sampleCases(cases(rulesetFor), SAMPLE_STRIDE)
       );
       expect(failures).toEqual([]);
       // The harness must exercise both Challenge kinds to prove anything.

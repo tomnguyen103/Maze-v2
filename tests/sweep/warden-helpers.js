@@ -265,6 +265,23 @@ export function cases(rulesetFor) {
 }
 
 /**
+ * The gate sample of a case list: every `stride`th case, plus the first case
+ * of each Gate Warden milestone Labyrinth, so every Region plays a Gate Warden.
+ *
+ * @param {ReturnType<typeof cases>} caseList
+ * @param {number} stride
+ */
+export function sampleCases(caseList, stride) {
+  const milestones = new Set();
+  return caseList.filter(({ labyrinthNumber }, at) => {
+    if (at % stride === 0) return true;
+    if (labyrinthNumber % 4 !== 0 || milestones.has(labyrinthNumber)) return false;
+    milestones.add(labyrinthNumber);
+    return true;
+  });
+}
+
+/**
  * Plays every case with live Wardens and returns the failures and totals.
  *
  * @param {ReturnType<typeof cases>} caseList
