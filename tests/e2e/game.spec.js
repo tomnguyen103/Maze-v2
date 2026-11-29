@@ -7959,3 +7959,112 @@ test("persists sound preference across reload, guards Atlas backdrop clicks, sho
   await expect(atlas).not.toBeVisible();
   await expect(atlasButton).toBeFocused();
 });
+
+/** @param {import("@playwright/test").Page} page */
+async function installActionLogScoreCapture(page) {
+  await installSignedInQuestPlayer(page);
+  await page.addInitScript(() => {
+    /** @type {unknown[]} */
+    const submitted = [];
+    Reflect.set(window, "__submittedScores", submitted);
+    const deps = Reflect.get(window, "__echoMazePlayerDependencies");
+    if (deps?.client) {
+      deps.client.submitScore = async (/** @type {unknown} */ payload) => {
+        submitted.push(payload);
+        return { entry: {}, duplicate: false, verification: "verified-replay-v2" };
+      };
+    }
+  });
+}
+
+test("captures v2 actionLog across Campfire Resume and submits runId and actionLog on escape (V1 PR 2)", async ({
+  page
+}) => {
+  await installActionLogScoreCapture(page);
+
+  await page.goto(`/?seed=${WINNING_SEED}&level=trail-scout`);
+  await expectGameReady(page);
+
+  const getCurrentQuestion = await mockQuestionApi(page);
+  const split = 10;
+  for (const direction of WINNING_PATH.slice(0, split)) {
+    await page.keyboard.press(KEY_BY_DIRECTION[direction]);
+    await answerCorrectlyIfChallenged(page, getCurrentQuestion);
+  }
+
+  await page.reload();
+  await expectGameReady(page);
+  const campfire = page.getByRole("dialog", { name: "Continue from the Campfire?" });
+  await expect(campfire).toBeVisible();
+  await campfire.getByRole("button", { name: "Continue Run" }).click();
+  await expect(campfire).not.toBeVisible();
+
+  for (const direction of WINNING_PATH.slice(split)) {
+    await page.keyboard.press(KEY_BY_DIRECTION[direction]);
+    await answerCorrectlyIfChallenged(page, getCurrentQuestion);
+  }
+
+  await expect(page.locator("#result-dialog")).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => Reflect.get(window, "__submittedScores")?.length ?? 0)
+    )
+    .toBe(1);
+
+  const submittedPayload = await page.evaluate(() =>
+    Reflect.get(window, "__submittedScores")?.[0] ?? null
+  );
+  expect(submittedPayload).toMatchObject({
+    levelId: "trail-scout",
+    labyrinthNumber: 1,
+    seed: WINNING_SEED,
+    replayOwnerId: "user_recovery_privacy",
+    actionLog: { version: 2 }
+  });
+  expect(typeof submittedPayload.runId).toBe("string");
+  expect(submittedPayload.actionLog.actions.length).toBeGreaterThanOrEqual(
+    WINNING_PATH.length
+  );
+  expect("score" in submittedPayload).toBe(false);
+  expect("wardensDefeated" in submittedPayload).toBe(false);
+});
+
+test("resumes pre-V1 logless Campfire envelope and finishes locally without /api/scores submit (V1 PR 2)", async ({
+  page
+}) => {
+  await installActionLogScoreCapture(page);
+
+  await page.goto(`/?seed=${WINNING_SEED}&level=trail-scout`);
+  await expectGameReady(page);
+  const getCurrentQuestion = await mockQuestionApi(page);
+  for (const direction of WINNING_PATH.slice(0, 5)) {
+    await page.keyboard.press(KEY_BY_DIRECTION[direction]);
+    await answerCorrectlyIfChallenged(page, getCurrentQuestion);
+  }
+  await page.evaluate(() => {
+    const raw = localStorage.getItem("echo-maze:active-run-recovery:v1");
+    if (!raw) throw new Error("Expected recovery envelope");
+    const envelope = JSON.parse(raw);
+    delete envelope.actionLogV2;
+    localStorage.setItem("echo-maze:active-run-recovery:v1", JSON.stringify(envelope));
+  });
+
+  await page.reload();
+  await expectGameReady(page);
+  const campfire = page.getByRole("dialog", { name: "Continue from the Campfire?" });
+  await expect(campfire).toBeVisible();
+  await campfire.getByRole("button", { name: "Continue Run" }).click();
+  await expect(campfire).not.toBeVisible();
+
+  for (const direction of WINNING_PATH.slice(5)) {
+    await page.keyboard.press(KEY_BY_DIRECTION[direction]);
+    await answerCorrectlyIfChallenged(page, getCurrentQuestion);
+  }
+
+  await expect(page.locator("#result-dialog")).toBeVisible();
+  await expect(page.locator("#player-form-status")).toHaveText("");
+  const submittedAfterLogless = await page.evaluate(
+    () => Reflect.get(window, "__submittedScores")?.length ?? 0
+  );
+  expect(submittedAfterLogless).toBe(0);
+});

@@ -158,6 +158,7 @@ async function startRun(locator, daily = null, recoveredRun = null, extraAnnounc
   shellState.runActionLog = createRunActionLog();
   shellState.runActionLogOverflowed = false;
   shellState.pendingRunReplay = null;
+  shellState.pendingRunActionLogV2 = null;
   let storageStartWarning = "";
   if (!daily && !recoveredRun) {
     const fingerprint = labyrinthFingerprint(shellState.run);
@@ -695,6 +696,9 @@ function transition(action) {
   ) {
     shellState.pendingRunReplay = recoveryResult.replay ?? null;
   }
+  if (recoveryResult && "actionLogV2" in recoveryResult) {
+    shellState.pendingRunActionLogV2 = recoveryResult.actionLogV2 ?? null;
+  }
   if (previous.status !== "active" && shellState.run.status === "active") {
     shellState.lastTick = runLoopDeps.now();
     lastRenderedSecond = Math.floor(shellState.run.elapsedMs / 1000);
@@ -786,6 +790,7 @@ function persistTerminalOutcome() {
         // Authoritative Membership removal: stop here and persist no Class
         // result. Personal Play remains untouched.
         shellState.pendingRunReplay = null;
+        shellState.pendingRunActionLogV2 = null;
         shellState.terminalOutcomeRemoved = true;
         return /** @type {const} */ ({ kind: "removed", run: currentRun, won });
       }
@@ -798,6 +803,7 @@ function persistTerminalOutcome() {
       return /** @type {const} */ ({ kind: "stale", run: currentRun, won });
     }
     const replayToSave = shellState.pendingRunReplay;
+    const actionLogToSubmit = shellState.pendingRunActionLogV2;
     const recordSave = saveRunRecord(
       {
         elapsedMs: currentRun.elapsedMs,
@@ -823,25 +829,31 @@ function persistTerminalOutcome() {
     );
     shellState.runRecords = recordSave.records;
     shellState.pendingRunReplay = null;
+    shellState.pendingRunActionLogV2 = null;
     shellState.bestEscapeRecord = bestEscape(shellState.runRecords);
     /** @type {ReturnType<typeof saveQuestProgress> | null} */
     let questSave = null;
     if (!wasOffline) {
       if (won) {
-        void playerController.submitEscapedRun(
-          {
-            seed: currentRun.seed,
-            moves: currentRun.moves,
-            elapsedMs: currentRun.elapsedMs,
-            score: currentRun.score,
-            wardensDefeated: currentRun.wardensDefeated,
-            echoesCollected,
-            atlasRegionId: currentRun.ruleset.atlasRegionId,
-            rulesetRevision: currentRun.ruleset.revision
-          },
-          finishedLevel.id,
-          finishedLabyrinthNumber
-        );
+        if (runId && actionLogToSubmit) {
+          void playerController.submitEscapedRun(
+            {
+              runId,
+              seed: currentRun.seed,
+              moves: currentRun.moves,
+              elapsedMs: currentRun.elapsedMs,
+              score: currentRun.score,
+              wardensDefeated: currentRun.wardensDefeated,
+              echoesCollected,
+              atlasRegionId: currentRun.ruleset.atlasRegionId,
+              rulesetRevision: currentRun.ruleset.revision,
+              actionLog: actionLogToSubmit,
+              ...(runReplayOwnerId ? { replayOwnerId: runReplayOwnerId } : {})
+            },
+            finishedLevel.id,
+            finishedLabyrinthNumber
+          );
+        }
         questSave = saveQuestProgress(advanceQuest(currentProgress));
         shellState.questProgress = questSave.progress;
       } else {

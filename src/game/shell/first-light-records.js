@@ -179,6 +179,7 @@ function startFirstLight() {
   shellState.runActionLog = createRunActionLog();
   shellState.runActionLogOverflowed = false;
   shellState.pendingRunReplay = null;
+  shellState.pendingRunActionLogV2 = null;
   shellState.lastTick = firstLightClock();
   shellState.questionRequestKey = "";
   shellState.runFinished = false;
