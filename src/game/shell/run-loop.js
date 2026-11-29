@@ -841,7 +841,7 @@ function persistTerminalOutcome() {
               runId,
               seed: currentRun.seed,
               moves: currentRun.moves,
-              elapsedMs: currentRun.elapsedMs,
+              elapsedMs: Math.max(0, Math.round(currentRun.elapsedMs)),
               score: currentRun.score,
               wardensDefeated: currentRun.wardensDefeated,
               echoesCollected,

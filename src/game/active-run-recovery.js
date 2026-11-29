@@ -784,6 +784,7 @@ function normalizeActionLogV2(value) {
   if (
     candidate.version !== RUN_ACTION_LOG_V2_VERSION ||
     !Array.isArray(candidate.actions) ||
+    candidate.actions.length === 0 ||
     candidate.actions.length > RUN_ACTION_LOG_V2_MAX_ACTIONS
   ) {
     return null;

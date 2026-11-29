@@ -727,4 +727,65 @@ describe("Player Profile dialog", () => {
     expect(client.authorizeRun).toHaveBeenCalledTimes(1);
     expect(client.submitScore).toHaveBeenCalledTimes(1);
   });
+
+  it("settles signOut without deadlocking when clerkBrowser.signOut awaits onChange (Engine 2 P1)", async () => {
+    client.getProfile.mockResolvedValue({ profile });
+    const onAuthenticationChange = vi.fn();
+    const controller = createPlayerController({ onAuthenticationChange });
+    await vi.waitFor(() =>
+      expect(document.getElementById("player-name")?.textContent).toBe("Moss Runner")
+    );
+
+    clerkBrowser.signOut.mockImplementationOnce(async () => {
+      clerkBrowser.user = null;
+      await clerkOnChange();
+    });
+
+    /** @type {HTMLButtonElement | null} */
+    const signOutBtn = document.querySelector("#player-sign-out");
+    signOutBtn?.click();
+
+    await vi.waitFor(() => expect(onAuthenticationChange).toHaveBeenLastCalledWith(false));
+    await expect(
+      controller.authorizeRun({
+        runId: "access_01J1MOSSWATCH",
+        seed: "MOSS-WATCH-11",
+        levelId: "trail-scout",
+        labyrinthNumber: 4
+      })
+    ).resolves.toMatchObject({ allowed: true });
+  });
+
+  it("retries profile sync in ensureClerkAvailable after a transient getProfile failure before submitEscapedRun (Engine 1 Medium)", async () => {
+    client.getProfile
+      .mockRejectedValueOnce(new Error("transient outage"))
+      .mockResolvedValue({ profile });
+    const controller = createPlayerController();
+
+    await vi.waitFor(() =>
+      expect(document.getElementById("player-form-status")?.textContent).toBe(
+        "transient outage"
+      )
+    );
+
+    await controller.submitEscapedRun(
+      {
+        runId: "access_01J1MOSSWATCH",
+        seed: "MOSS-WATCH-11",
+        moves: 1,
+        elapsedMs: 100,
+        score: 100,
+        wardensDefeated: 0,
+        echoesCollected: 1,
+        atlasRegionId: "foundation",
+        rulesetRevision: "classic-v1",
+        actionLog: { version: 2, actions: [{ type: "move", direction: "right", elapsedMs: 100 }] }
+      },
+      "trail-scout",
+      4
+    );
+
+    expect(client.getProfile).toHaveBeenCalledTimes(2);
+    expect(client.submitScore).toHaveBeenCalledTimes(1);
+  });
 });

@@ -1817,6 +1817,14 @@ describe("Active Run Recovery", () => {
     const controller = createActiveRunRecoveryController({ storage });
     expect(controller.load(LOCATOR)).toEqual({ status: "invalid", reason: "corrupt" });
     expect(storage.getItem(ACTIVE_RUN_RECOVERY_KEY)).toBeNull();
+
+    // Empty actionLogV2 array (`actions.length === 0`) is also rejected and scrubbed.
+    storage.setItem(
+      ACTIVE_RUN_RECOVERY_KEY,
+      JSON.stringify({ ...parsed, actionLogV2: { version: 2, actions: [] } })
+    );
+    expect(controller.load(LOCATOR)).toEqual({ status: "invalid", reason: "corrupt" });
+    expect(storage.getItem(ACTIVE_RUN_RECOVERY_KEY)).toBeNull();
   });
 
   it("continues in-memory actionLogV2 capture after Recovery stops on 2,048-action or storage limit", () => {

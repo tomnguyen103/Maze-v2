@@ -391,8 +391,8 @@ export function createPlayerController({
       ) {
         return;
       }
+      await clerkBrowser.signOut();
       await runAuthSync(async () => {
-        await clerkBrowser.signOut();
         await syncAuthenticatedPlayer();
         reportAuthenticationChange();
       });
@@ -439,7 +439,9 @@ export function createPlayerController({
       const expectedUserId = clerkBrowser.user?.id ?? "";
       if (
         available &&
-        (!clerkAvailable || playerState.userId !== expectedUserId)
+        (!clerkAvailable ||
+          playerState.userId !== expectedUserId ||
+          (expectedUserId && !playerState.profile))
       ) {
         clerkAvailable = true;
         await syncAuthenticatedPlayer();
@@ -509,26 +511,32 @@ export function createPlayerController({
 
   async function syncAuthenticatedPlayer() {
     const userId = clerkBrowser.user?.id ?? "";
-    if (userId === playerState.userId) {
+    if (
+      userId === playerState.userId &&
+      (!userId || playerState.profile !== null)
+    ) {
       renderAuth();
       return;
     }
-    if (playerState.userId) {
-      await onIdentityEnd();
+    if (userId !== playerState.userId) {
+      if (playerState.userId) {
+        await onIdentityEnd();
+      }
+      playerState = reducePlayerState(playerState, {
+        type: "auth-changed",
+        userId
+      });
+      await withJournalContinuity((continuity) =>
+        continuity.selectUser(userId)
+      ).catch(() => {});
     }
-    playerState = reducePlayerState(playerState, {
-      type: "auth-changed",
-      userId
-    });
-    await withJournalContinuity((continuity) =>
-      continuity.selectUser(userId)
-    ).catch(() => {});
     if (!userId) {
       setPalettes(DEFAULT_PLAYER_PROFILE);
       renderAuth();
       return;
     }
     renderAuth(true);
+    const profileWasRequired = playerState.profileRequired;
     try {
       const result = await client.getProfile();
       playerState = reducePlayerState(playerState, {
@@ -540,7 +548,9 @@ export function createPlayerController({
         fillProfileForm(playerState.profile);
       } else {
         fillProfileForm(DEFAULT_PLAYER_PROFILE);
-        openPlayerDialog();
+        if (!profileWasRequired) {
+          openPlayerDialog();
+        }
       }
     } catch (error) {
       setFormStatus(errorMessage(error), "error");

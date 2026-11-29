@@ -1753,6 +1753,7 @@ tests/player-client.test.js > player client reads and revision-saves Explorer Ac
 tests/player-client.test.js > player client reads the server enforcement flag without waiting for a Clerk token
 tests/player-client.test.js > player client reads, saves, and clears the authenticated learning Journal
 tests/player-client.test.js > player client requests one exact public scoreboard partition
+tests/player-client.test.js > player client rounds fractional elapsedMs in createRunIdempotencyKey to satisfy server IDEMPOTENCY_PATTERN (Engine 1 High)
 tests/player-client.test.js > player client submits an Offline Run without attaching a Classroom scope
 tests/player-client.test.js > player client surfaces the API error message
 tests/player-client.test.js > player client times out while reading a response body
@@ -1777,7 +1778,9 @@ tests/player-controller.test.js > Player Profile dialog reports the initial iden
 tests/player-controller.test.js > Player Profile dialog reports when Clerk removes the active account identity
 tests/player-controller.test.js > Player Profile dialog requires a Player Profile before submitting a verified Daily result
 tests/player-controller.test.js > Player Profile dialog retries a pending authenticated Journal clear after reconnect
+tests/player-controller.test.js > Player Profile dialog retries profile sync in ensureClerkAvailable after a transient getProfile failure before submitEscapedRun (Engine 1 Medium)
 tests/player-controller.test.js > Player Profile dialog serializes ensureClerkAvailable with syncAuthenticatedPlayer so authorizeRun and submitEscapedRun never race getProfile
+tests/player-controller.test.js > Player Profile dialog settles signOut without deadlocking when clerkBrowser.signOut awaits onChange (Engine 2 P1)
 tests/player-controller.test.js > Player Profile dialog submits an escaped Run with its runId, actionLog, and replayOwnerId (V1 PR 2)
 tests/player-controller.test.js > Player Profile dialog suppresses /api/scores submission for guest-replay or missing actionLog/runId
 tests/player-controller.test.js > Player Profile dialog warns before signing out when an offline result is unverified
