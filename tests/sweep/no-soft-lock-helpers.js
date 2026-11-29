@@ -229,10 +229,11 @@ export function sweep(groups, seedsPerSize) {
  * returns, and the search keeps the Wardens, so hunting, contact, and the Gate
  * Warden Challenge run as shipped. The caller gives the Explorer enough Vitality
  * that contact never defeats it: a defeat is not a trap. The state key leaves
- * out Warden positions, Warden modes, and the last Move direction, so each key
- * follows the first path that reaches it. The search therefore samples the
- * reachable states and does not prove that none is trapped. A Gate Warden
- * Challenge gets one correct answer, which is the shortest rescue. The search
+ * out Warden positions, Warden modes, `signalBells.spent`, and the last Move
+ * direction, so each key follows the first path that reaches it; spent bells
+ * never alter passage geometry, and Challenge transitions already change `status`.
+ * The search therefore samples the reachable states and does not prove that
+ * none is trapped. A Gate Warden Challenge gets one correct answer, which is the shortest rescue. The search
  * expands every Move, every Pulse, and every Ring Bell that spends a turn. A
  * state that reaches no won state is a trap.
  *

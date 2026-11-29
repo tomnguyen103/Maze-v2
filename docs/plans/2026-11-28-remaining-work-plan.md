@@ -76,7 +76,7 @@ Run the phases in this order. Each phase uses the slice table of the completion 
 | F Popup gen2 marks | R2g, R3g, R5g | #287 |
 | G M6 Release | Z1, Z2 | #282 |
 
-Each E slice that changes a rule writes its ADR before the code. The completion plan names ADR 0054 for the kept rows of #282. ADR 0054 does not exist yet, so Z1 writes it. The new ADRs take the next free numbers after 0067.
+Each E slice that changes a rule writes its ADR before the code. Slice E0c writes ADR 0054 (the DB start-check catalog query contract and kept #282 decisions) before E0c code starts; E7 adds an addendum if needed, and Z1 references ADR 0054. New rule ADRs take the next free numbers after 0067 (0068+).
 
 ### Step 4: Close the issues
 
@@ -90,8 +90,8 @@ These steps need the owner. The run does not do them.
 
 | Step | Needs |
 | :-- | :-- |
-| Database integration lane, then V1b, V2b, V3b and the file `0038` | A test database URL, or Docker Desktop with a PostgreSQL image |
-| Apply `0038` to production | The owner, with `DATABASE_ADMIN_URL` |
+| File `0038`, then the database integration lane, then V1b, V2b, and V3b | A test database URL, or Docker Desktop with a PostgreSQL image |
+| Apply `0038` to production (after V3b) | The owner, with `DATABASE_ADMIN_URL` |
 | Set `RULESET_GENERATION_2_FROM` and `RULESET_GENERATION_2_DAILY_FROM` in production | The owner, after V3b and `0038` |
 | Gate run on Node 22 | The owner permits the Node 22 install |
 
