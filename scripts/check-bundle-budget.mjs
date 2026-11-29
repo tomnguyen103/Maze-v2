@@ -162,6 +162,30 @@ export const budgets = [
     suffix: ".js",
     maxKb: 1
   },
+  {
+    label: "Daily shell JavaScript",
+    prefixes: ["daily-shell-", "daily-labyrinth-"],
+    suffix: ".js",
+    maxKb: 5
+  },
+  {
+    label: "Quest sync shell JavaScript",
+    prefix: "quest-sync-shell-",
+    suffix: ".js",
+    maxKb: 2
+  },
+  {
+    label: "Run finish shell JavaScript",
+    prefix: "run-finish-shell-",
+    suffix: ".js",
+    maxKb: 4
+  },
+  {
+    label: "Level picker shell JavaScript",
+    prefix: "level-picker-shell-",
+    suffix: ".js",
+    maxKb: 4
+  },
   // Popup board art (six figures) measures 2.84 KB gzip; the limit is that plus 10%, rounded up.
   { label: "board art JavaScript", prefix: "board-art-", suffix: ".js", maxKb: 4 },
   // Popup motion (four one-shot motions) measures 0.81 KB gzip; the limit is 2 KB.
