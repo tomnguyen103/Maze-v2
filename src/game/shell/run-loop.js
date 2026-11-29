@@ -379,16 +379,22 @@ async function startSharedRun(
   await startRun(locator, null, recoveredRun, extraAnnouncements);
   if (recoveredRun) {
     await openCampfireResume();
+    const recoveredAnnouncements = [];
     if (showAdjustedNotice) {
-      announce("This share link was adjusted to a safe Labyrinth.");
+      recoveredAnnouncements.push(
+        "This share link was adjusted to a safe Labyrinth."
+      );
     }
     if (shellState.echoPostcardRequest) {
-      announce(
+      recoveredAnnouncements.push(
         "Echo Postcard opened. This is normal play from a seed-only invitation."
       );
     }
+    const combinedRecovered = recoveredAnnouncements.join(" ");
     if (shellState.activeRunRecoveryUnavailableReported) {
-      reportActiveRunRecoveryUnavailable(true);
+      reportActiveRunRecoveryUnavailable(true, combinedRecovered);
+    } else if (combinedRecovered) {
+      announce(combinedRecovered);
     }
   }
   if (showAdjustedNotice && !shellState.activeRunRecoveryUnavailableReported) {
@@ -513,6 +519,16 @@ function togglePause() {
     if (!shellState.terminalPresentationPending) {
       void finishRun();
     }
+    return;
+  }
+  if (
+    shellState.run.status === "challenge" &&
+    !elements.challengeDialog.open &&
+    !shellState.modalLoadPending
+  ) {
+    shellState.questionRequestKey = "";
+    runLoopDeps.syncChallengeDialog();
+    updateInterface();
     return;
   }
   if (
@@ -717,6 +733,7 @@ function persistTerminalOutcome() {
     const finishedLabyrinthNumber = shellState.currentLabyrinthNumber;
     // A cloud Quest response can replace currentLevel or run during the awaits below.
     const finishedLevel = shellState.currentLevel;
+    const currentProgress = shellState.questProgress;
     const locator = shellState.activeRunLocator;
     const runId = locator?.runId;
     const echoesCollected = currentRun.echoes.filter(
@@ -756,7 +773,6 @@ function persistTerminalOutcome() {
       return /** @type {const} */ ({ kind: "stale", run: currentRun, won });
     }
     const replayToSave = shellState.pendingRunReplay;
-    const currentProgress = shellState.questProgress;
     shellState.runRecords = saveRunRecord(
       {
         elapsedMs: currentRun.elapsedMs,
@@ -798,7 +814,7 @@ function persistTerminalOutcome() {
           finishedLevel.id,
           finishedLabyrinthNumber
         );
-        shellState.questProgress = saveQuestProgress(advanceQuest(shellState.questProgress));
+        shellState.questProgress = saveQuestProgress(advanceQuest(currentProgress));
       } else {
         shellState.activeRunLocator = null;
         clearActiveRunLocator();

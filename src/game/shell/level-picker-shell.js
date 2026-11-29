@@ -134,6 +134,7 @@ export function createLevelPickerShell(deps) {
   let deckPickerFailed = false;
   let resumeAfterLevelPicker = false;
   let levelPickerOpener = /** @type {HTMLElement | null} */ (null);
+  let restoreFocusOnClose = false;
   let levelSelectPending = false;
 
   function renderLearningDeckOptions(isRetry = deckPickerFailed) {
@@ -387,6 +388,7 @@ export function createLevelPickerShell(deps) {
       document.activeElement !== document.body
         ? document.activeElement
         : null);
+    restoreFocusOnClose = true;
     if (isFirstLightActive()) {
       startFirstLightHandoff();
       clearDeferredCloudQuest();
@@ -465,6 +467,7 @@ export function createLevelPickerShell(deps) {
         )
       ) {
         resumeAfterLevelPicker = false;
+        restoreFocusOnClose = false;
         levelPickerOpener = null;
         setMustChooseLevel(false);
         elements.levelDialog.close();
@@ -479,14 +482,27 @@ export function createLevelPickerShell(deps) {
       togglePause?.();
     }
     resumeAfterLevelPicker = false;
+    const shouldRestoreFocus = restoreFocusOnClose;
+    restoreFocusOnClose = false;
     const opener = levelPickerOpener;
     levelPickerOpener = null;
     if (
-      opener instanceof HTMLElement &&
-      opener.isConnected &&
+      shouldRestoreFocus &&
+      !isFirstLightActive() &&
       !document.querySelector("dialog[open]")
     ) {
-      opener.focus({ preventScroll: true });
+      if (
+        opener instanceof HTMLElement &&
+        opener.isConnected &&
+        !opener.closest("dialog:not([open])") &&
+        !("disabled" in opener && opener.disabled)
+      ) {
+        opener.focus({ preventScroll: true });
+      } else if (!elements.pause.disabled) {
+        elements.pause.focus({ preventScroll: true });
+      } else if (!elements.newRun.disabled) {
+        elements.newRun.focus({ preventScroll: true });
+      }
     }
   });
 

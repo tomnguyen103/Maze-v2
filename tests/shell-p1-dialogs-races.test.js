@@ -394,6 +394,13 @@ describe("P1b challenge stability & fetch recovery (B-27, B-100)", () => {
 
     // When all candidate questionIds are exhausted, Retry and Close buttons appear.
     shellState.questionRequestKey = "";
+    shellState.run = /** @type {any} */ ({
+      ...shellState.run,
+      challenge: {
+        ...shellState.run.challenge,
+        question: null
+      }
+    });
     shellState.questProgress = /** @type {any} */ ({
       ...shellState.questProgress,
       usedQuestionIds: Array.from({ length: 500 }, (_, i) => `fallback-${i}`),
@@ -756,7 +763,9 @@ describe("P1b terminal races, Class removal, pause button, & modal guards (B-97,
     expect(elements.levelDialog.open).toBe(true);
 
     // Let failed deck-picker import reject, then close level dialog.
-    await new Promise((r) => setTimeout(r, 0));
+    await vi.waitFor(() => {
+      expect(pickerLoads).toBe(1);
+    });
     elements.levelDialog.close();
     expect(togglePause).toHaveBeenCalledTimes(2);
     expect(run.status).toBe("active");
@@ -765,10 +774,10 @@ describe("P1b terminal races, Class removal, pause button, & modal guards (B-97,
     // First Light path calls updateInterface after pausing, and reopening retries deck-picker (?retry=1).
     firstLightActive = true;
     await shell.openLevelPicker(true, openerBtn);
-    await new Promise((r) => setTimeout(r, 0));
+    await vi.waitFor(() => {
+      expect(retryLoads).toBe(1);
+    });
     expect(updateInterface).toHaveBeenCalled();
-    expect(pickerLoads).toBe(1);
-    expect(retryLoads).toBe(1);
   });
 
   it("signals modalLoadPending around quest-atlas-opener and access-settings-opener chunk awaits (B-104)", async () => {
@@ -840,5 +849,213 @@ describe("P1b terminal races, Class removal, pause button, & modal guards (B-97,
     const { shellState } = await import("../src/game/shell/state.js");
     expect(shellState.dailyRequest).toEqual({ status: "none", requestedDate: null });
     window.history.replaceState({}, "", "/");
+  });
+
+  it("exposes enabled Retry challenge on #pause-run after closing unrecoverable Challenge and reopens via togglePause (B-27)", async () => {
+    vi.resetModules();
+    setupP1bDom();
+    vi.doMock("../src/game/shell/player.js", () => ({
+      currentLearningDeckOption: () => ({ deckId: "mixed", revision: "1", label: "Mixed Trail" }),
+      playerController: {
+        updateScore: vi.fn(),
+        getAuthenticatedUserId: () => null,
+        hasAuthenticatedUser: () => false,
+        isAuthenticated: async () => false
+      },
+      recordLearningOutcome: vi.fn()
+    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: false }))
+    );
+
+    const { initChallengeListeners, loadChallengeQuestion, syncChallengeDialog } = await import(
+      "../src/game/shell/challenge.js"
+    );
+    const { bindRunLoopDeps, togglePause } = await import("../src/game/shell/run-loop.js");
+    const { elements } = await import("../src/game/shell/elements.js");
+    const { shellState } = await import("../src/game/shell/state.js");
+    const { createQuestProgress } = await import("../src/game/quest-progress.js");
+    const { getQuestLevel } = await import("../src/questions/quest-levels.js");
+
+    shellState.currentLevel = getQuestLevel("bright-start");
+    shellState.questProgress = createQuestProgress("bright-start", 1);
+    shellState.questProgress.usedQuestionIds = /** @type {any} */ ({ includes: () => true });
+    const baseRun = createRun("CHAL-CLOSE-27", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 });
+    shellState.run = /** @type {any} */ ({
+      ...baseRun,
+      status: "challenge",
+      challenge: {
+        kind: "warden",
+        wardenId: 1,
+        attempt: 1,
+        questionId: null,
+        hintRevealed: false,
+        question: null
+      }
+    });
+    const syncSpy = vi.fn(() => syncChallengeDialog());
+    bindRunLoopDeps({ syncChallengeDialog: syncSpy });
+    initChallengeListeners();
+    elements.challengeDialog.showModal();
+
+    await loadChallengeQuestion();
+    const retryBtn = /** @type {HTMLButtonElement} */ (
+      document.querySelector('#challenge-choices button[data-challenge-retry="true"]')
+    );
+    const closeBtn = /** @type {HTMLButtonElement} */ (
+      document.querySelector('#challenge-choices button[data-challenge-close="true"]')
+    );
+    expect(retryBtn).toBeTruthy();
+    expect(closeBtn).toBeTruthy();
+
+    // Retry button disables on click to block duplicate clicks while fetching.
+    retryBtn.click();
+    expect(retryBtn.disabled).toBe(true);
+
+    // Close unrecoverable Challenge: #pause-run switches to enabled "Retry challenge" and focuses it.
+    closeBtn.click();
+    expect(elements.challengeDialog.open).toBe(false);
+    expect(elements.pause.disabled).toBe(false);
+    expect(elements.pause.textContent).toBe("Retry challenge");
+    expect(document.activeElement).toBe(elements.pause);
+
+    // togglePause() reopens #challenge-dialog cleanly.
+    togglePause();
+    expect(syncSpy).toHaveBeenCalledTimes(1);
+    expect(elements.challengeDialog.open).toBe(true);
+    expect(elements.pause.disabled).toBe(true);
+  });
+
+  it("prevents #level-cards double-click races and falls back focus when #result-dialog opener is inside closed dialog (B-25, B-20)", async () => {
+    vi.resetModules();
+    setupP1bDom();
+    const { createLevelPickerShell } = await import("../src/game/shell/level-picker-shell.js");
+    const { elements, canvas } = await import("../src/game/shell/elements.js");
+    const { createQuestProgress } = await import("../src/game/quest-progress.js");
+    const {
+      getDefaultLearningDeckOption,
+      getPublishedLearningDeckOption
+    } = await import("../src/questions/learning-deck-catalog.js");
+    const { closeDialogs } = await import("../src/game/shell/hud.js");
+
+    /** @type {((v?: any) => void) | undefined} */
+    let resolveStart;
+    const startGate = new Promise((r) => {
+      resolveStart = r;
+    });
+    const startRunSpy = vi.fn(() => startGate);
+    vi.doMock("../src/player/deck-picker.js", () => ({
+      renderLearningDeckOptions: vi.fn()
+    }));
+
+    const wonRun = {
+      ...createRun("LVL-RACE-25", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 }),
+      status: /** @type {const} */ ("won")
+    };
+    const shell = createLevelPickerShell(/** @type {any} */ ({
+      elements,
+      canvas,
+      highestPublishedLevelNumber: 3,
+      getDefaultLearningDeckOption,
+      getPublishedLearningDeckOption,
+      learningDeckForNewQuest: () => getDefaultLearningDeckOption(),
+      getQuestProgress: () => createQuestProgress("bright-start", 1),
+      setQuestProgress: () => {},
+      setCurrentLabyrinthNumber: () => {},
+      setMustChooseLevel: () => {},
+      isFirstLightActive: () => false,
+      clearActiveFirstLight: () => {},
+      isFirstLightHandoff: () => false,
+      startFirstLightHandoff: () => {},
+      clearFirstLightHandoff: () => {},
+      applyDeferredCloudQuest: async () => {},
+      clearDeferredCloudQuest: () => {},
+      getRun: () => wonRun,
+      setRun: () => {},
+      togglePause: vi.fn(),
+      updateInterface: vi.fn(),
+      canOpenStartChoice: async () => true,
+      authorizeRunLocator: async () => true,
+      createFreshLocator: () => ({ version: 3, runId: "run_1234567890ab", pending: false, seed: "LVL-1", levelId: "bright-start", labyrinthNumber: 1, atlasRegionId: "sunlit-court", rulesetRevision: "classic-v1" }),
+      createRunAccessId: () => "run_1234567890ab",
+      withRunAccessId: (/** @type {any} */ l) => l,
+      beginActiveRunRecovery: async () => {},
+      startRun: startRunSpy,
+      loadQuestContinuityController: async () => null,
+      openDialog: (/** @type {HTMLDialogElement} */ d) => d.showModal(),
+      closeDialogs,
+      announce: vi.fn()
+    }));
+
+    // Opening Level Picker from #result-dialog's #fresh-run and dismissing returns focus to enabled #pause-run ("Retry summary"), never closed #result-dialog.
+    elements.resultDialog.showModal();
+    elements.pause.disabled = false;
+    elements.pause.textContent = "Retry summary";
+    await shell.openLevelPicker(false, elements.freshRun);
+    expect(elements.resultDialog.open).toBe(false);
+    expect(elements.levelDialog.open).toBe(true);
+
+    elements.levelDialog.close();
+    expect(document.activeElement).toBe(elements.pause);
+
+    // Double-clicking #level-cards button fires startRun once while pending.
+    await shell.openLevelPicker(false, elements.newRun);
+    const levelBtn = /** @type {HTMLButtonElement} */ (
+      document.querySelector('#level-cards button[data-level="bright-start"]')
+    );
+    levelBtn.click();
+    levelBtn.click();
+    await vi.waitFor(() => {
+      expect(startRunSpy).toHaveBeenCalledTimes(1);
+    });
+    resolveStart?.();
+    await vi.waitFor(() => {
+      expect(elements.levelDialog.open).toBe(false);
+    });
+    expect(startRunSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores deferred Cloud Quest when shellState.run changes during loadQuestSyncShell await (PR #340)", async () => {
+    vi.resetModules();
+    setupP1bDom();
+    const applySpy = vi.fn();
+    /** @type {((v?: any) => void) | undefined} */
+    let resolveSyncShell;
+    const syncShellGate = new Promise((r) => {
+      resolveSyncShell = r;
+    });
+    vi.doMock("../src/game/shell/quest-sync-shell.js", () => ({
+      createQuestSyncShell: () => {
+        throw new Error("Unexpected direct instantiation");
+      }
+    }));
+    vi.doMock("../src/game/shell/hud.js", () => ({
+      announce: vi.fn(),
+      lazyShellView: () => () => syncShellGate,
+      renderQuestSyncStatus: vi.fn(),
+      showEvent: vi.fn(),
+      updateInterface: vi.fn()
+    }));
+
+    const { applyPendingDeferredCloudQuest } = await import(
+      "../src/game/shell/quest-sync-bridge.js"
+    );
+    const { shellState } = await import("../src/game/shell/state.js");
+    const { createQuestProgress } = await import("../src/game/quest-progress.js");
+
+    shellState.run = createRun("DEFER-1", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 });
+    shellState.deferredCloudQuest = {
+      progress: createQuestProgress("trail-scout", 2),
+      source: "cloud"
+    };
+
+    const pendingApply = applyPendingDeferredCloudQuest();
+    // Simulate a new Run replacing shellState.run before loadQuestSyncShell resolves.
+    shellState.run = createRun("DEFER-2", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 });
+    resolveSyncShell?.({ applyDeferredCloudQuest: applySpy });
+    await pendingApply;
+
+    expect(applySpy).not.toHaveBeenCalled();
   });
 });

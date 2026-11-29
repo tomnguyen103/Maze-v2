@@ -6,7 +6,7 @@ import { normalizeQuestion } from "../../questions/question-contract.js";
 import { activeRegionTheme } from "./audio.js";
 import { ensureDailyShell } from "./daily.js";
 import { canvas, elements } from "./elements.js";
-import { announce, openDialog } from "./hud.js";
+import { announce, openDialog, updateInterface } from "./hud.js";
 import {
   currentLearningDeckOption,
   recordCurrentSkip,
@@ -407,16 +407,10 @@ async function loadChallengeQuestion() {
           : "warden"
       )
     };
-    let question;
+    let question = null;
     let source = "bundled";
     let deckSource;
-    if (questionServiceFailed) {
-      question = getBundledQuestion(request);
-      deckSource =
-        shellState.questProgress.learningDeckId === getDefaultLearningDeckOption().deckId
-          ? "mixed"
-          : "mixed-fallback";
-    } else {
+    if (!questionServiceFailed) {
       const controller = new AbortController();
       const timeoutId = setTimeout(
         () => controller.abort(),
@@ -454,16 +448,18 @@ async function loadChallengeQuestion() {
         deckSource = payload.learningDeckSource ?? "mixed";
       } catch {
         questionServiceFailed = true;
-        question = getBundledQuestion(request);
-        // The service could not answer, so this card is ordinary Mixed content
-        // whatever Deck the Quest is on. Saying so keeps the Deck label honest.
-        deckSource =
-          shellState.questProgress.learningDeckId === getDefaultLearningDeckOption().deckId
-            ? "mixed"
-            : "mixed-fallback";
       } finally {
         clearTimeout(timeoutId);
       }
+    }
+    if (!question) {
+      question = getBundledQuestion(request);
+      // The service could not answer, so this card is ordinary Mixed content
+      // whatever Deck the Quest is on. Saying so keeps the Deck label honest.
+      deckSource =
+        shellState.questProgress.learningDeckId === getDefaultLearningDeckOption().deckId
+          ? "mixed"
+          : "mixed-fallback";
     }
 
     if (!shellState.questProgress.usedQuestionIds.includes(question.id)) {
@@ -478,6 +474,7 @@ async function loadChallengeQuestion() {
   if (
     shellState.run.status !== "challenge" ||
     !shellState.run.challenge ||
+    shellState.run.challenge.question ||
     challengeSnapshot.seed !== shellState.run.seed ||
     challengeSnapshot.levelId !== shellState.currentLevel.id ||
     challengeSnapshot.labyrinthNumber !== shellState.currentLabyrinthNumber ||
@@ -544,6 +541,10 @@ function initChallengeListeners() {
         : null;
     if (recoveryButton instanceof HTMLButtonElement) {
       if (recoveryButton.dataset.challengeRetry === "true") {
+        if (recoveryButton.disabled) {
+          return;
+        }
+        recoveryButton.disabled = true;
         shellState.questionRequestKey = "";
         elements.challengeSource.textContent = "Retrying question card…";
         void loadChallengeQuestion();
@@ -551,7 +552,10 @@ function initChallengeListeners() {
       }
       if (recoveryButton.dataset.challengeClose === "true") {
         elements.challengeDialog.close();
-        canvas.focus({ preventScroll: true });
+        updateInterface();
+        (!elements.pause.disabled ? elements.pause : canvas).focus({
+          preventScroll: true
+        });
         return;
       }
     }

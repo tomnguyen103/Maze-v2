@@ -327,21 +327,6 @@ function initFirstLightAndRecordsListeners() {
     showThemeChoice();
   });
 
-  elements.runRecords.addEventListener("click", async (event) => {
-    const btn =
-      event.target instanceof Element
-        ? event.target.closest("button[data-seed]")
-        : null;
-    if (
-      btn instanceof HTMLButtonElement &&
-      btn.dataset.recordAction === "replay" &&
-      shellState.runRecordReplayPending
-    ) {
-      return;
-    }
-    const shell = await loadRecordsShell();
-    await shell?.handleRunRecordClick(event);
-  });
   elements.resultDialog.addEventListener("close", () => {
     updateInterface();
     if (

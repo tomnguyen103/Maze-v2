@@ -235,15 +235,19 @@ function updateInterface() {
     shellState.runFinished &&
     !shellState.terminalOutcomeRemoved &&
     !elements.resultDialog.open;
+  const isChallengeClosed =
+    shellState.run.status === "challenge" && !elements.challengeDialog.open;
   elements.pause.textContent = shellState.completedQuestIdle
     ? "Quest complete"
     : isRetrySummary
       ? "Retry summary"
-      : shellState.run.status === "paused"
-        ? "Resume"
-        : "Pause";
+      : isChallengeClosed
+        ? "Retry challenge"
+        : shellState.run.status === "paused"
+          ? "Resume"
+          : "Pause";
   elements.pause.disabled =
-    shellState.run.status === "challenge" ||
+    (shellState.run.status === "challenge" && !isChallengeClosed) ||
     shellState.completedQuestIdle ||
     shellState.modalLoadPending ||
     (isTerminal && !isRetrySummary);

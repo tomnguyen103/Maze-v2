@@ -135,6 +135,7 @@ export function createRecordsShell(deps) {
     }
   }
 
+  elements.runRecords.addEventListener("click", handleRunRecordClick);
   elements.recordsClose.addEventListener("click", () => {
     elements.recordsDialog.close();
   });
