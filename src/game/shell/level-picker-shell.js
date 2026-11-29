@@ -1,0 +1,404 @@
+import {
+  createQuestProgress,
+  saveQuestProgress
+} from "../quest-progress.js";
+import {
+  createQuestId,
+  getNextQuestContentPackId,
+  getQuestContentPackId
+} from "../quest-content.js";
+import { applyAction } from "../game-session.js";
+import { getQuestRunRuleset, normalizeRunRuleset } from "../run-ruleset.js";
+import { getQuestLevel } from "../../questions/quest-levels.js";
+
+const LEVEL_DIALOG_STEP_COUNT = 3;
+const DEFAULT_PRACTICE_INTENTION = "explore";
+
+/**
+ * @typedef {{
+ *   deckId: string,
+ *   label: string,
+ *   revisionId: string
+ * }} LearningDeckSummary
+ * @typedef {{
+ *   elements: Record<string, any>,
+ *   canvas: HTMLElement,
+ *   highestPublishedLevelNumber: number,
+ *   getDefaultLearningDeckOption: () => LearningDeckSummary,
+ *   getPublishedLearningDeckOption: (deckId?: string | null, revisionId?: string) => LearningDeckSummary | null,
+ *   learningDeckForNewQuest: (source: any) => LearningDeckSummary,
+ *   getQuestProgress: () => any,
+ *   setQuestProgress: (progress: any) => void,
+ *   setCurrentLabyrinthNumber: (num: number) => void,
+ *   setMustChooseLevel: (choose: boolean) => void,
+ *   isFirstLightActive: () => boolean,
+ *   clearActiveFirstLight: () => void,
+ *   isFirstLightHandoff: () => boolean,
+ *   startFirstLightHandoff: () => void,
+ *   clearFirstLightHandoff: () => void,
+ *   clearDeferredCloudQuest: () => void,
+ *   getRun: () => any,
+ *   setRun: (nextRun: any) => void,
+ *   canOpenStartChoice: () => Promise<boolean>,
+ *   authorizeRunLocator: (locator: any) => Promise<boolean>,
+ *   createFreshLocator: (levelId: string, labyrinthNumber: number) => any,
+ *   createRunAccessId: () => string,
+ *   withRunAccessId: typeof import("../run-access.js").withRunAccessId,
+ *   beginActiveRunRecovery: (locator: any) => Promise<void>,
+ *   startRun: (locator: any) => Promise<void>,
+ *   loadQuestContinuityController: (kind?: "initial" | "new-quest" | "terminal" | "online") => Promise<any>,
+ *   openDialog: (dialog: HTMLDialogElement) => void,
+ *   closeDialogs: (...dialogs: HTMLDialogElement[]) => void,
+ *   announce: (message: string) => void
+ * }} LevelPickerShellDependencies
+ */
+
+/**
+ * Coordinates the lazy 3-step New Quest Level Picker dialog and recorded
+ * Labyrinth replay launcher.
+ *
+ * @param {LevelPickerShellDependencies} deps
+ */
+export function createLevelPickerShell(deps) {
+  const {
+    elements,
+    canvas,
+    highestPublishedLevelNumber,
+    getDefaultLearningDeckOption,
+    getPublishedLearningDeckOption,
+    learningDeckForNewQuest,
+    getQuestProgress,
+    setQuestProgress,
+    setCurrentLabyrinthNumber,
+    setMustChooseLevel,
+    isFirstLightActive,
+    clearActiveFirstLight,
+    isFirstLightHandoff,
+    startFirstLightHandoff,
+    clearFirstLightHandoff,
+    clearDeferredCloudQuest,
+    getRun,
+    setRun,
+    canOpenStartChoice,
+    authorizeRunLocator,
+    createFreshLocator,
+    createRunAccessId,
+    withRunAccessId,
+    beginActiveRunRecovery,
+    startRun,
+    loadQuestContinuityController,
+    openDialog,
+    closeDialogs,
+    announce
+  } = deps;
+
+  /**
+   * The level dialog is one decision per step (HM-01): Practice Intention,
+   * Learning Deck, then Quest Level. `data-step` on the dialog drives which
+   * step's markup is visible (see daylight.css); this also moves the
+   * accessible name and keyboard focus to the step becoming visible, since a
+   * screen-reader user gets no other signal that the view changed under them.
+   *
+   * @param {number} step
+   */
+  function setLevelDialogStep(step) {
+    elements.levelDialog.dataset.step = String(step);
+    // `level-dialog-progress` stays `aria-hidden` so a screen reader reading
+    // the dialog's own content doesn't hit it a second time as a stray
+    // paragraph; referencing it here still folds "Step X of 3" into the
+    // dialog's spoken name, which aria-labelledby computes from an
+    // aria-hidden element's text by design.
+    elements.levelDialog.setAttribute(
+      "aria-labelledby",
+      `level-dialog-progress level-title-${step}`
+    );
+    elements.levelDialogProgress.textContent = `Step ${step} of ${LEVEL_DIALOG_STEP_COUNT}`;
+    requestAnimationFrame(() => {
+      const heading = elements.levelDialog.querySelector(
+        `.level-dialog__step[data-step="${step}"] h2`
+      );
+      if (heading instanceof HTMLElement) {
+        heading.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  function renderLearningDeckOptions() {
+    void import("../../player/deck-picker.js")
+      .then((module) =>
+        module.renderLearningDeckOptions(
+          elements.learningDeckOptions,
+          getQuestProgress()?.learningDeckId
+        )
+      )
+      .catch(() => {});
+  }
+
+  function selectedPracticeIntention() {
+    const selected = elements.practiceIntentionOptions.querySelector(
+      "input[name='practice-intention']:checked"
+    );
+    if (!(selected instanceof HTMLInputElement)) {
+      return DEFAULT_PRACTICE_INTENTION;
+    }
+    return selected.value || DEFAULT_PRACTICE_INTENTION;
+  }
+
+  function renderPracticeIntentionGuidance() {
+    const questProgress = getQuestProgress();
+    const intention = selectedPracticeIntention();
+    const currentQuestLevel = getQuestLevel(questProgress.levelId);
+    const currentDeck = learningDeckForNewQuest(questProgress);
+    const guidance =
+      intention === "review"
+        ? `Review keeps ${currentQuestLevel.name} and ${currentDeck.label} selected as you continue.`
+        : intention === "challenge"
+          ? currentQuestLevel.number >= highestPublishedLevelNumber
+            ? `Challenge is unavailable: no higher Quest Level is published than ${currentQuestLevel.name}. Choose Explore or Review.`
+            : `Challenge requires a Quest Level above ${currentQuestLevel.name}. Choose it ahead; nothing changes automatically.`
+          : "Explore leaves the reviewed Quest Level and Learning Deck choices open. Choose both ahead.";
+    const label =
+      intention === "review"
+        ? "Review"
+        : intention === "challenge"
+          ? "Challenge"
+          : "Explore";
+    elements.practiceIntentionGuidance.textContent = guidance;
+    elements.practiceIntentionStatus.dataset.state = "";
+    elements.practiceIntentionStatus.textContent = `${label} selected. ${guidance}`;
+  }
+
+  function resetPracticeIntention() {
+    const neutral = elements.practiceIntentionOptions.querySelector(
+      `input[name='practice-intention'][value='${DEFAULT_PRACTICE_INTENTION}']`
+    );
+    if (neutral instanceof HTMLInputElement) {
+      neutral.checked = true;
+    }
+    renderPracticeIntentionGuidance();
+  }
+
+  function selectedLearningDeckOption() {
+    const selected = elements.learningDeckOptions.querySelector(
+      "input[name='learning-deck']:checked"
+    );
+    if (!(selected instanceof HTMLInputElement)) {
+      return getDefaultLearningDeckOption();
+    }
+    const learningDeck = getPublishedLearningDeckOption(
+      selected.value,
+      selected.dataset.revision
+    );
+    if (!learningDeck) {
+      throw new Error("Selected Learning Deck is unavailable.");
+    }
+    return learningDeck;
+  }
+
+  /**
+   * @param {string} levelId
+   * @param {string} [seed]
+   * @param {LearningDeckSummary} [learningDeck]
+   * @param {string} [practiceIntention]
+   */
+  async function startNewQuest(
+    levelId,
+    seed,
+    learningDeck = getDefaultLearningDeckOption(),
+    practiceIntention = DEFAULT_PRACTICE_INTENTION
+  ) {
+    const questProgress = getQuestProgress();
+    const { validatePracticeIntention } = await import(
+      "../../player/practice-intention.js"
+    );
+    const selectedLevel = getQuestLevel(levelId);
+    const currentQuestLevel = getQuestLevel(questProgress.levelId);
+    const currentDeck = learningDeckForNewQuest(questProgress);
+    const intentionValidation = validatePracticeIntention({
+      intention: practiceIntention,
+      selectedLevelNumber: selectedLevel.number,
+      currentLevelNumber: currentQuestLevel.number,
+      selectedDeckId: learningDeck.deckId,
+      currentDeckId: currentDeck.deckId,
+      highestPublishedLevelNumber
+    });
+    if (!intentionValidation.valid) {
+      elements.practiceIntentionStatus.dataset.state = "error";
+      elements.practiceIntentionStatus.textContent = intentionValidation.message;
+      announce(intentionValidation.message);
+      return false;
+    }
+    const nextProgress = createQuestProgress(
+      selectedLevel.id,
+      1,
+      createQuestId(getNextQuestContentPackId(questProgress)),
+      learningDeck
+    );
+    const ruleset = getQuestRunRuleset(nextProgress.labyrinthNumber);
+    const locator = seed
+      ? {
+          ...withRunAccessId({
+            version: 3,
+            runId: createRunAccessId(),
+            pending: false,
+            seed,
+            levelId: nextProgress.levelId,
+            labyrinthNumber: nextProgress.labyrinthNumber,
+            atlasRegionId: ruleset.atlasRegionId,
+            rulesetRevision: ruleset.revision
+          }),
+          questId: nextProgress.questId
+        }
+      : {
+          ...createFreshLocator(
+            nextProgress.levelId,
+            nextProgress.labyrinthNumber
+          ),
+          questId: nextProgress.questId
+        };
+    if (!(await authorizeRunLocator(locator))) {
+      return false;
+    }
+    if (isFirstLightHandoff()) {
+      clearDeferredCloudQuest();
+      clearFirstLightHandoff();
+    }
+    const savedProgress = saveQuestProgress(nextProgress);
+    setQuestProgress(savedProgress);
+    void loadQuestContinuityController("new-quest").then(
+      (controller) => controller?.queueBoundary(savedProgress) ?? false
+    );
+    setCurrentLabyrinthNumber(savedProgress.labyrinthNumber);
+    window.history.replaceState({}, "", "/play");
+    await beginActiveRunRecovery(locator);
+    await startRun(locator);
+    return true;
+  }
+
+  /**
+   * @param {string} levelId
+   * @param {number} labyrinthNumber
+   * @param {string} seed
+   * @param {{ atlasRegionId?: string, revision?: string }} [rulesetIdentity]
+   * @param {string} [recordQuestId]
+   */
+  async function startRecordedLabyrinth(
+    levelId,
+    labyrinthNumber,
+    seed,
+    rulesetIdentity,
+    recordQuestId
+  ) {
+    const questProgress = getQuestProgress();
+    const ruleset = normalizeRunRuleset(rulesetIdentity, labyrinthNumber);
+    if (!ruleset) {
+      throw new Error("Run ruleset identity is invalid.");
+    }
+    const nextProgress = createQuestProgress(
+      levelId,
+      labyrinthNumber,
+      createQuestId(
+        typeof recordQuestId === "string"
+          ? getQuestContentPackId(recordQuestId)
+          : getQuestContentPackId(questProgress.questId)
+      ),
+      learningDeckForNewQuest(questProgress)
+    );
+    const locator = {
+      ...withRunAccessId({
+        version: 3,
+        runId: createRunAccessId(),
+        pending: false,
+        seed,
+        levelId,
+        labyrinthNumber,
+        atlasRegionId: ruleset.atlasRegionId,
+        rulesetRevision: ruleset.revision
+      }),
+      questId: nextProgress.questId
+    };
+    if (!(await authorizeRunLocator(locator))) {
+      return false;
+    }
+    const savedProgress = saveQuestProgress(nextProgress);
+    setQuestProgress(savedProgress);
+    void loadQuestContinuityController("new-quest").then(
+      (controller) => controller?.queueBoundary(savedProgress) ?? false
+    );
+    window.history.replaceState({}, "", "/play");
+    await beginActiveRunRecovery(locator);
+    await startRun(locator);
+    return true;
+  }
+
+  /** @param {boolean} [requireChoice] */
+  async function openLevelPicker(requireChoice = false) {
+    if (!(await canOpenStartChoice())) {
+      return false;
+    }
+    if (isFirstLightActive()) {
+      startFirstLightHandoff();
+      clearDeferredCloudQuest();
+      clearActiveFirstLight();
+      document.body.dataset.runMode = "quest";
+      const run = getRun();
+      if (run.status === "active") {
+        setRun(applyAction(run, { type: "pause" }));
+      }
+    }
+    setMustChooseLevel(requireChoice);
+    renderLearningDeckOptions();
+    resetPracticeIntention();
+    closeDialogs(
+      elements.firstLightDialog,
+      elements.recordsDialog,
+      elements.resultDialog
+    );
+    openDialog(elements.levelDialog);
+    setLevelDialogStep(1);
+    return true;
+  }
+
+  elements.practiceIntentionOptions.addEventListener("change", () => {
+    renderPracticeIntentionGuidance();
+  });
+  elements.levelDialogNext1.addEventListener("click", () => {
+    setLevelDialogStep(2);
+  });
+  elements.levelDialogBack2.addEventListener("click", () => {
+    setLevelDialogStep(1);
+  });
+  elements.levelDialogNext2.addEventListener("click", () => {
+    setLevelDialogStep(3);
+  });
+  elements.levelDialogBack3.addEventListener("click", () => {
+    setLevelDialogStep(2);
+  });
+  elements.levelCards.addEventListener("click", async (/** @type {Event} */ event) => {
+    const button =
+      event.target instanceof Element
+        ? event.target.closest("button[data-level]")
+        : null;
+    if (!(button instanceof HTMLButtonElement) || !button.dataset.level) {
+      return;
+    }
+
+    if (
+      await startNewQuest(
+        button.dataset.level,
+        undefined,
+        selectedLearningDeckOption(),
+        selectedPracticeIntention()
+      )
+    ) {
+      setMustChooseLevel(false);
+      elements.levelDialog.close();
+      canvas.focus({ preventScroll: true });
+    }
+  });
+
+  return {
+    openLevelPicker,
+    startRecordedLabyrinth
+  };
+}

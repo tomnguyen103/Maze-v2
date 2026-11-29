@@ -25,15 +25,6 @@ import {
   requiresDemoAccount
 } from "./game/demo-access.js";
 import {
-  createDailyContract,
-  getDailyQuestion,
-  isDailyCurrent,
-  loadDailyRecord,
-  resolveDailyRequest,
-  saveDailyResult,
-  utcDateKey
-} from "./game/daily-labyrinth.js";
-import {
   applyAction,
   createRun,
   normalizeSeed
@@ -66,7 +57,6 @@ import {
   withRunAccessId
 } from "./game/run-access.js";
 import {
-  advanceQuest,
   createQuestProgress,
   loadQuestProgress,
   rememberMap,
@@ -74,8 +64,6 @@ import {
   saveQuestProgress
 } from "./game/quest-progress.js";
 import {
-  createQuestId,
-  getNextQuestContentPackId,
   getQuestContentPackId,
   getQuestContentPackLabel,
   getQuestIIStorylet,
@@ -84,13 +72,8 @@ import {
   QUEST_II_CONTENT_PACK_ID
 } from "./game/quest-content.js";
 import {
-  isSameQuestIdentity,
-  selectDeferredQuestProgress
-} from "./game/quest-continuity.js";
-import {
   hasRunReplayOwnerMismatch,
   loadRunRecords,
-  saveRunRecord,
   scrubRunReplays
 } from "./game/storage.js";
 import { scrubOfflineState } from "./game/offline-local-scrub.js";
@@ -106,8 +89,7 @@ import {
   getDifficultyBand,
   getLabyrinthConfig,
   getQuestLevel,
-  isBrightStartQuestRun,
-  isGateWardenMilestone
+  isBrightStartQuestRun
 } from "./questions/quest-levels.js";
 import {
   LIFETIME_PRICE_ONCE
@@ -140,7 +122,6 @@ let deferChallengeQuestionForLens = false;
 /** @typedef {InstanceType<typeof import("./game/audio.js").EchoAudio>} EchoAudio */
 /** @typedef {typeof import("./game/region-theme.js").getRegionTheme} RegionThemeLookup */
 
-const DEFAULT_PRACTICE_INTENTION = "explore";
 const HIGHEST_PUBLISHED_QUEST_LEVEL_NUMBER = Math.max(
   ...QUEST_LEVELS.map(({ number }) => number)
 );
@@ -405,9 +386,12 @@ const elements = {
   windwayLegend: requiredElement("windway-legend", HTMLLIElement)
 };
 
-const dailyRequest = resolveDailyRequest(
-  new URL(window.location.href).searchParams.get("daily")
-);
+const rawDailyParam = new URL(window.location.href).searchParams.get("daily");
+/** @type {{ status: string, requestedDate: string | null }} */
+let dailyRequest = {
+  status: rawDailyParam === null ? "none" : "pending",
+  requestedDate: rawDailyParam
+};
 const locationSeed = seedFromLocation();
 /** @type {{ seed: string, levelId: string, labyrinthNumber: number, atlasRegionId: string, rulesetRevision: string } | null} */
 let echoPostcardRequest = null;
@@ -598,9 +582,144 @@ const loadAccessSettingsContinuity = lazyShellView(
   "Explorer Access Settings sync"
 );
 renderAccessSettings(loadAccessSettings());
-/** @type {Promise<ReturnType<typeof import("./player/quest-conflict-view.js").createQuestConflictView>> | null} */
-let questConflictViewPromise = null;
-let questConflictViewRetry = false;
+const createLoadedQuestSyncShell = (
+  /** @type {typeof import("./game/shell/quest-sync-shell.js")} */ {
+    createQuestSyncShell
+  }
+) =>
+  createQuestSyncShell({
+    elements,
+    getRun: () => run,
+    isRunFinished: () => runFinished,
+    getQuestProgress: () => questProgress,
+    setQuestProgress: (progress) => {
+      questProgress = progress;
+    },
+    setCurrentLevel: (level) => {
+      currentLevel = level;
+    },
+    setCurrentLabyrinthNumber: (num) => {
+      currentLabyrinthNumber = num;
+    },
+    setMustChooseLevel: (choose) => {
+      mustChooseLevel = choose;
+    },
+    clearActiveRunLocatorRef: () => {
+      activeRunLocator = null;
+    },
+    clearActiveRunLocator,
+    setCompletedQuestIdle: (idle) => {
+      completedQuestIdle = idle;
+    },
+    getDeferredCloudQuest: () => deferredCloudQuest,
+    setDeferredCloudQuest: (deferred) => {
+      deferredCloudQuest = deferred;
+    },
+    isFirstLightActiveOrPending: () =>
+      firstLightEntryPending || activeFirstLight || firstLightHandoff,
+    isDailyActiveOrRequested: () =>
+      dailyRequest.status !== "none" || activeDaily !== null,
+    hasActiveRun: () => activeRunLocator !== null,
+    togglePause,
+    updateInterface,
+    announce,
+    showEvent,
+    startFreshRun,
+    saveNextBoundaryLocator,
+    loadQuestContinuityController: () => loadQuestContinuityController()
+  });
+const loadQuestSyncShell = lazyShellView(
+  () =>
+    import("./game/shell/quest-sync-shell.js").then(createLoadedQuestSyncShell),
+  () =>
+    import(
+      // @ts-expect-error Vite treats the query as a distinct retry chunk.
+      "./game/shell/quest-sync-shell.js?retry=1"
+    ).then(createLoadedQuestSyncShell),
+  "Cloud Quest sync"
+);
+const createLoadedRunFinishShell = (
+  /** @type {typeof import("./game/shell/run-finish-shell.js")} */ {
+    createRunFinishShell
+  }
+) =>
+  createRunFinishShell({
+    elements,
+    playerController,
+    getRun: () => run,
+    isRunFinished: () => runFinished,
+    getCurrentLevel: () => currentLevel,
+    getCurrentLabyrinthNumber: () => currentLabyrinthNumber,
+    getActiveRunLocator: () => activeRunLocator,
+    clearActiveRunLocatorRef: () => {
+      activeRunLocator = null;
+    },
+    clearActiveRunLocator,
+    markFirstLightSeen,
+    clearPendingGuestDemo,
+    markGuestDemoComplete,
+    markGuestDemoPendingAuthentication,
+    getQuestProgress: () => questProgress,
+    setQuestProgress: (progress) => {
+      questProgress = progress;
+    },
+    getOfflineContinuityActive: () => offlineContinuityActive,
+    getOfflineContinuityBridgePromise: () => offlineContinuityBridgePromise,
+    getPendingRunReplay: () => pendingRunReplay,
+    clearPendingRunReplay: () => {
+      pendingRunReplay = null;
+    },
+    getRunRecords: () => runRecords,
+    setRunRecords: (records) => {
+      runRecords = records;
+    },
+    setBestEscapeRecord: (record) => {
+      bestEscapeRecord = record;
+    },
+    bestEscape,
+    getLatestRunAccess: () => latestRunAccess,
+    isFirstLightActive: () => activeFirstLight,
+    getActiveDaily: () => activeDaily,
+    ensureDailyShell,
+    loadClassExpeditionPlay,
+    applyDeferredCloudQuest: async () => {
+      if (!deferredCloudQuest) {
+        return;
+      }
+      const syncShell = await loadQuestSyncShell();
+      syncShell?.applyDeferredCloudQuest();
+    },
+    saveNextBoundaryLocator,
+    loadQuestContinuityController,
+    activeRegionTheme,
+    setTerminalPresentationPending,
+    setRunResultState: (state) => {
+      runResultState = state;
+    },
+    setPlaySeedTarget: (target) => {
+      playSeedTarget = target;
+    },
+    setDemoAccessPending: (pending) => {
+      demoAccessPending = pending;
+    },
+    setSimpleResultCard,
+    showDemoAccountGate,
+    syncDemoAccountAction,
+    updateInterface,
+    formatTime,
+    announce,
+    playMotion
+  });
+const loadRunFinishShell = lazyShellView(
+  () =>
+    import("./game/shell/run-finish-shell.js").then(createLoadedRunFinishShell),
+  () =>
+    import(
+      // @ts-expect-error Vite treats the query as a distinct retry chunk.
+      "./game/shell/run-finish-shell.js?retry=1"
+    ).then(createLoadedRunFinishShell),
+  "Run summary"
+);
 /** @type {ReturnType<typeof import("./player/lifetime-view.js").createLifetimeView> | null} */
 let loadedLifetimeView = null;
 const createLoadedLifetimeView = (
@@ -654,29 +773,162 @@ const loadAccessSettingsOpener = lazyShellView(
 );
 /** @type {Awaited<ReturnType<typeof loadAccessSettingsOpener>>} */
 let loadedAccessSettingsOpener = null;
-const loadDailyConstellationBoard = lazyShellView(
-  () => import("./game/shell/daily-constellation-board.js"),
-  // @ts-expect-error Vite treats the query as a distinct retry chunk.
-  () => import("./game/shell/daily-constellation-board.js?retry=1"),
-  "The Constellation",
-  () => {
-    dailyConstellationBoardFailures += 1;
+/** @typedef {ReturnType<typeof import("./game/shell/daily-shell.js").createDailyShell>} DailyShell */
+/** @type {DailyShell | null} */
+let loadedDailyShell = null;
+const createLoadedDailyShell = (
+  /** @type {typeof import("./game/shell/daily-shell.js")} */ {
+    createDailyShell
   }
+) =>
+  createDailyShell({
+    elements,
+    playerController,
+    lazyShellView,
+    openDialog,
+    togglePause,
+    updateInterface,
+    startRun,
+    returnToQuest,
+    announce,
+    announceCopyResult,
+    formatTime,
+    errorStatus,
+    setSimpleResultCard,
+    getRun: () => run,
+    getActiveDaily: () => activeDaily,
+    getDailyRequest: () => dailyRequest,
+    getRunActionLog: () => runActionLog,
+    isRunActionLogOverflowed: () => runActionLogOverflowed
+  });
+const loadDailyShell = lazyShellView(
+  () => import("./game/shell/daily-shell.js").then(createLoadedDailyShell),
+  () =>
+    // @ts-expect-error Vite treats the query as a distinct retry chunk.
+    import("./game/shell/daily-shell.js?retry=1").then(createLoadedDailyShell),
+  "Daily Shared Labyrinth"
 );
-const loadVerifiedDailyBoard = lazyShellView(
-  () => import("./game/shell/verified-daily-board.js"),
-  // @ts-expect-error Vite treats the query as a distinct retry chunk.
-  () => import("./game/shell/verified-daily-board.js?retry=1"),
-  "The Verified Daily Board"
+/** @typedef {ReturnType<typeof import("./game/shell/level-picker-shell.js").createLevelPickerShell>} LevelPickerShell */
+/** @type {LevelPickerShell | null} */
+let loadedLevelPickerShell = null;
+const createLoadedLevelPickerShell = (
+  /** @type {typeof import("./game/shell/level-picker-shell.js")} */ {
+    createLevelPickerShell
+  }
+) =>
+  createLevelPickerShell({
+    elements,
+    canvas,
+    highestPublishedLevelNumber: HIGHEST_PUBLISHED_QUEST_LEVEL_NUMBER,
+    getDefaultLearningDeckOption,
+    getPublishedLearningDeckOption,
+    learningDeckForNewQuest,
+    getQuestProgress: () => questProgress,
+    setQuestProgress: (progress) => {
+      questProgress = progress;
+    },
+    setCurrentLabyrinthNumber: (num) => {
+      currentLabyrinthNumber = num;
+    },
+    setMustChooseLevel: (choose) => {
+      mustChooseLevel = choose;
+    },
+    isFirstLightActive: () => activeFirstLight,
+    clearActiveFirstLight: () => {
+      activeFirstLight = false;
+    },
+    isFirstLightHandoff: () => firstLightHandoff,
+    startFirstLightHandoff: () => {
+      firstLightHandoff = true;
+    },
+    clearFirstLightHandoff: () => {
+      firstLightHandoff = false;
+    },
+    clearDeferredCloudQuest: () => {
+      deferredCloudQuest = null;
+    },
+    getRun: () => run,
+    setRun: (nextRun) => {
+      run = nextRun;
+    },
+    canOpenStartChoice,
+    authorizeRunLocator,
+    createFreshLocator,
+    createRunAccessId,
+    withRunAccessId,
+    beginActiveRunRecovery,
+    startRun,
+    loadQuestContinuityController,
+    openDialog,
+    closeDialogs,
+    announce
+  });
+const loadLevelPickerShell = lazyShellView(
+  () =>
+    import("./game/shell/level-picker-shell.js").then(
+      createLoadedLevelPickerShell
+    ),
+  () =>
+    import(
+      // @ts-expect-error Vite treats the query as a distinct retry chunk.
+      "./game/shell/level-picker-shell.js?retry=1"
+    ).then(createLoadedLevelPickerShell),
+  "Quest Level Picker"
 );
-
-const dailyBoardElements = {
-  note: elements.dailyBoardNote,
-  list: elements.dailyBoardList,
-  retry: elements.dailyBoardRetry,
-  status: elements.dailyBoardStatus,
-  date: elements.dailyBoardDate
-};
+/**
+ * Loads one lazy shell view while marking the trigger busy and showing feedback.
+ *
+ * @template T
+ * @param {HTMLElement | null} trigger
+ * @param {() => Promise<T | null>} load
+ * @param {string} label
+ * @returns {Promise<T | null>}
+ */
+async function loadShellWithFeedback(trigger, load, label) {
+  trigger?.setAttribute("aria-busy", "true");
+  showEvent(`Loading ${label}…`);
+  try {
+    const shell = await load();
+    if (!shell) {
+      showEvent(`${label} is unavailable. Try again.`);
+      return null;
+    }
+    return shell;
+  } finally {
+    trigger?.removeAttribute("aria-busy");
+  }
+}
+/** @param {HTMLElement | null} [trigger] */
+async function ensureDailyShell(trigger = null) {
+  if (loadedDailyShell) {
+    return loadedDailyShell;
+  }
+  const shell = await loadShellWithFeedback(
+    trigger,
+    () => loadDailyShell(),
+    "Daily Shared Labyrinth"
+  );
+  loadedDailyShell = shell ?? loadedDailyShell;
+  return shell;
+}
+/** @param {HTMLElement | null} [trigger] */
+async function ensureLevelPickerShell(trigger = null) {
+  if (loadedLevelPickerShell) {
+    return loadedLevelPickerShell;
+  }
+  const shell = await loadShellWithFeedback(
+    trigger,
+    () => loadLevelPickerShell(),
+    "Quest Level Picker"
+  );
+  loadedLevelPickerShell = shell ?? loadedLevelPickerShell;
+  return shell;
+}
+/** @param {boolean} [requireChoice] @param {HTMLElement | null} [trigger] */
+async function openLevelPicker(requireChoice = false, trigger = null) {
+  const shell = await ensureLevelPickerShell(trigger);
+  return shell ? shell.openLevelPicker(requireChoice) : false;
+}
 
 /**
  * The view loads on first need. `close` and `setStatus` never import: a view
@@ -711,14 +963,9 @@ let runRecords = loadRunRecords();
 let bestEscapeRecord = bestEscape(runRecords);
 let lastTick = performance.now();
 let eventTimer = 0;
-let resumeAfterDaily = false;
-// WebKit does not return focus to the opener when a modal dialog closes.
-/** @type {HTMLElement | null} */
-let dailyOpener = null;
 let resumeAfterRecords = false;
 let reopenJournalAfterPractice = false;
 let journalOpenPending = false;
-let resumeAfterQuestConflict = false;
 /** @type {{ progress: typeof questProgress, source: "cloud" | "merged" } | null} */
 let deferredCloudQuest = null;
 let questionRequestKey = "";
@@ -728,11 +975,8 @@ let hintVisible = false;
 /** @type {number | null} */
 let stagedGateWardenId = null;
 let gateStagingComplete = false;
-/** @type {ReturnType<typeof createDailyContract> | null} */
+/** @type {import("./game/shell/daily-shell.js").DailyContract | null} */
 let activeDaily = null;
-let dailyQuestionIndex = 0;
-let dailyConstellationRequestId = 0;
-let dailyConstellationBoardFailures = 0;
 /** @type {Promise<OfflineContinuityBridge> | null} */
 let offlineContinuityBridgePromise = null;
 /** @type {boolean} */
@@ -861,55 +1105,32 @@ elements.newRun.addEventListener("click", () => {
     returnToQuest();
     return;
   }
-  if (activeFirstLight) {
-    void openLevelPicker(true);
-    return;
-  }
-  void openLevelPicker();
+  void openLevelPicker(Boolean(activeFirstLight), elements.newRun);
 });
 // WebKit does not focus a clicked button, so name the opener.
-elements.dailyButton.addEventListener("click", () => openDailyDialog(elements.dailyButton));
-elements.dailyClose.addEventListener("click", closeDailyDialog);
+elements.dailyButton.addEventListener("click", async () => {
+  const dailyShell = await ensureDailyShell(elements.dailyButton);
+  dailyShell?.openDailyDialog(elements.dailyButton);
+});
+elements.dailyClose.addEventListener("click", () => {
+  loadedDailyShell?.closeDailyDialog();
+});
 elements.dailyDialog.addEventListener("cancel", (event) => {
   event.preventDefault();
-  closeDailyDialog();
+  loadedDailyShell?.closeDailyDialog();
 });
-elements.dailyStart.addEventListener("click", () => {
-  startDailyRun();
+elements.dailyStart.addEventListener("click", async () => {
+  const dailyShell = await ensureDailyShell(elements.dailyStart);
+  dailyShell?.startDailyRun();
 });
-const DAILY_COPY_MESSAGES = {
-  copied: "Today’s Daily link copied.",
-  failed: "Copy failed. Try again."
-};
-elements.dailyCopy.addEventListener("click", async () => {
-  const write = writeDailyLink();
-  // Handle the rejection now: the chunk import below can outlast it.
-  write.catch(() => {});
-  try {
-    const { finishDailyCopy } = await import("./game/echo-postcard.js");
-    await finishDailyCopy(
-      write,
-      elements.dailyCopy,
-      currentDailyContract().date,
-      announce
-    );
-  } catch {
-    await announceCopyResult(write, DAILY_COPY_MESSAGES, announce);
-  }
+elements.dailyCopy.addEventListener("click", () => {
+  void loadedDailyShell?.copyDailyLink();
 });
 elements.dailyConstellationRetry.addEventListener("click", () => {
-  // Re-read the record rather than assuming it: the retry control must not be
-  // the one path that reaches the surface without the escape gate.
-  const currentDaily = currentDailyContract();
-  void refreshDailyConstellation(
-    currentDaily,
-    loadDailyRecord(currentDaily.date)?.completed === true
-  );
+  loadedDailyShell?.retryConstellation();
 });
 elements.dailyBoardRetry.addEventListener("click", () => {
-  void refreshVerifiedDailyBoard(
-    createDailyContract(elements.dailyBoardDate.textContent ?? utcDateKey())
-  );
+  loadedDailyShell?.retryVerifiedBoard();
 });
 elements.dailyReturn.addEventListener("click", returnToQuest);
 elements.firstLightDialog.addEventListener("cancel", (event) => {
@@ -926,48 +1147,11 @@ elements.firstLightSkip.addEventListener("click", () => {
   firstLightHandoff = true;
   deferredCloudQuest = null;
   elements.firstLightDialog.close();
-  void openLevelPicker(true);
+  void openLevelPicker(true, elements.firstLightSkip);
 });
 elements.firstLightReplay.addEventListener("click", () => {
   elements.levelDialog.close();
   startFirstLight();
-});
-elements.practiceIntentionOptions.addEventListener("change", () => {
-  renderPracticeIntentionGuidance();
-});
-elements.levelDialogNext1.addEventListener("click", () => {
-  setLevelDialogStep(2);
-});
-elements.levelDialogBack2.addEventListener("click", () => {
-  setLevelDialogStep(1);
-});
-elements.levelDialogNext2.addEventListener("click", () => {
-  setLevelDialogStep(3);
-});
-elements.levelDialogBack3.addEventListener("click", () => {
-  setLevelDialogStep(2);
-});
-elements.levelCards.addEventListener("click", async (event) => {
-  const button =
-    event.target instanceof Element
-      ? event.target.closest("button[data-level]")
-      : null;
-  if (!(button instanceof HTMLButtonElement) || !button.dataset.level) {
-    return;
-  }
-
-  if (
-    await startNewQuest(
-      button.dataset.level,
-      undefined,
-      selectedLearningDeckOption(),
-      selectedPracticeIntention()
-    )
-  ) {
-    mustChooseLevel = false;
-    elements.levelDialog.close();
-    canvas.focus({ preventScroll: true });
-  }
 });
 elements.levelDialog.addEventListener("cancel", (event) => {
   if (mustChooseLevel) {
@@ -1449,10 +1633,11 @@ elements.runRecords.addEventListener("click", async (event) => {
 
   if (button.dataset.recordAction === "replay") {
     const record = runRecords[Number(button.dataset.recordIndex)];
-    await startRecordedLabyrinth(
+    const shell = await ensureLevelPickerShell(button);
+    await shell?.startRecordedLabyrinth(
       button.dataset.level ?? "trail-scout",
       Number(button.dataset.labyrinth ?? 1),
-      button.dataset.seed,
+      button.dataset.seed ?? "",
       {
         atlasRegionId: button.dataset.region,
         revision: button.dataset.ruleset
@@ -1469,12 +1654,13 @@ elements.runRecords.addEventListener("click", async (event) => {
     }
   }
 });
-elements.freshRun.addEventListener("click", () => {
+elements.freshRun.addEventListener("click", async () => {
   if (resultCardStartPending) {
     return;
   }
   if (activeDaily) {
-    startDailyRun();
+    const dailyShell = await ensureDailyShell(elements.freshRun);
+    dailyShell?.startDailyRun();
     return;
   }
   if (activeFirstLight) {
@@ -1578,7 +1764,9 @@ elements.seedCopy.addEventListener("click", async () => {
   let dailyWrite = null;
   try {
     // Start the Daily write before any await: WebKit drops the click's user activation.
-    dailyWrite = activeDaily ? writeDailyLink() : null;
+    dailyWrite = activeDaily && loadedDailyShell
+      ? loadedDailyShell.writeDailyLink()
+      : null;
     dailyWrite?.catch(() => {});
     const { copySeedLink } = await import("./game/echo-postcard.js");
     await copySeedLink({
@@ -1594,7 +1782,7 @@ elements.seedCopy.addEventListener("click", async () => {
     if (dailyWrite) {
       await announceCopyResult(
         dailyWrite,
-        { copied: DAILY_COPY_MESSAGES.copied, failed },
+        { copied: "Today’s Daily link copied.", failed },
         announce
       );
     } else {
@@ -1878,7 +2066,7 @@ function questIIStoryletFor(labyrinthNumber) {
  *   rulesetRevision?: string,
  *   questId?: string
  * }} locator
- * @param {ReturnType<typeof createDailyContract> | null} [daily]
+ * @param {import("./game/shell/daily-shell.js").DailyContract | null} [daily]
  * @param {ReturnType<typeof createRun> | null} [recoveredRun]
  */
 async function startRun(locator, daily = null, recoveredRun = null) {
@@ -1889,7 +2077,7 @@ async function startRun(locator, daily = null, recoveredRun = null) {
   offlineContinuityActive = false;
   activeDaily = daily;
   runResultState = null;
-  dailyQuestionIndex = 0;
+  loadedDailyShell?.resetQuestionIndex();
   document.body.dataset.runMode = daily ? "daily" : "quest";
   completedQuestIdle = false;
   currentLevel = getQuestLevel(locator.levelId);
@@ -1952,8 +2140,7 @@ async function startRun(locator, daily = null, recoveredRun = null) {
     elements.challengeDialog,
     elements.dailyDialog
   );
-  dailyOpener = null;
-  resumeAfterDaily = false;
+  loadedDailyShell?.clearDialogState();
   updateInterface();
   if (recoveredRun) {
     announce("Campfire checkpoint found. Choose Continue Run or Restart Run.");
@@ -2019,7 +2206,7 @@ function startFirstLight() {
       dialog.close();
     }
   }
-  resumeAfterDaily = false;
+  loadedDailyShell?.clearDialogState();
   updateInterface();
   canvas.focus({ preventScroll: true });
   announce(
@@ -2037,15 +2224,22 @@ function openFirstLightOffer() {
 
 /** @param {boolean} [skipLifetimeReturn] true after a Lifetime view that never loaded */
 async function initializeRunEntry(skipLifetimeReturn = false) {
-  if (dailyRequest.status === "current") {
-    startDailyRun();
-    return;
-  }
-  if (dailyRequest.status === "expired") {
-    document.body.dataset.runMode = "daily";
-    updateInterface();
-    openDailyDialog();
-    return;
+  if (rawDailyParam !== null) {
+    const dailyShell = await ensureDailyShell();
+    if (!dailyShell) {
+      return;
+    }
+    dailyRequest = dailyShell.resolveDailyRequest(rawDailyParam);
+    if (dailyRequest.status === "current") {
+      dailyShell.startDailyRun();
+      return;
+    }
+    if (dailyRequest.status === "expired") {
+      document.body.dataset.runMode = "daily";
+      updateInterface();
+      dailyShell.openDailyDialog();
+      return;
+    }
   }
   // The kept Checkout Session waits for the next Unlock, so Run entry must not confirm it again.
   if (!skipLifetimeReturn && !(await resolveLifetimeReturn())) {
@@ -2094,124 +2288,6 @@ async function initializeRunEntry(skipLifetimeReturn = false) {
     }
     await openLevelPicker(true);
   }
-}
-
-function currentDailyContract() {
-  return createDailyContract(utcDateKey());
-}
-
-function startDailyRun() {
-  const daily = currentDailyContract();
-  const locator = /** @type {{
-   *   version: 2,
-   *   runId: string,
-   *   pending: boolean,
-   *   seed: string,
-   *   levelId: string,
-   *   labyrinthNumber: number
-   * }} */ ({
-    version: 2,
-    runId: `daily-${daily.date}`,
-    pending: false,
-    seed: daily.seed,
-    levelId: daily.levelId,
-    labyrinthNumber: daily.labyrinthNumber
-  });
-  window.history.replaceState(
-    {},
-    "",
-    `/play?daily=${encodeURIComponent(daily.date)}`
-  );
-  void startRun(locator, daily);
-}
-
-/** @param {HTMLElement | null} [opener] */
-function openDailyDialog(opener) {
-  if (!elements.dailyDialog.open) {
-    const active = document.activeElement;
-    dailyOpener =
-      opener ??
-      (active instanceof HTMLElement && !elements.dailyDialog.contains(active)
-        ? active
-        : null);
-  }
-  const currentDaily = currentDailyContract();
-  resumeAfterDaily = run.status === "active";
-  if (resumeAfterDaily) {
-    togglePause();
-  }
-  const record = loadDailyRecord(currentDaily.date);
-  elements.dailyDate.textContent = `${currentDaily.date} UTC`;
-  elements.dailyBoardDate.textContent = currentDaily.date;
-  elements.dailyRecord.textContent = record?.completed
-    ? `Personal Best ${formatTime(record.bestElapsedMs ?? 0)} · ${record.bestMoves} moves. Stored only on this device.`
-    : "No Daily escape recorded today. Results stay only on this device.";
-  const expiredRequest =
-    dailyRequest.status === "expired" && activeDaily === null;
-  const expiredActive =
-    activeDaily !== null && !isDailyCurrent(activeDaily);
-  const expiredDate = expiredActive
-    ? activeDaily?.date ?? null
-    : dailyRequest.requestedDate;
-  elements.dailyExpired.hidden = !expiredRequest && !expiredActive;
-  elements.dailyExpired.textContent = expiredRequest || expiredActive
-    ? expiredDate
-      ? `${expiredDate} has expired. Daily links change at the UTC date boundary; today is ${currentDaily.date}.`
-      : `That Daily link has an invalid date. Today’s UTC Daily is ${currentDaily.date}.`
-    : "";
-  elements.dailyStart.textContent = activeDaily && !expiredActive
-    ? "Restart today’s Daily"
-    : "Start today’s Daily";
-  elements.dailyClose.textContent =
-    expiredRequest || expiredActive ? "Return to Quest" : "Close";
-  void refreshVerifiedDailyBoard(currentDaily);
-  void refreshDailyConstellation(currentDaily, record?.completed === true);
-  openDialog(elements.dailyDialog);
-  requestAnimationFrame(() => {
-    elements.dailyTitle?.focus?.({ preventScroll: true });
-  });
-}
-
-/**
- * The Constellation is a post-escape surface: it is reached only from the
- * Daily dialog, and only once this device has a recorded escape for today's
- * Daily. No URL opens it, so there is no pre-escape path to it.
- *
- * @param {ReturnType<typeof createDailyContract>} daily
- * @param {boolean} escaped
- */
-async function refreshDailyConstellation(daily, escaped) {
-  const requestId = ++dailyConstellationRequestId;
-  elements.dailyConstellation.hidden = !escaped;
-  elements.dailyConstellationRetry.hidden = true;
-  if (!escaped) {
-    return;
-  }
-  const board = await loadDailyConstellationBoard();
-  if (!board) {
-    if (requestId === dailyConstellationRequestId) {
-      elements.dailyConstellationMap.hidden = true;
-      elements.dailyConstellationStatus.dataset.state = "error";
-      elements.dailyConstellationStatus.textContent = dailyConstellationBoardFailures > 1
-        ? "The Constellation is unavailable. Reload to try again."
-        : "The Constellation could not be loaded. Your Daily result is unaffected.";
-      elements.dailyConstellationRetry.hidden = dailyConstellationBoardFailures > 1;
-    }
-    return;
-  }
-  await board.refreshDailyConstellation(
-    {
-      map: elements.dailyConstellationMap,
-      status: elements.dailyConstellationStatus,
-      retry: elements.dailyConstellationRetry,
-      load: () => playerController.getDailyConstellation(),
-      errorStatus,
-      sizeFor: (/** @type {typeof daily} */ current) =>
-        getLabyrinthConfig(current.levelId, current.labyrinthNumber).size
-    },
-    daily,
-    () => requestId !== dailyConstellationRequestId
-  );
 }
 
 /**
@@ -2312,25 +2388,6 @@ function prepareOfflineContinuity(locator) {
 function clearOfflineActiveRun() {
   activeRunLocator = null;
   clearActiveRunLocator();
-}
-
-function closeDailyDialog() {
-  if (
-    dailyRequest.status === "expired" && activeDaily === null ||
-    activeDaily !== null && !isDailyCurrent(activeDaily)
-  ) {
-    returnToQuest();
-    return;
-  }
-  elements.dailyDialog.close();
-  if (dailyOpener?.isConnected) {
-    dailyOpener.focus();
-  }
-  dailyOpener = null;
-  if (resumeAfterDaily && run.status === "paused") {
-    togglePause();
-  }
-  resumeAfterDaily = false;
 }
 
 function returnToQuest() {
@@ -2544,110 +2601,6 @@ function createFreshLocator(levelId, labyrinthNumber) {
   throw new Error("Could not create a fresh Labyrinth for this Quest.");
 }
 
-const LEVEL_DIALOG_STEP_COUNT = 3;
-
-/**
- * The level dialog is one decision per step (HM-01): Practice Intention,
- * Learning Deck, then Quest Level. `data-step` on the dialog drives which
- * step's markup is visible (see daylight.css); this also moves the
- * accessible name and keyboard focus to the step becoming visible, since a
- * screen-reader user gets no other signal that the view changed under them.
- *
- * @param {number} step
- */
-function setLevelDialogStep(step) {
-  elements.levelDialog.dataset.step = String(step);
-  // `level-dialog-progress` stays `aria-hidden` so a screen reader reading
-  // the dialog's own content doesn't hit it a second time as a stray
-  // paragraph; referencing it here still folds "Step X of 3" into the
-  // dialog's spoken name, which aria-labelledby computes from an
-  // aria-hidden element's text by design.
-  elements.levelDialog.setAttribute(
-    "aria-labelledby",
-    `level-dialog-progress level-title-${step}`
-  );
-  elements.levelDialogProgress.textContent = `Step ${step} of ${LEVEL_DIALOG_STEP_COUNT}`;
-  requestAnimationFrame(() => {
-    const heading = elements.levelDialog.querySelector(
-      `.level-dialog__step[data-step="${step}"] h2`
-    );
-    if (heading instanceof HTMLElement) {
-      heading.focus({ preventScroll: true });
-    }
-  });
-}
-
-function renderLearningDeckOptions() {
-  void import("./player/deck-picker.js")
-    .then((module) =>
-      module.renderLearningDeckOptions(
-        elements.learningDeckOptions,
-        questProgress?.learningDeckId
-      )
-    )
-    .catch(() => {});
-}
-
-function selectedPracticeIntention() {
-  const selected = elements.practiceIntentionOptions.querySelector(
-    "input[name='practice-intention']:checked"
-  );
-  if (!(selected instanceof HTMLInputElement)) {
-    return DEFAULT_PRACTICE_INTENTION;
-  }
-  return selected.value || DEFAULT_PRACTICE_INTENTION;
-}
-
-function renderPracticeIntentionGuidance() {
-  const intention = selectedPracticeIntention();
-  const currentQuestLevel = getQuestLevel(questProgress.levelId);
-  const currentDeck = learningDeckForNewQuest(questProgress);
-  const guidance =
-    intention === "review"
-      ? `Review keeps ${currentQuestLevel.name} and ${currentDeck.label} selected as you continue.`
-      : intention === "challenge"
-        ? currentQuestLevel.number >= HIGHEST_PUBLISHED_QUEST_LEVEL_NUMBER
-          ? `Challenge is unavailable: no higher Quest Level is published than ${currentQuestLevel.name}. Choose Explore or Review.`
-          : `Challenge requires a Quest Level above ${currentQuestLevel.name}. Choose it ahead; nothing changes automatically.`
-        : "Explore leaves the reviewed Quest Level and Learning Deck choices open. Choose both ahead.";
-  const label =
-    intention === "review"
-      ? "Review"
-      : intention === "challenge"
-        ? "Challenge"
-        : "Explore";
-  elements.practiceIntentionGuidance.textContent = guidance;
-  elements.practiceIntentionStatus.dataset.state = "";
-  elements.practiceIntentionStatus.textContent = `${label} selected. ${guidance}`;
-}
-
-function resetPracticeIntention() {
-  const neutral = elements.practiceIntentionOptions.querySelector(
-    `input[name='practice-intention'][value='${DEFAULT_PRACTICE_INTENTION}']`
-  );
-  if (neutral instanceof HTMLInputElement) {
-    neutral.checked = true;
-  }
-  renderPracticeIntentionGuidance();
-}
-
-function selectedLearningDeckOption() {
-  const selected = elements.learningDeckOptions.querySelector(
-    "input[name='learning-deck']:checked"
-  );
-  if (!(selected instanceof HTMLInputElement)) {
-    return getDefaultLearningDeckOption();
-  }
-  const learningDeck = getPublishedLearningDeckOption(
-    selected.value,
-    selected.dataset.revision
-  );
-  if (!learningDeck) {
-    throw new Error("Selected Learning Deck is unavailable.");
-  }
-  return learningDeck;
-}
-
 const MIXED_FALLBACK_KEY = "echo-maze:quest-mixed-fallback:v1";
 
 /**
@@ -2705,165 +2658,6 @@ function currentLearningDeckOption() {
     throw new Error("Current Quest Learning Deck is unavailable.");
   }
   return learningDeck;
-}
-
-/**
- * @param {string} levelId
- * @param {string} [seed]
- * @param {{ deckId: string, label: string, revisionId: string }} [learningDeck]
- * @param {string} [practiceIntention]
- */
-async function startNewQuest(
-  levelId,
-  seed,
-  learningDeck = getDefaultLearningDeckOption(),
-  practiceIntention = DEFAULT_PRACTICE_INTENTION
-) {
-  const { validatePracticeIntention } = await import(
-    "./player/practice-intention.js"
-  );
-  const selectedLevel = getQuestLevel(levelId);
-  const currentQuestLevel = getQuestLevel(questProgress.levelId);
-  const currentDeck = learningDeckForNewQuest(questProgress);
-  const intentionValidation = validatePracticeIntention({
-    intention: practiceIntention,
-    selectedLevelNumber: selectedLevel.number,
-    currentLevelNumber: currentQuestLevel.number,
-    selectedDeckId: learningDeck.deckId,
-    currentDeckId: currentDeck.deckId,
-    highestPublishedLevelNumber: HIGHEST_PUBLISHED_QUEST_LEVEL_NUMBER
-  });
-  if (!intentionValidation.valid) {
-    elements.practiceIntentionStatus.dataset.state = "error";
-    elements.practiceIntentionStatus.textContent = intentionValidation.message;
-    announce(intentionValidation.message);
-    return false;
-  }
-  const nextProgress = createQuestProgress(
-    selectedLevel.id,
-    1,
-    createQuestId(getNextQuestContentPackId(questProgress)),
-    learningDeck
-  );
-  const ruleset = getQuestRunRuleset(nextProgress.labyrinthNumber);
-  const locator = seed
-    ? {
-        ...withRunAccessId({
-          version: 3,
-          runId: createRunAccessId(),
-          pending: false,
-          seed,
-          levelId: nextProgress.levelId,
-          labyrinthNumber: nextProgress.labyrinthNumber,
-          atlasRegionId: ruleset.atlasRegionId,
-          rulesetRevision: ruleset.revision
-        }),
-        questId: nextProgress.questId
-      }
-    : {
-        ...createFreshLocator(
-          nextProgress.levelId,
-          nextProgress.labyrinthNumber
-        ),
-        questId: nextProgress.questId
-      };
-  if (!(await authorizeRunLocator(locator))) {
-    return false;
-  }
-  if (firstLightHandoff) {
-    deferredCloudQuest = null;
-    firstLightHandoff = false;
-  }
-  questProgress = saveQuestProgress(nextProgress);
-  void loadQuestContinuityController("new-quest").then((controller) =>
-    controller?.queueBoundary(questProgress) ?? false
-  );
-  currentLabyrinthNumber = questProgress.labyrinthNumber;
-  window.history.replaceState({}, "", "/play");
-  await beginActiveRunRecovery(locator);
-  await startRun(locator);
-  return true;
-}
-
-/**
- * @param {string} levelId
- * @param {number} labyrinthNumber
- * @param {string} seed
- * @param {{ atlasRegionId?: string, revision?: string }} [rulesetIdentity]
- * @param {string} [recordQuestId]
- */
-async function startRecordedLabyrinth(
-  levelId,
-  labyrinthNumber,
-  seed,
-  rulesetIdentity,
-  recordQuestId
-) {
-  const ruleset = normalizeRunRuleset(rulesetIdentity, labyrinthNumber);
-  if (!ruleset) {
-    throw new Error("Run ruleset identity is invalid.");
-  }
-  const nextProgress = createQuestProgress(
-    levelId,
-    labyrinthNumber,
-    createQuestId(
-      typeof recordQuestId === "string"
-        ? getQuestContentPackId(recordQuestId)
-        : getQuestContentPackId(questProgress.questId)
-    ),
-    learningDeckForNewQuest(questProgress)
-  );
-  const locator = {
-    ...withRunAccessId({
-      version: 3,
-      runId: createRunAccessId(),
-      pending: false,
-      seed,
-      levelId,
-      labyrinthNumber,
-      atlasRegionId: ruleset.atlasRegionId,
-      rulesetRevision: ruleset.revision
-    }),
-    questId: nextProgress.questId
-  };
-  if (!(await authorizeRunLocator(locator))) {
-    return false;
-  }
-  questProgress = saveQuestProgress(nextProgress);
-  void loadQuestContinuityController("new-quest").then((controller) =>
-    controller?.queueBoundary(questProgress) ?? false
-  );
-  window.history.replaceState({}, "", "/play");
-  await beginActiveRunRecovery(locator);
-  await startRun(locator);
-  return true;
-}
-
-/** @param {boolean} [requireChoice] */
-async function openLevelPicker(requireChoice = false) {
-  if (!(await canOpenStartChoice())) {
-    return false;
-  }
-  if (activeFirstLight) {
-    firstLightHandoff = true;
-    deferredCloudQuest = null;
-    activeFirstLight = false;
-    document.body.dataset.runMode = "quest";
-    if (run.status === "active") {
-      run = applyAction(run, { type: "pause" });
-    }
-  }
-  mustChooseLevel = requireChoice;
-  renderLearningDeckOptions();
-  resetPracticeIntention();
-  closeDialogs(
-    elements.firstLightDialog,
-    elements.recordsDialog,
-    elements.resultDialog
-  );
-  openDialog(elements.levelDialog);
-  setLevelDialogStep(1);
-  return true;
 }
 
 /** @param {{ runId: string, seed: string, levelId: string, labyrinthNumber: number } & Record<string, unknown>} locator */
@@ -3085,55 +2879,6 @@ async function renderRunRecords() {
       formatRunRulesetLabel,
       announce
     }) ?? false
-  );
-}
-
-let dailyBoardRequest = 0;
-
-// The board copy lives in index.html so it shows before the board chunk loads.
-function renderDailyBoardNote() {
-  dailyBoardElements.note.textContent =
-    dailyBoardElements.note.dataset[
-      playerController.hasAuthenticatedUser() ? "signedIn" : "guest"
-    ] ?? "";
-}
-
-/**
- * @param {"loading" | "error"} state
- */
-function setDailyBoardStatus(state) {
-  dailyBoardElements.list.replaceChildren();
-  dailyBoardElements.retry.hidden = state !== "error";
-  dailyBoardElements.status.dataset.state = state;
-  dailyBoardElements.status.textContent =
-    dailyBoardElements.status.dataset[state] ?? "";
-}
-
-/** @param {ReturnType<typeof createDailyContract>} daily */
-async function refreshVerifiedDailyBoard(daily) {
-  const request = ++dailyBoardRequest;
-  renderDailyBoardNote();
-  setDailyBoardStatus("loading");
-  dailyBoardElements.list.parentElement?.setAttribute("aria-busy", "true");
-  const board = await loadVerifiedDailyBoard();
-  if (
-    request !== dailyBoardRequest ||
-    dailyBoardElements.date.textContent !== daily.date
-  ) {
-    return;
-  }
-  dailyBoardElements.list.parentElement?.removeAttribute("aria-busy");
-  if (!board) {
-    setDailyBoardStatus("error");
-    return;
-  }
-  await board.refreshVerifiedDailyBoard(
-    dailyBoardElements,
-    {
-      load: () => playerController.getVerifiedDailyLeaderboard(),
-      errorStatus
-    },
-    daily.date
   );
 }
 
@@ -3415,7 +3160,7 @@ function handleAuthenticationChange(signedIn) {
     clearPlaySeed();
   }
   if (elements.dailyDialog.open) {
-    renderDailyBoardNote();
+    loadedDailyShell?.renderDailyBoardNote();
   }
   const userId = signedIn ? playerController.getAuthenticatedUserId() : null;
   if (playerController.auth() && hasRunReplayOwnerMismatch(userId)) {
@@ -3512,8 +3257,16 @@ function loadQuestContinuityController(loadKind = "initial") {
         loadCloud: () => playerController.getCloudQuestProgress(),
         saveCloud: (progress, revision) =>
           playerController.saveCloudQuestProgress(progress, revision),
-        onConflict: showQuestConflict,
-        onProgress: receiveCloudQuestProgress,
+        onConflict: (/** @type {any} */ conflict) => {
+          void loadQuestSyncShell().then((syncShell) =>
+            syncShell?.showQuestConflict(conflict)
+          );
+        },
+        onProgress: (/** @type {any} */ progress, /** @type {"cloud" | "merged"} */ source) => {
+          void loadQuestSyncShell().then((syncShell) =>
+            syncShell?.receiveCloudQuestProgress(progress, source)
+          );
+        },
         onStatus: renderQuestSyncStatus,
         fossils: playerController
       });
@@ -3529,161 +3282,6 @@ function loadQuestContinuityController(loadKind = "initial") {
     });
   questContinuityControllerPromise = loading;
   return questContinuityControllerPromise;
-}
-
-/**
- * @param {{ local: typeof questProgress, cloud: { progress: typeof questProgress, revision: number, updatedAt?: string } }} conflict
- */
-function showQuestConflict(conflict) {
-  if (
-    firstLightEntryPending ||
-    activeFirstLight ||
-    firstLightHandoff
-  ) {
-    return;
-  }
-  const trigger =
-    document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null;
-  const pauseActiveRun = run.status === "active";
-  resumeAfterQuestConflict ||= pauseActiveRun;
-  if (pauseActiveRun) {
-    togglePause();
-  }
-  if (elements.levelDialog.open) {
-    elements.levelDialog.close();
-  }
-  const retrying = questConflictViewRetry;
-  if (!questConflictViewPromise) {
-    const viewModule = retrying
-      // @ts-expect-error Vite treats the query as a distinct retry chunk.
-      ? import("./player/quest-conflict-view.js?retry=1")
-      : import("./player/quest-conflict-view.js");
-    questConflictViewRetry = true;
-    questConflictViewPromise = viewModule.then(({ createQuestConflictView }) =>
-      createQuestConflictView({ onChoose: resolveQuestConflictChoice })
-    );
-  }
-  const loading = questConflictViewPromise;
-  void loading
-    .then((questConflictView) => questConflictView.show(conflict, trigger))
-    .catch(() => {
-      if (questConflictViewPromise === loading) {
-        questConflictViewPromise = null;
-      }
-      if (resumeAfterQuestConflict && run.status === "paused") {
-        togglePause();
-      }
-      resumeAfterQuestConflict = false;
-      announce(
-        retrying
-          ? "Cloud Quest choice is unavailable. Reload to try again."
-          : "Cloud Quest choice is unavailable. Your device Quest is safe."
-      );
-    });
-}
-
-/** @param {"local" | "cloud"} choice */
-function resolveQuestConflictChoice(choice) {
-  void loadQuestContinuityController().then((controller) =>
-    controller?.resolveConflict(choice) ?? false
-  ).then((resolved) => {
-    if (
-      resolved &&
-      resumeAfterQuestConflict &&
-      run.status === "paused"
-    ) {
-      togglePause();
-    }
-    if (resolved) {
-      resumeAfterQuestConflict = false;
-    }
-  }).catch(() => {
-    // The choice failed to install, so the conflict stays open and the run
-    // stays paused rather than stranding the Explorer on a dead dialog.
-    announce("Cloud Quest choice is unavailable. Your device Quest is safe.");
-  });
-}
-
-/**
- * @param {typeof questProgress} progress
- * @param {"cloud" | "merged"} source
- */
-function receiveCloudQuestProgress(progress, source) {
-  if (
-    dailyRequest.status !== "none" ||
-    activeDaily !== null ||
-    firstLightEntryPending ||
-    activeFirstLight ||
-    firstLightHandoff ||
-    (activeRunLocator !== null &&
-      !runFinished &&
-      ["active", "paused", "challenge"].includes(run.status))
-  ) {
-    deferredCloudQuest = { progress, source };
-    return;
-  }
-  if (runFinished || run.status === "won" || run.status === "lost") {
-    installCloudQuestProgress(progress, false);
-    if (run.status === "won") {
-      saveNextBoundaryLocator();
-    }
-    return;
-  }
-  installCloudQuestProgress(progress);
-}
-
-function applyDeferredCloudQuest() {
-  if (!deferredCloudQuest) {
-    return;
-  }
-  const deferred = deferredCloudQuest.progress;
-  deferredCloudQuest = null;
-  if (
-    deferred.questId === questProgress.questId &&
-    !isSameQuestIdentity(questProgress, deferred)
-  ) {
-    // Never merge two Learning Deck identities behind the Explorer's back.
-    // The next sync reconciles this pair and opens the Quest conflict choice.
-    announce(
-      "Cloud Quest uses a different Learning Deck. Your device Quest is safe."
-    );
-    installCloudQuestProgress(questProgress, false);
-    return;
-  }
-  installCloudQuestProgress(
-    selectDeferredQuestProgress(questProgress, deferred),
-    false
-  );
-}
-
-/**
- * @param {typeof questProgress} progress
- * @param {boolean} [startRecoveredRun]
- */
-function installCloudQuestProgress(progress, startRecoveredRun = true) {
-  questProgress = saveQuestProgress(progress);
-  currentLevel = getQuestLevel(questProgress.levelId);
-  currentLabyrinthNumber = questProgress.labyrinthNumber;
-  mustChooseLevel = false;
-
-  if (!startRecoveredRun) {
-    return;
-  }
-  activeRunLocator = null;
-  clearActiveRunLocator();
-  if (elements.levelDialog.open) {
-    elements.levelDialog.close();
-  }
-  if (questProgress.complete) {
-    completedQuestIdle = true;
-    updateInterface();
-    announce("Cloud Quest restored. Your Echo Atlas is complete.");
-    showEvent("Cloud Quest restored. Start a New Quest when ready.");
-    return;
-  }
-  void startFreshRun();
 }
 
 function saveNextBoundaryLocator() {
@@ -3770,6 +3368,12 @@ function ringBell() {
 }
 
 function togglePause() {
+  if (runFinished && !elements.resultDialog.open) {
+    if (!terminalPresentationPending) {
+      void finishRun();
+    }
+    return;
+  }
   if (
     isDemoBlocked() ||
     completedQuestIdle ||
@@ -4216,8 +3820,11 @@ async function loadChallengeQuestion() {
   }
 
   if (activeDaily) {
-    const question = getDailyQuestion(activeDaily, dailyQuestionIndex);
-    dailyQuestionIndex += 1;
+    const dailyShell = loadedDailyShell ?? (await ensureDailyShell());
+    if (!dailyShell) {
+      return;
+    }
+    const question = dailyShell.nextQuestion(activeDaily);
     elements.challengeSource.textContent =
       "Today’s reviewed Daily question card is ready.";
     transition({ type: "provide-question", question });
@@ -4461,9 +4068,11 @@ function updateInterface() {
       : "New Quest";
   elements.pause.textContent = completedQuestIdle
     ? "Quest complete"
-    : run.status === "paused"
-      ? "Resume"
-      : "Pause";
+    : runFinished && !elements.resultDialog.open
+      ? "Retry summary"
+      : run.status === "paused"
+        ? "Resume"
+        : "Pause";
   elements.pause.disabled = run.status === "challenge" || completedQuestIdle;
   elements.pause.setAttribute("aria-pressed", String(run.status === "paused"));
   elements.runState.textContent = completedQuestIdle
@@ -4502,7 +4111,7 @@ function updateInterface() {
       "First Light saves no scores, records, Atlas marks, Journal notes, or Quest progress.";
     renderQuestSyncStatus("local");
   } else if (activeDaily) {
-    const dailyRecord = loadDailyRecord(activeDaily.date);
+    const dailyRecord = loadedDailyShell?.loadDailyRecord(activeDaily.date);
     elements.best.textContent = dailyRecord?.completed
       ? `Daily Personal Best ${formatTime(dailyRecord.bestElapsedMs ?? 0)} / ${dailyRecord.bestMoves} moves / stored on this device`
       : "Today’s Daily has no escape yet. Your Quest and Run Records stay unchanged.";
@@ -4533,264 +4142,19 @@ function setTerminalPresentationPending(pending) {
 
 async function finishRun() {
   runFinished = true;
-  const won = run.status === "won";
-  if (activeFirstLight) {
-    finishFirstLight(won);
-    return;
-  }
-  elements.resultAtlas.hidden = false;
-  elements.freshRun.textContent = "New Quest";
-  if (activeDaily) {
-    finishDailyRun(activeDaily, won);
-    return;
-  }
-  const finishedLabyrinthNumber = currentLabyrinthNumber;
-  // A cloud Quest response can replace currentLevel during the awaits below.
-  const finishedLevel = currentLevel;
-  const runId = activeRunLocator?.runId;
-  const echoesCollected = run.echoes.filter((echo) => echo.collected).length;
-  const runReplayOwnerId = playerController.getAuthenticatedUserId();
-  let classroom = false;
-  const classPlayLoading = loadClassExpeditionPlay();
-  if (classPlayLoading && activeRunLocator) {
-    const classPlay = await classPlayLoading;
-    const verdict = (await classPlay?.recordOutcome(
-      activeRunLocator.runId,
-      finishedLabyrinthNumber,
-      won
-    )) ?? "skipped";
-    classroom = verdict !== "skipped";
-    if (verdict === "removed") {
-      // Authoritative Membership removal: stop here and persist no Class
-      // result. Personal Play remains untouched.
-      pendingRunReplay = null;
-      updateInterface();
-      return;
-    }
-  }
-  const wasOffline = offlineContinuityActive;
-  await offlineContinuityBridgePromise
-    ?.then((bridge) => bridge.terminal(wasOffline ? undefined : runId))
-    .catch(() => null);
-  runRecords = saveRunRecord({
-    elapsedMs: run.elapsedMs,
-    moves: run.moves,
-    seed: run.seed,
-    outcome: won ? "escaped" : "defeated",
-    echoesCollected,
-    echoTotal: run.echoes.length,
-    questId: questProgress.questId,
-    questLevelId: finishedLevel.id,
-    labyrinthNumber: finishedLabyrinthNumber,
-    atlasRegionId: run.ruleset.atlasRegionId,
-    rulesetRevision: run.ruleset.revision,
-    ...(pendingRunReplay
-      ? {
-          replay: pendingRunReplay,
-          ...(runReplayOwnerId
-            ? { replayOwnerId: runReplayOwnerId }
-            : {})
-        }
-      : {})
-  }, undefined, runReplayOwnerId);
-  pendingRunReplay = null;
-  bestEscapeRecord = bestEscape(runRecords);
-  if (!wasOffline) {
-    if (won) {
-      void playerController.submitEscapedRun(
-        {
-          seed: run.seed,
-          moves: run.moves,
-          elapsedMs: run.elapsedMs,
-          score: run.score,
-          wardensDefeated: run.wardensDefeated,
-          echoesCollected,
-          atlasRegionId: run.ruleset.atlasRegionId,
-          rulesetRevision: run.ruleset.revision
-        },
-        finishedLevel.id,
-        finishedLabyrinthNumber
-      );
-      questProgress = saveQuestProgress(advanceQuest(questProgress));
-    } else {
-      activeRunLocator = null;
-      clearActiveRunLocator();
-    }
-    applyDeferredCloudQuest();
-    if (won) {
-      saveNextBoundaryLocator();
-    }
-  }
-  window.history.replaceState({}, "", "/play");
-
-  const terminal = {
-    run,
-    progress: questProgress,
-    levelId: finishedLevel.id,
-    levelName: finishedLevel.name,
-    labyrinthNumber: finishedLabyrinthNumber,
-    echoesCollected,
-    standing: resultStanding(),
-    regionTheme: activeRegionTheme(),
-    oneFreeRunRemaining:
-      latestRunAccess?.state === "free" &&
-      latestRunAccess.freeRunsRemaining === 1
-  };
-  void loadQuestContinuityController("terminal").then((controller) =>
-    controller?.queueTerminal(
-      questProgress,
-      classroom,
-      !wasOffline,
-      run.seed
-    ) ?? false
-  );
-  const questComplete = won && terminal.progress.complete;
-  const sigilMilestone =
-    won &&
-    isGateWardenMilestone(terminal.labyrinthNumber) &&
-    terminal.regionTheme !== null;
   setTerminalPresentationPending(true);
-
-  /** @type {boolean | undefined} */
-  let playCeremony;
-  try {
-  let atlasModule = null;
-  let atlasSummaryModule = null;
-  try {
-    [atlasModule, atlasSummaryModule] = await Promise.all([
-      import("./game/quest-atlas.js"),
-      import("./game/quest-atlas-summary.js")
-    ]);
-  } catch {
-    // The terminal record is already saved; presentation falls back below.
-  }
-  if (run !== terminal.run || !runFinished) {
-    return;
-  }
-
-  let ceremonyModule = null;
-  if (sigilMilestone) {
-    try {
-      ceremonyModule = await import("./game/region-ceremony.js");
-    } catch {
-      // A ceremony is presentation only; the compact milestone remains usable.
-    }
-  }
-  if (run !== terminal.run || !runFinished) {
-    return;
-  }
-  let sigilCeremony = false;
-  try {
-    sigilCeremony =
-      ceremonyModule?.claimRegionCeremony(
-        terminal.progress.questId,
-        terminal.run.ruleset.atlasRegionId
-      ) === "full";
-  } catch {
-    // Storage access cannot strand the saved terminal result.
-  }
-  playCeremony = sigilCeremony;
-  runResultState = sigilMilestone ? "sigil" : won ? "gate" : "defeat";
-  elements.resultDialog.dataset.resultState = runResultState;
-  elements.resultKicker.textContent = questComplete
-    ? "Quest complete"
-    : sigilCeremony
-      ? `${terminal.regionTheme?.name ?? "Region"} Sigil ceremony`
-    : sigilMilestone
-      ? `${terminal.regionTheme?.name ?? "Region"} milestone`
-    : won
-      ? `Labyrinth ${terminal.labyrinthNumber} of ${QUEST_LABYRINTH_COUNT} complete`
-      : `Labyrinth ${terminal.labyrinthNumber} ended`;
-  elements.resultTitle.textContent = questComplete
-    ? "You mastered all twenty Labyrinths."
-    : sigilCeremony
-      ? `The ${terminal.regionTheme?.sigilName ?? "Sigil"} returns.`
-    : sigilMilestone
-      ? `The ${terminal.regionTheme?.sigilName ?? "Sigil"} remains restored.`
-    : won
-      ? "You brought these Echoes home."
-      : "The maze light needs a rest.";
-  elements.resultSummary.textContent = questComplete
-    ? `${terminal.levelName} is complete. Every Warden Question in this Quest stayed unique.`
-    : sigilCeremony
-      ? "The restored Atlas landmark is the only lasting result. No currency, inventory, or gameplay reward is created."
-    : sigilMilestone
-      ? "Compact result: the Atlas landmark is already restored. No additional gameplay reward is created."
-    : won
-      ? `Next: Labyrinth ${terminal.progress.labyrinthNumber} · ${getDifficultyBand(terminal.progress.labyrinthNumber).label}. Its paths and Questions will be harder.`
-      : `You found ${terminal.echoesCollected} of ${terminal.run.echoes.length} Echoes. Try Labyrinth ${terminal.labyrinthNumber} again with a fresh path and full Vitality.`;
-  if (atlasModule && atlasSummaryModule) {
-    atlasSummaryModule.renderQuestAtlasSummary(
-      elements.resultAtlas,
-      atlasModule.projectQuestAtlas(terminal.progress),
-      { finishedLabyrinthNumber: terminal.labyrinthNumber, won }
-    );
-  } else {
-    elements.resultAtlas.textContent =
-      "Atlas summary unavailable. Quest progress is saved.";
-  }
-  elements.resultAccessNote.hidden = !terminal.oneFreeRunRemaining;
-  elements.resultAccessNote.textContent = elements.resultAccessNote.hidden
-    ? ""
-    : "One free Run remains.";
-  elements.replay.dataset.resultAction = questComplete
-    ? "new-quest"
-    : won
-      ? "continue"
-      : "retry";
-  elements.replay.textContent = questComplete
-    ? "New Quest"
-    : sigilCeremony
-      ? "Skip ceremony · Continue Quest"
-    : won
-      ? "Continue Quest"
-      : "Retry Labyrinth";
-  elements.freshRun.hidden = questComplete;
-  const canPlaySeed =
-    elements.replay.dataset.resultAction === "retry" &&
-    playerController.hasAuthenticatedUser();
-  playSeedTarget = canPlaySeed
-    ? {
-        seed: terminal.run.seed,
-        levelId: terminal.levelId,
-        labyrinthNumber: terminal.labyrinthNumber,
-        ruleset: {
-          atlasRegionId: terminal.run.ruleset.atlasRegionId,
-          revision: terminal.run.ruleset.revision
-        }
-      }
-    : null;
-  elements.resultPlaySeed.hidden = !canPlaySeed;
-  if (!playerController.hasAuthenticatedUser()) {
-    markGuestDemoPendingAuthentication();
-    demoAccessPending = true;
-    if (!sigilMilestone) {
-      showDemoAccountGate();
-    }
-    void playerController.isAuthenticated().then((authenticated) => {
-      if (authenticated) {
-        clearPendingGuestDemo();
-        syncDemoAccountAction(true);
-        return;
-      }
-      markGuestDemoComplete();
-      demoAccessPending = true;
-    });
-  }
-  elements.resultTime.textContent = formatTime(terminal.run.elapsedMs);
-  elements.resultMoves.textContent = String(terminal.run.moves).padStart(3, "0");
-  elements.resultEchoes.textContent = `${terminal.echoesCollected} of ${terminal.run.echoes.length}`;
-  elements.resultSeed.textContent = terminal.run.seed;
-  elements.resultRank.textContent = terminal.standing;
-  } finally {
+  showEvent("Preparing Run summary…");
+  const finishShell = await loadRunFinishShell();
+  if (!finishShell) {
     setTerminalPresentationPending(false);
     updateInterface();
+    showEvent("Run summary is unavailable. Try again.");
+    return;
   }
-  if (!elements.resultDialog.open) {
-    elements.resultDialog.showModal();
-  }
-  if (playCeremony) {
-    playMotion("ceremonyPopUp", elements.resultDialog);
+  try {
+    await finishShell.finishRun();
+  } finally {
+    setTerminalPresentationPending(false);
   }
 }
 
@@ -4815,165 +4179,6 @@ function clearPlaySeed() {
 function clearResultCard() {
   delete elements.resultDialog.dataset.resultState;
   clearPlaySeed();
-}
-
-/** @param {boolean} won */
-function finishFirstLight(won) {
-  if (won) {
-    markFirstLightSeen();
-  }
-  elements.resultAtlas.hidden = true;
-  elements.resultAccessNote.hidden = true;
-  elements.resultAccessNote.textContent = "";
-  elements.resultPractice.hidden = true;
-  elements.resultKicker.textContent = won
-    ? "Lesson complete"
-    : "Free practice retry";
-  elements.resultTitle.textContent = won
-    ? "First Light complete."
-    : "Your First Light can begin again.";
-  elements.resultSummary.textContent = won
-    ? "You recovered an Echo, used knowledge to defeat a Warden, and reached the Gate with normal Quest rules. Choose a Quest Level when you are ready."
-    : "Wrong answers used your Vitality exactly as they do in a Quest. Retry with full Vitality, or choose a Quest Level.";
-  elements.replay.dataset.resultAction = won
-    ? "first-light-levels"
-    : "first-light-retry";
-  elements.replay.textContent = won
-    ? "Choose Quest Level"
-    : "Retry First Light";
-  elements.freshRun.hidden = false;
-  elements.freshRun.textContent = won
-    ? "Replay First Light"
-    : "Choose Quest Level";
-  elements.resultTime.textContent = formatTime(run.elapsedMs);
-  elements.resultMoves.textContent = String(run.moves).padStart(3, "0");
-  setSimpleResultCard(won);
-  elements.resultSeed.textContent = "Practice";
-  elements.resultRank.textContent = "Not saved";
-  updateInterface();
-  openDialog(elements.resultDialog);
-  requestAnimationFrame(() => {
-    elements.resultTitle.focus({ preventScroll: true });
-  });
-  announce(
-    won
-      ? "First Light complete. Choose a Quest Level when you are ready."
-      : "First Light ended. Retry for free with full Vitality."
-  );
-}
-
-/**
- * @param {ReturnType<typeof createDailyContract>} daily
- * @param {boolean} won
- */
-function finishDailyRun(daily, won) {
-  if (!isDailyCurrent(daily)) {
-    elements.resultKicker.textContent = "UTC date changed";
-    elements.resultTitle.textContent = "This Daily has expired.";
-    elements.resultSummary.textContent =
-      "The UTC date changed before this Run ended, so the result was not saved. Today’s current Daily is ready, and your Quest remains unchanged.";
-    elements.resultAtlas.hidden = true;
-    elements.resultAccessNote.hidden = true;
-    elements.resultAccessNote.textContent = "";
-    elements.replay.dataset.resultAction = "daily-return";
-    elements.replay.textContent = "Return to Quest";
-    elements.freshRun.hidden = false;
-    elements.freshRun.textContent = "Start current Daily";
-    elements.resultTime.textContent = formatTime(run.elapsedMs);
-    elements.resultMoves.textContent = String(run.moves).padStart(3, "0");
-    setSimpleResultCard(won);
-    elements.resultSeed.textContent = daily.seed;
-    elements.resultRank.textContent = "Expired";
-    updateInterface();
-    openDialog(elements.resultDialog);
-    return;
-  }
-  const previous = loadDailyRecord(daily.date);
-  const { record, persisted } = saveDailyResult(daily, {
-    outcome: won ? "escaped" : "defeated",
-    elapsedMs: run.elapsedMs,
-    moves: run.moves
-  });
-  const newBest =
-    won &&
-    (!previous?.completed ||
-      previous.bestElapsedMs === null ||
-      run.elapsedMs < previous.bestElapsedMs ||
-      run.elapsedMs === previous.bestElapsedMs &&
-        (previous.bestMoves === null || run.moves < previous.bestMoves));
-
-  elements.resultKicker.textContent = persisted
-    ? "Casual Daily · stored locally"
-    : "Casual Daily · storage unavailable";
-  elements.resultTitle.textContent = won
-    ? "Daily Labyrinth complete."
-    : "Today’s Daily ended.";
-  const resultSummary = won
-    ? "You escaped today’s shared maze. Your Quest, Atlas, Run Access, and Global Scoreboard did not change."
-    : "You can try today’s shared maze again. Your Quest, Atlas, Run Access, and Global Scoreboard did not change.";
-  elements.resultSummary.textContent = persisted
-    ? resultSummary
-    : `${resultSummary} This result could not be saved on this device.`;
-  elements.resultAtlas.hidden = true;
-  elements.resultAccessNote.hidden = true;
-  elements.resultAccessNote.textContent = "";
-  elements.replay.dataset.resultAction = "daily-return";
-  elements.replay.textContent = "Return to Quest";
-  elements.freshRun.hidden = false;
-  elements.freshRun.textContent = "Play Daily again";
-  elements.resultTime.textContent = formatTime(run.elapsedMs);
-  elements.resultMoves.textContent = String(run.moves).padStart(3, "0");
-  setSimpleResultCard(won);
-  elements.resultSeed.textContent = daily.seed;
-  elements.resultRank.textContent = !persisted
-    ? "Not saved"
-    : won
-      ? newBest
-        ? "Personal Best"
-        : `Best ${formatTime(record.bestElapsedMs ?? 0)}`
-      : "Not complete";
-  updateInterface();
-  openDialog(elements.resultDialog);
-  if (won) {
-    void submitVerifiedDailyRun(daily);
-  }
-}
-
-/** @param {ReturnType<typeof createDailyContract>} daily */
-async function submitVerifiedDailyRun(daily) {
-  const submittedLog = runActionLog;
-  const localKicker = elements.resultKicker.textContent ?? "";
-  const localSummary = elements.resultSummary.textContent ?? "";
-  const localRank = elements.resultRank.textContent ?? "";
-  if (runActionLogOverflowed) {
-    elements.resultKicker.textContent =
-      `${localKicker} · replay limit reached`;
-    elements.resultSummary.textContent =
-      `${localSummary} This long Run stayed playable, but its replay was too long for the verified board.`;
-    elements.resultRank.textContent = localRank;
-    announce("Daily replay limit reached. Your local result is unchanged.");
-    return;
-  }
-  const { createVerifiedDailySubmission, describeVerifiedDailyOutcome } =
-    await import("./player/daily-submission.js");
-  const submission = createVerifiedDailySubmission(daily, submittedLog, run);
-  if (playerController.hasAuthenticatedUser()) {
-    elements.resultKicker.textContent = "Checking Daily replay";
-    elements.resultRank.textContent = "Checking";
-  }
-  const result = await playerController.submitVerifiedDaily(submission);
-  if (activeDaily?.date !== daily.date || runActionLog !== submittedLog) {
-    return;
-  }
-  const outcome = describeVerifiedDailyOutcome(result);
-  elements.resultRank.textContent = outcome?.verified
-    ? `${localRank} · Verified`
-    : localRank;
-  if (outcome) {
-    elements.resultKicker.textContent = `${localKicker} · ${outcome.kicker}`;
-    elements.resultSummary.textContent = `${localSummary} ${outcome.summary}`;
-    announce(outcome.say);
-  }
 }
 
 /** @param {number} now */
@@ -5105,18 +4310,6 @@ function labyrinthFingerprint(gameRun) {
   return gameRun.labyrinth.map((row) => row.join("")).join("/");
 }
 
-/** Starts the clipboard write inside the click: WebKit drops the activation after an await. */
-async function writeDailyLink() {
-  await navigator.clipboard.writeText(createDailyShareLink(currentDailyContract()));
-}
-
-/** @param {ReturnType<typeof createDailyContract>} daily */
-function createDailyShareLink(daily) {
-  const url = new URL("/play", window.location.origin);
-  url.searchParams.set("daily", daily.date);
-  return url.toString();
-}
-
 function seedFromLocation() {
   return new URL(window.location.href).searchParams.get("seed");
 }
@@ -5215,33 +4408,6 @@ function wardenModeLabel(mode) {
     hunt: "Hunt active",
     patrol: "Patrol"
   }[mode];
-}
-
-function resultStanding() {
-  const index = runRecords.findIndex(
-    (record) =>
-      record.seed === run.seed &&
-      (record.questLevelId ?? "trail-scout") === currentLevel.id &&
-      (record.labyrinthNumber ?? 1) === currentLabyrinthNumber &&
-      (record.atlasRegionId ?? run.ruleset.atlasRegionId) ===
-        run.ruleset.atlasRegionId &&
-      (record.rulesetRevision ?? "classic-v1") === run.ruleset.revision
-  );
-  if (index === -1) {
-    return "Outside top 5";
-  }
-
-  const record = runRecords[index];
-  const outcome = run.status === "won" ? "escaped" : "defeated";
-  return (
-    record.elapsedMs === run.elapsedMs &&
-    record.moves === run.moves &&
-    record.outcome === outcome
-  )
-    ? run.status === "won"
-      ? `Personal #${index + 1}`
-      : `Attempt #${index + 1}`
-    : "Seed best kept";
 }
 
 /** @param {ReturnType<typeof loadRunRecords>} records */
