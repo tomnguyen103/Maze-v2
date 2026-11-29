@@ -35,6 +35,7 @@ import {
  *   echoesCollected: number,
  *   regionTheme: any,
  *   oneFreeRunRemaining: boolean,
+ *   scoreSubmitPromise?: Promise<{ submitted?: boolean, code?: string, message?: string } | null | void>,
  *   storageWarning?: string
  * }} PersistedTerminalOutcome
  * @typedef {{
@@ -265,6 +266,7 @@ export function createRunFinishShell(deps) {
       ),
       regionTheme: persisted.regionTheme,
       oneFreeRunRemaining: persisted.oneFreeRunRemaining,
+      scoreSubmitPromise: persisted.scoreSubmitPromise,
       storageWarning: persisted.storageWarning ?? ""
     };
     const displayProgress =
@@ -403,6 +405,29 @@ export function createRunFinishShell(deps) {
     elements.resultRank.textContent = terminal.standing;
     if (!elements.resultDialog.open) {
       elements.resultDialog.showModal();
+    }
+    if (terminal.scoreSubmitPromise) {
+      void terminal.scoreSubmitPromise.then(
+        (result) => {
+          if (
+            !result ||
+            result.submitted !== false ||
+            !result.message ||
+            getRun() !== terminal.run ||
+            !isRunFinished()
+          ) {
+            return;
+          }
+          const existing = elements.resultAccessNote.textContent ?? "";
+          elements.resultAccessNote.hidden = false;
+          elements.resultAccessNote.textContent = existing
+            ? `${existing} ${result.message}`
+            : result.message;
+          showEvent(result.message);
+          announce(result.message);
+        },
+        () => {}
+      );
     }
     requestAnimationFrame(() => {
       elements.resultTitle.focus({ preventScroll: true });

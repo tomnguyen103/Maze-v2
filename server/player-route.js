@@ -1,4 +1,5 @@
 import {
+  ClientOutdatedError,
   InputError,
   computeRunScore,
   validateProfileInput,
@@ -199,7 +200,7 @@ export function createPlayerApiHandler({
    * B-31 and V1b: with enforcement on, a Run needs the grant that admitted it.
    *
    * @param {string} userId
-   * @param {Extract<ReturnType<typeof validateScoreSubmission>, { kind: "replay" }>} submission
+   * @param {ReturnType<typeof validateScoreSubmission>} submission
    * @param {string | null} classroomId
    */
   async function assertRunGrant(userId, submission, classroomId) {
@@ -236,7 +237,7 @@ export function createPlayerApiHandler({
   /**
    * B-04: the Score Entry holds what the server replay derives, never a claim.
    *
-   * @param {Extract<ReturnType<typeof validateScoreSubmission>, { kind: "replay" }>} submission
+   * @param {ReturnType<typeof validateScoreSubmission>} submission
    */
   async function replayScore(submission) {
     let replay;
@@ -408,12 +409,18 @@ export function createPlayerApiHandler({
         });
         return;
       }
-      const submission = validateScoreSubmission(
-        await readJsonBody(request, RUN_REPLAY_LIMITS.maxOfflineBytes)
-      );
+      const body = await readJsonBody(request, RUN_REPLAY_LIMITS.maxOfflineBytes);
+      let submission;
+      try {
+        submission = validateScoreSubmission(body);
+      } catch (error) {
+        if (error instanceof ClientOutdatedError) {
+          throw new ScoreRefusal(400, "client-outdated", error.message);
+        }
+        throw error;
+      }
       const classroomId = classroomIdFromRequest(request);
       if (
-        submission.kind === "replay" &&
         submission.replayOwnerId !== null &&
         (submission.replayOwnerId === GUEST_REPLAY_OWNER_ID ||
           submission.replayOwnerId !== userId)
@@ -424,20 +431,14 @@ export function createPlayerApiHandler({
           "This Run Replay belongs to a guest or another Explorer."
         );
       }
-      if (enforcementEnabled && submission.kind === "replay") {
+      if (enforcementEnabled) {
         await assertRunGrant(userId, submission, classroomId);
       }
-      const run =
-        submission.kind === "replay"
-          ? await replayScore(submission)
-          : submission.run;
+      const run = await replayScore(submission);
       const result = await store.submitScore(userId, run, classroomId);
-      const verification =
-        submission.kind === "replay"
-          ? result.duplicate
-            ? "existing-entry"
-            : "verified-replay-v2"
-          : "casual-v1";
+      const verification = result.duplicate
+        ? "existing-entry"
+        : "verified-replay-v2";
       await recordAudit(request, {
         actorId: userId,
         action: "score.submit",

@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { PassThrough } from "node:stream";
+import { createOfflineContentPack } from "../server/offline-content-pack.js";
 import { createLifetimeHandler } from "../server/lifetime-route.js";
 import { createPlayerApiHandler } from "../server/player-route.js";
 import { createQuestionApi } from "../server/question-api.js";
 import { createQuestionHandler } from "../server/question-route.js";
+import { GOLDEN_QUESTION } from "../scripts/generate-golden-run-logs.mjs";
 
 /**
  * @param {{ method: string, url: string, body?: unknown, headers?: Record<string, string> }} options
@@ -83,19 +86,27 @@ const profileBody = {
   playgroundPalette: "daylight"
 };
 
+const goldenRateLog = JSON.parse(
+  readFileSync(
+    new URL("./fixtures/golden-run-logs/echo-hush-v1-1.json", import.meta.url),
+    "utf8"
+  )
+);
+
 const scoreBody = {
   idempotencyKey: "run_01J1MOSSWATCH",
-  levelId: "trail-scout",
-  labyrinthNumber: 4,
-  seed: "MOSS-WATCH-11",
-  wardensDefeated: 2,
-  echoesCollected: 3,
-  moves: 81,
-  elapsedMs: 92000,
-  escaped: true,
-  atlasRegionId: "foundation",
-  rulesetRevision: "echo-hush-v1"
+  runId: "access_01J1MOSSWATCH",
+  levelId: goldenRateLog.levelId,
+  labyrinthNumber: goldenRateLog.labyrinthNumber,
+  seed: goldenRateLog.seed,
+  atlasRegionId: goldenRateLog.atlasRegionId,
+  rulesetRevision: goldenRateLog.revision,
+  actionLog: goldenRateLog.log
 };
+
+/** @param {unknown} _actionLog @param {{ levelId: string, difficultyBand: string }} scope */
+const scoreQuestionPack = async (_actionLog, scope) =>
+  createOfflineContentPack("score-replay", [GOLDEN_QUESTION], scope);
 
 const questionUrl =
   "/api/question?level=trail-scout&seed=moss-watch-11&warden=1&attempt=0&labyrinth=4&question=0";
@@ -105,6 +116,7 @@ describe("rate limiting on the Player Profile write", () => {
     const limiter = stubRateLimit({ allowed: true });
     const handler = createPlayerApiHandler({
       store: playerStore,
+      questionPackFor: scoreQuestionPack,
       getUserId: () => "user_1",
       rateLimit: limiter.rateLimit
     });
@@ -152,6 +164,7 @@ describe("rate limiting on the Player Profile write", () => {
     const limiter = stubRateLimit({ allowed: true });
     const handler = createPlayerApiHandler({
       store: playerStore,
+      questionPackFor: scoreQuestionPack,
       getUserId: () => "user_1",
       rateLimit: limiter.rateLimit
     });
@@ -171,6 +184,7 @@ describe("rate limiting on Run Score submission", () => {
     const limiter = stubRateLimit({ allowed: true });
     const handler = createPlayerApiHandler({
       store: playerStore,
+      questionPackFor: scoreQuestionPack,
       getUserId: () => "user_1",
       rateLimit: limiter.rateLimit
     });

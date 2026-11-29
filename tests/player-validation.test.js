@@ -1,4 +1,5 @@
 import {
+  ClientOutdatedError,
   computeRunScore,
   validateProfileInput,
   validateScoreInput,
@@ -202,8 +203,8 @@ describe("player validation", () => {
     ).toThrow("Run id is not valid.");
   });
 
-  it("keeps the legacy score shape in PR 1 with no Run id", () => {
-    expect(
+  it("refuses legacy score bodies lacking actionLog with ClientOutdatedError (V1 PR 3)", () => {
+    expect(() =>
       validateScoreSubmission({
         idempotencyKey: "run_01J1MOSSWATCH",
         levelId: "trail-scout",
@@ -217,6 +218,6 @@ describe("player validation", () => {
         atlasRegionId: "foundation",
         rulesetRevision: "echo-hush-v1"
       })
-    ).toMatchObject({ kind: "legacy", runId: null, run: { score: 850 } });
+    ).toThrow(ClientOutdatedError);
   });
 });

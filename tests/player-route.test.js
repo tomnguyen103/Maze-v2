@@ -1,6 +1,42 @@
 import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
+import { createOfflineContentPack } from "../server/offline-content-pack.js";
 import { createPlayerApiHandler } from "../server/player-route.js";
+import { offlineReplayConfigFor, verifyOfflineRunReplay } from "../server/run-replay.js";
+import { GOLDEN_QUESTION } from "../scripts/generate-golden-run-logs.mjs";
 import { describe, expect, it, vi } from "vitest";
+
+const golden = JSON.parse(
+  readFileSync(
+    new URL("./fixtures/golden-run-logs/echo-hush-v1-1.json", import.meta.url),
+    "utf8"
+  )
+);
+const GOLDEN_REPLAY_SCORE = verifyOfflineRunReplay(golden.log, {
+  seed: golden.seed,
+  config: offlineReplayConfigFor(
+    golden.levelId,
+    golden.labyrinthNumber,
+    golden.revision
+  ),
+  questionForRevision: (id) => (id === GOLDEN_QUESTION.id ? GOLDEN_QUESTION : null)
+}).score;
+
+/** @param {unknown} _actionLog @param {{ levelId: string, difficultyBand: string }} scope */
+const goldenQuestionPack = async (_actionLog, scope) =>
+  createOfflineContentPack("score-replay", [GOLDEN_QUESTION], scope);
+
+const REPLAY_SCORE_BODY = {
+  idempotencyKey: "run_01J1MOSSWATCH",
+  runId: "access_01J1MOSSWATCH",
+  levelId: golden.levelId,
+  labyrinthNumber: golden.labyrinthNumber,
+  seed: golden.seed,
+  atlasRegionId: golden.atlasRegionId,
+  rulesetRevision: golden.revision,
+  actionLog: golden.log,
+  score: 999999
+};
 
 const PROFILE = {
   username: "Moss Runner",
@@ -200,6 +236,7 @@ describe("player API", () => {
     store.profiles.set("user_123", { ...PROFILE, userId: "user_123" });
     const handler = createPlayerApiHandler({
       store,
+      questionPackFor: goldenQuestionPack,
       getUserId: (request) => {
         const header = request.headers["x-test-user"];
         return typeof header === "string" ? header : null;
@@ -213,31 +250,17 @@ describe("player API", () => {
           "content-type": "application/json",
           "x-test-user": "user_123"
         },
-        body: JSON.stringify({
-          idempotencyKey: "run_01J1MOSSWATCH",
-          levelId: "trail-scout",
-          labyrinthNumber: 4,
-          seed: "MOSS-WATCH-11",
-          wardensDefeated: 2,
-          echoesCollected: 3,
-          moves: 81,
-          elapsedMs: 92000,
-          escaped: true,
-          atlasRegionId: "foundation",
-          rulesetRevision: "echo-hush-v1",
-          score: 999999
-        })
+        body: JSON.stringify(REPLAY_SCORE_BODY)
       });
 
       expect(response.status).toBe(201);
-      expect((await response.json()).verification).toBe("casual-v1");
+      expect((await response.json()).verification).toBe("verified-replay-v2");
       expect(store.submittedRun).toMatchObject({
         userId: "user_123",
         classroomId: null,
-        score: 850
-        ,
-        atlasRegionId: "foundation",
-        rulesetRevision: "echo-hush-v1"
+        score: GOLDEN_REPLAY_SCORE,
+        atlasRegionId: golden.atlasRegionId,
+        rulesetRevision: golden.revision
       });
     });
   });
@@ -247,6 +270,7 @@ describe("player API", () => {
     store.profiles.set("user_123", { ...PROFILE, userId: "user_123" });
     const handler = createPlayerApiHandler({
       store,
+      questionPackFor: goldenQuestionPack,
       getUserId: () => "user_123"
     });
 
@@ -257,19 +281,7 @@ describe("player API", () => {
           "content-type": "application/json",
           "x-echo-maze-classroom-id": "org_morning_123"
         },
-        body: JSON.stringify({
-          idempotencyKey: "run_01J1MOSSWATCH",
-          levelId: "trail-scout",
-          labyrinthNumber: 4,
-          seed: "MOSS-WATCH-11",
-          wardensDefeated: 2,
-          echoesCollected: 3,
-          moves: 81,
-          elapsedMs: 92000,
-          escaped: true,
-          atlasRegionId: "foundation",
-          rulesetRevision: "echo-hush-v1"
-        })
+        body: JSON.stringify(REPLAY_SCORE_BODY)
       });
       expect(response.status).toBe(201);
     });

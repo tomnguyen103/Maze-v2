@@ -8056,3 +8056,31 @@ test("resumes pre-V1 logless Campfire envelope and finishes locally without /api
   );
   expect(submittedAfterLogless).toBe(0);
 });
+
+test("displays client-outdated reload notice on result dialog when score submit is refused (V1 PR 3)", async ({
+  page
+}) => {
+  await installSignedInQuestPlayer(page, {
+    submitScoreFailure: {
+      status: 400,
+      error: "Reload this page to update the game client.",
+      code: "client-outdated"
+    }
+  });
+
+  await page.goto(`/?seed=${WINNING_SEED}&level=trail-scout`);
+  await expectGameReady(page);
+  const getCurrentQuestion = await mockQuestionApi(page);
+  for (const direction of WINNING_PATH) {
+    await page.keyboard.press(KEY_BY_DIRECTION[direction]);
+    await answerCorrectlyIfChallenged(page, getCurrentQuestion);
+  }
+
+  await expect(page.locator("#result-dialog")).toBeVisible();
+  await expect(page.locator("#result-access-note")).toContainText(
+    "Reload this page to update the game client and submit your score."
+  );
+  await expect(page.locator("#event-ribbon")).toContainText(
+    "Reload this page to update the game client and submit your score."
+  );
+});

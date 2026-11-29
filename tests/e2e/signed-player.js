@@ -1,12 +1,15 @@
 /**
  * @param {import("@playwright/test").Page} page
- * @param {{ captureSubmittedScores?: boolean }} [options]
+ * @param {{
+ *   captureSubmittedScores?: boolean,
+ *   submitScoreFailure?: { status: number, error: string, code: string } | null
+ * }} [options]
  */
 export async function installSignedInQuestPlayer(
   page,
-  { captureSubmittedScores = false } = {}
+  { captureSubmittedScores = false, submitScoreFailure = null } = {}
 ) {
-  await page.addInitScript((/** @type {{ captureSubmittedScores: boolean }} */ config) => {
+  await page.addInitScript((/** @type {{ captureSubmittedScores: boolean, submitScoreFailure: { status: number, error: string, code: string } | null }} */ config) => {
     /** @type {{ id: string } | null} */
     let currentUser = { id: "user_recovery_privacy" };
     /** @type {unknown[]} */
@@ -76,13 +79,23 @@ export async function installSignedInQuestPlayer(
           /** @type {Record<string, unknown>} */ journal
         ) => ({ journal }),
         clearLearningJournal: async () => {},
-        submitScore: config.captureSubmittedScores
-          ? async (/** @type {unknown} */ payload) => {
-              submittedScores.push(payload);
-              return { entry: {}, duplicate: false, verification: "verified-replay-v2" };
+        submitScore: config.submitScoreFailure
+          ? async () => {
+              const failure = /** @type {{ status: number, error: string, code: string }} */ (
+                config.submitScoreFailure
+              );
+              throw Object.assign(new Error(failure.error), {
+                status: failure.status,
+                body: { error: failure.error, code: failure.code }
+              });
             }
-          : async () => ({})
+          : config.captureSubmittedScores
+            ? async (/** @type {unknown} */ payload) => {
+                submittedScores.push(payload);
+                return { entry: {}, duplicate: false, verification: "verified-replay-v2" };
+              }
+            : async () => ({})
       }
     });
-  }, { captureSubmittedScores });
+  }, { captureSubmittedScores, submitScoreFailure });
 }
