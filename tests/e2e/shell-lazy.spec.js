@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectGameReady } from "./game-ready.js";
+import { expectGameReady, goToLevelStep } from "./game-ready.js";
 import { installSignedInQuestPlayer } from "./signed-player.js";
 
 const DEFEAT_SEED = "DEFEAT-RECORD";
@@ -401,4 +401,112 @@ test("US-04.2 US-04.3 delayed and aborted journal-workshop-shell preserves Run a
   await expect(page.locator("#journal-dialog")).toBeVisible();
   expect(gate.urls).toHaveLength(2);
   expect(gate.urls[1]).not.toBe(gate.urls[0]);
+});
+
+test("US-04.2 US-04.3 delayed and aborted records-shell preserves Run and opens on retry", async ({
+  page
+}) => {
+  const gate = await gateFirstChunkAttempt(
+    page,
+    "**/assets/records-shell-*.js*"
+  );
+
+  await page.goto("/?seed=RECORDS-SHELL-RETRY");
+  await expectGameReady(page);
+  const seedBefore = await page.locator("#seed-value").textContent();
+
+  const recordsButton = page.locator("#records-button");
+  await recordsButton.click();
+
+  await gate.requested;
+  await expect(recordsButton).toHaveAttribute("aria-busy", "true");
+  await expect(page.locator("#event-ribbon")).toContainText("Loading Records");
+
+  gate.release();
+  await expect(recordsButton).not.toHaveAttribute("aria-busy", "true");
+  await expect(page.locator("#event-ribbon")).toContainText(
+    "Records is unavailable. Try again."
+  );
+  await expect(page.locator("#records-dialog")).toBeHidden();
+  await expect(page.locator("#seed-value")).toHaveText(seedBefore ?? "");
+
+  await recordsButton.click();
+  await expect(page.locator("#records-dialog")).toBeVisible();
+  expect(gate.urls).toHaveLength(2);
+  expect(gate.urls[1]).not.toBe(gate.urls[0]);
+});
+
+test("US-04.2 US-04.3 delayed and aborted lifetime-shell preserves Run and opens on retry", async ({
+  page
+}) => {
+  await installSignedInQuestPlayer(page);
+  const gate = await gateFirstChunkAttempt(
+    page,
+    "**/assets/lifetime-shell-*.js*"
+  );
+
+  await page.goto("/?seed=LIFETIME-SHELL-RETRY&level=trail-scout");
+  await expectGameReady(page);
+  const seedBefore = await page.locator("#seed-value").textContent();
+
+  await page.evaluate(() => {
+    const deps = Reflect.get(window, "__echoMazePlayerDependencies");
+    if (!deps?.client) {
+      throw new Error("Expected signed-in player client dependencies.");
+    }
+    deps.client.getRunAccessConfig = async () => ({
+      enforcementEnabled: true,
+      guestDemoEnforcementEnabled: false
+    });
+    deps.client.getRunAccess = async () => ({
+      state: "free",
+      freeRunsRemaining: 0
+    });
+    deps.client.authorizeRun = async () => ({
+      allowed: false,
+      state: "free",
+      freeRunsRemaining: 0
+    });
+  });
+
+  await page.locator("#new-run").click();
+  await goToLevelStep(page, 3);
+  await page.locator('[data-level="trail-scout"]').click();
+
+  await gate.requested;
+  await expect(page.locator("#event-ribbon")).toContainText(
+    "Loading Lifetime Membership"
+  );
+
+  gate.release();
+  await expect(page.locator("#event-ribbon")).toContainText(
+    "Lifetime Membership is unavailable. Try again."
+  );
+  await expect(page.locator("#lifetime-dialog")).toBeHidden();
+  await expect(page.locator("#seed-value")).toHaveText(seedBefore ?? "");
+
+  await page.locator('[data-level="trail-scout"]').click();
+  await expect(page.locator("#lifetime-dialog")).toBeVisible();
+  expect(gate.urls).toHaveLength(2);
+  expect(gate.urls[1]).not.toBe(gate.urls[0]);
+});
+
+test("US-04.3 aborted lifetime-shell halts Run entry on membership return URL", async ({
+  page
+}) => {
+  const gate = await gateFirstChunkAttempt(
+    page,
+    "**/assets/lifetime-shell-*.js*"
+  );
+
+  await page.goto("/play?membership=open");
+  await gate.requested;
+  gate.release();
+
+  await expect(page.locator("#event-ribbon")).toContainText(
+    "Lifetime Membership is unavailable. Try again; no Run was used."
+  );
+  await expect(page.locator("#first-light-dialog")).toBeHidden();
+  await expect(page.locator("#level-dialog")).toBeHidden();
+  expect(gate.urls).toHaveLength(1);
 });

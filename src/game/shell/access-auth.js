@@ -12,8 +12,10 @@ import {
   clearResultCard,
   closeDialogs,
   lazyShellView,
+  loadShellWithFeedback,
   openDialog,
-  showEvent
+  showEvent,
+  updateInterface
 } from "./hud.js";
 import {
   clearActiveRunRecoveryForIdentityChange,
@@ -85,7 +87,12 @@ async function resolveLifetimeReturn() {
     return true;
   }
   const shell = loadedLifetimeShell ?? (await loadLifetimeShell("; no Run was used"));
-  return shell ? await shell.resolveLifetimeReturn() : true;
+  if (!shell) {
+    showEvent("Lifetime Membership is unavailable. Try again; no Run was used.");
+    updateInterface();
+    return false;
+  }
+  return await shell.resolveLifetimeReturn();
 }
 
 async function resumePendingRun() {
@@ -299,7 +306,9 @@ async function canStartAnotherLabyrinth(locator, resumingAdmittedRun = false) {
       void prepareOfflineContinuity(locator).catch(() => {});
       return true;
     }
-    const shell = loadedLifetimeShell ?? (await loadLifetimeShell());
+    const shell =
+      loadedLifetimeShell ??
+      (await loadShellWithFeedback(null, () => loadLifetimeShell(), "Lifetime Membership"));
     shell?.showRunAccessGate(access);
     return false;
   } catch {

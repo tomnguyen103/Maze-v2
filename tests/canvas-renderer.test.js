@@ -8,6 +8,7 @@ import { createRun } from "../src/game/game-session.js";
 import { getLabyrinthConfig } from "../src/questions/quest-levels.js";
 import { getQuestRunRuleset } from "../src/game/run-ruleset.js";
 import { applyAccessSettings, DEFAULT_ACCESS_SETTINGS } from "../src/player/access-settings.js";
+import { applyPlayerPalettes } from "../src/player/palettes.js";
 import { BOARD_TOKENS, resolveBoardToken, seedBoardTokens } from "./helpers/board-tokens.js";
 
 /** Each renderer keeps a MutationObserver on the shared root, so every test releases the ones it made. */
@@ -3035,11 +3036,12 @@ describe("M1 S3 theme repaints", () => {
       resolve(process.cwd(), "src/game/shell/access-auth.js"),
       "utf8"
     );
-    const paletteHook = playerShell.match(/onPaletteChange:[\s\S]*?(?=\n\s*on[A-Z])/)?.[0] ?? "";
     const renderAccessBody =
       accessShell.match(/function renderAccessSettings\([^)]*\)\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
 
-    expect(paletteHook).not.toContain("renderer.render");
+    expect(playerShell).not.toContain("renderer.render");
+    expect(playerShell).not.toContain("onPaletteChange");
+    expect(renderAccessBody).not.toBe("");
     expect(renderAccessBody).not.toContain("renderer.render");
 
     const { context, renderer } = stubCanvas();
@@ -3053,6 +3055,13 @@ describe("M1 S3 theme repaints", () => {
       });
       await Promise.resolve();
       expect(context.clearRect.mock.calls.length).toBe(initialClears + 1);
+
+      applyPlayerPalettes({ explorerPalette: "sunset", playgroundPalette: "twilight" });
+      await vi.waitFor(() => {
+        expect(context.clearRect.mock.calls.length).toBe(initialClears + 2);
+      });
+      await Promise.resolve();
+      expect(context.clearRect.mock.calls.length).toBe(initialClears + 2);
     } finally {
       delete document.documentElement.dataset.accessContrast;
       delete document.documentElement.dataset.accessMarks;
@@ -3060,6 +3069,8 @@ describe("M1 S3 theme repaints", () => {
       delete document.documentElement.dataset.accessEffects;
       delete document.documentElement.dataset.accessCompass;
       delete document.documentElement.dataset.accessQuiet;
+      delete document.documentElement.dataset.explorerPalette;
+      delete document.documentElement.dataset.playgroundPalette;
     }
   });
 

@@ -306,9 +306,17 @@ function initFirstLightAndRecordsListeners() {
     if (elements.recordsButton.hasAttribute("aria-busy")) {
       return;
     }
+    const shell = await loadShellWithFeedback(
+      elements.recordsButton,
+      () => loadRecordsShell(),
+      "Records"
+    );
+    if (!shell) {
+      return;
+    }
     elements.recordsButton.setAttribute("aria-busy", "true");
-    await loadRecordsShell()
-      .then((shell) => shell?.openRecords())
+    await shell
+      .openRecords()
       .finally(() => elements.recordsButton.removeAttribute("aria-busy"));
   });
   // Held in memory: blocked storage must not stall the cycle on its fallback.

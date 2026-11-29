@@ -10,8 +10,9 @@
  *   togglePause: () => void,
  *   announce: (message: string) => void,
  *   openDialog: (dialog: HTMLDialogElement) => void,
- *   showEvent: (message: string) => void,
- *   lazyShellView: typeof import("./hud.js").lazyShellView
+ *   lazyShellView: typeof import("./hud.js").lazyShellView,
+ *   loadLanternJournalUi: () => Promise<typeof import("../../learning/lantern-journal-ui.js")>,
+ *   reportLanternJournalUnavailable: () => void
  * }} deps
  */
 export function createJournalWorkshopShell(deps) {
@@ -24,8 +25,9 @@ export function createJournalWorkshopShell(deps) {
     togglePause,
     announce,
     openDialog,
-    showEvent,
-    lazyShellView
+    lazyShellView,
+    loadLanternJournalUi,
+    reportLanternJournalUnavailable
   } = deps;
 
   const loadQuestAtlasOpener = lazyShellView(
@@ -207,59 +209,12 @@ export function createJournalWorkshopShell(deps) {
     });
   }
 
-  async function syncPracticeOffer() {
-    try {
-      const { projectLanternJournal } = await loadLanternJournalUi();
-      const hasPractice = projectLanternJournal(shellState.lanternJournal).bands
-        .some((band) =>
-          band.objectives.some(
-            (objective) => objective.status === "practice-ready"
-          )
-        );
-      elements.resultPractice.hidden = !hasPractice;
-    } catch {
-      elements.resultPractice.hidden = true;
-    }
-  }
-
-  function loadLanternJournalUi() {
-    if (!shellState.lanternJournalUiPromise) {
-      const retrying = shellState.lanternJournalUiRetry;
-      /** @type {Promise<typeof import("../../learning/lantern-journal-ui.js")>} */
-      let journalUiModule;
-      if (retrying) {
-        // @ts-expect-error Vite treats the query as a distinct retry chunk.
-        journalUiModule = import("../../learning/lantern-journal-ui.js?retry=1");
-      } else {
-        journalUiModule = import("../../learning/lantern-journal-ui.js");
-      }
-      shellState.lanternJournalUiRetry = true;
-      shellState.lanternJournalUiPromise = journalUiModule.catch((error) => {
-        shellState.lanternJournalUiPromise = null;
-        shellState.lanternJournalUiFailedTwice ||= retrying;
-        throw error;
-      });
-    }
-    return shellState.lanternJournalUiPromise;
-  }
-
-  function reportLanternJournalUnavailable() {
-    const message = shellState.lanternJournalUiFailedTwice
-      ? "Lantern Journal is temporarily unavailable. Reload to try again."
-      : "Lantern Journal is temporarily unavailable. Try again.";
-    elements.journalStatus.textContent = message;
-    announce(message);
-    showEvent(message);
-  }
-
   return {
     openFirstPractice,
     openLanternJournal,
     openRunReplay,
     openWorkshop,
     renderLanternJournal,
-    reportLanternJournalUnavailable,
-    showQuestAtlas,
-    syncPracticeOffer
+    showQuestAtlas
   };
 }
