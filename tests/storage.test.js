@@ -829,4 +829,84 @@ describe("run record storage", () => {
     expect(defeatSeeds).toContain("DEFEAT-RECENT-6");
     expect(defeatSeeds).toHaveLength(5);
   });
+
+  it("seeds savedOrder above legacy un-stamped records so new Quests and defeats survive (Round 2)", () => {
+    const storage = createStorage();
+    storage.setItem(
+      "echo-maze:run-records:v1",
+      JSON.stringify([
+        {
+          elapsedMs: 5000,
+          moves: 10,
+          seed: "LEGACY-ESC-0",
+          outcome: "escaped",
+          echoesCollected: 3
+        },
+        {
+          elapsedMs: 10000,
+          moves: 15,
+          seed: "LEGACY-Q1",
+          outcome: "escaped",
+          echoesCollected: 3,
+          questId: "quest_legacy_1",
+          labyrinthNumber: 1
+        },
+        {
+          elapsedMs: 20000,
+          moves: 25,
+          seed: "LEGACY-Q2",
+          outcome: "escaped",
+          echoesCollected: 3,
+          questId: "quest_legacy_2",
+          labyrinthNumber: 1
+        },
+        ...[1, 2, 3, 4, 5].map((index) => ({
+          elapsedMs: 30000 + index * 1000,
+          moves: 20 + index,
+          seed: `LEGACY-D-${index}`,
+          outcome: "defeated",
+          echoesCollected: 1
+        }))
+      ])
+    );
+
+    // Save Quest 3 first onto legacy records: must get savedOrder > existing floor, not 1 (< index+1 = 2).
+    saveRunRecord(
+      {
+        elapsedMs: 40000,
+        moves: 35,
+        seed: "NEW-Q3",
+        outcome: "escaped",
+        echoesCollected: 3,
+        questId: "quest_new_3_abc",
+        labyrinthNumber: 1
+      },
+      storage
+    );
+    saveRunRecord(
+      {
+        elapsedMs: 50000,
+        moves: 40,
+        seed: "NEW-D-6",
+        outcome: "defeated",
+        echoesCollected: 0
+      },
+      storage
+    );
+
+    const records = loadRunRecords(storage);
+    const questIds = new Set(
+      records
+        .filter((record) => record.outcome === "escaped" && record.questId)
+        .map((record) => record.questId)
+    );
+    expect(questIds).toEqual(new Set(["quest_legacy_2", "quest_new_3_abc"]));
+
+    const defeatSeeds = records
+      .filter((record) => record.outcome === "defeated")
+      .map((record) => record.seed);
+    expect(defeatSeeds).toContain("NEW-D-6");
+    expect(defeatSeeds).not.toContain("LEGACY-D-1");
+    expect(defeatSeeds).toHaveLength(5);
+  });
 });

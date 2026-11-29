@@ -2391,6 +2391,7 @@ tests/storage.test.js > run record storage retains late-Labyrinth Quest Records 
 tests/storage.test.js > run record storage retains the two most recently saved Quests and five most recently saved defeats regardless of ranked display order (Round 1)
 tests/storage.test.js > run record storage returns the ranked records and quota failure reason when browser storage rejects a write
 tests/storage.test.js > run record storage scrubs account-context Replay details without deleting old Records
+tests/storage.test.js > run record storage seeds savedOrder above legacy un-stamped records so new Quests and defeats survive (Round 2)
 tests/storage.test.js > run record storage stamps guest Replays and hides them from signed-in Explorers (B-76)
 tests/storage.test.js > run record storage survives a throwing global localStorage getter across all storage helpers (B-15)
 tests/stripe-lifetime.test.js > Stripe lifetime adapter US-02.2 reports the cumulative refunded cents of a partial refund

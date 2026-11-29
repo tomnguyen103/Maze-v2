@@ -195,7 +195,7 @@ export function saveRunRecord(candidate, storage, replayOwnerId = null) {
   const existing = loadStoredRunRecords(resolvedStorage);
   const nextSavedOrder =
     existing.reduce(
-      (max, record) => Math.max(max, record.savedOrder ?? 0),
+      (max, record, index) => Math.max(max, record.savedOrder ?? index + 1),
       0
     ) + 1;
   const effectiveCandidate =
