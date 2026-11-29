@@ -596,6 +596,18 @@ describe("test identity", () => {
     ).toBe(0);
   });
 
+  it("US-03.3: a Player Store describe needs the admin URL only for V1b tenant fixtures", () => {
+    const base = "tests/player-store.integration.test.js > ";
+    const lines = [
+      `${base}player store on PostgreSQL > stores scores [skip]`,
+      `${base}V1b Classroom Run Grant read on PostgreSQL > reads grant [skip]`
+    ];
+    expect(expectedSkips(lines, DATABASE_ARMED)).toBe(1);
+    expect(
+      expectedSkips(lines, { ...DATABASE_ARMED, DATABASE_ADMIN_URL: "x" })
+    ).toBe(0);
+  });
+
   it("US-03.3: a partly armed run normalizes only the armed lane marks", () => {
     const actual = [
       "tests/audit-checkpoint-s3.integration.test.js > Audit checkpoint a",

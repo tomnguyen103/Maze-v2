@@ -2627,6 +2627,7 @@ tests/vitest-gate.test.js > test identity US-03.1: passes when the list matches 
 tests/vitest-gate.test.js > test identity US-03.1: reads the counts from the JSON report
 tests/vitest-gate.test.js > test identity US-03.2: fails a renamed test whose counts are equal
 tests/vitest-gate.test.js > test identity US-03.3: a Funnel Counts describe needs the admin URL only where its guard does
+tests/vitest-gate.test.js > test identity US-03.3: a Player Store describe needs the admin URL only for V1b tenant fixtures
 tests/vitest-gate.test.js > test identity US-03.3: a partly armed run normalizes only the armed lane marks
 tests/vitest-gate.test.js > test identity US-03.3: an armed lane ignores the skip mark of lane files only
 tests/vitest-gate.test.js > test identity US-03.3: arms each lane on its own flag and URLs
