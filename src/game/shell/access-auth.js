@@ -416,6 +416,13 @@ function initAccessAuthListeners() {
         getRun: () => readRequired("run"),
         togglePause,
         announce,
+        onLoadPending: (/** @type {boolean} */ pending) => {
+          shellState.modalLoadCount = Math.max(
+            0,
+            shellState.modalLoadCount + (pending ? 1 : -1)
+          );
+          updateInterface();
+        },
         onApply: renderAccessSettings,
         onSave: async (
           /** @type {import("../../player/access-settings-view.js").AccessSettings} */ settings

@@ -6,7 +6,7 @@ import {
   loadQuestContinuityController,
   replayPendingQuestSyncEvent
 } from "./quest-sync-bridge.js";
-import { move, ringBell, togglePause, usePulse } from "./run-loop.js";
+import { move, ringBell, scheduleTick, togglePause, usePulse } from "./run-loop.js";
 import { shellState } from "./state.js";
 
 /** @typedef {"up" | "right" | "down" | "left"} Direction */
@@ -28,39 +28,53 @@ function watchPixelRatio() {
   }, { once: true });
 }
 
+const KEY_DIRECTIONS = /** @type {Partial<Record<string, Direction>>} */ ({
+  ArrowUp: "up",
+  w: "up",
+  W: "up",
+  ArrowRight: "right",
+  d: "right",
+  D: "right",
+  ArrowDown: "down",
+  s: "down",
+  S: "down",
+  ArrowLeft: "left",
+  a: "left",
+  A: "left"
+});
+
+const PLAY_BUTTON_SELECTOR =
+  "#compass-describe, #compass-listen, [data-move], #pulse-action, #bell-action";
+
 function initInput() {
+  const focusCanvasAfterPointerClick = (/** @type {MouseEvent} */ event) => {
+    if (event.detail !== 0 && shellState.run.status === "active") {
+      canvas.focus({ preventScroll: true });
+    }
+  };
+
   document.addEventListener("keydown", (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) {
+      return;
+    }
+    const isPlayButtonTarget =
+      event.target instanceof HTMLElement &&
+      event.target.matches(PLAY_BUTTON_SELECTOR);
     if (
       document.querySelector("dialog[open]") ||
-      isNativeControl(event.target)
+      (isNativeControl(event.target) &&
+        !(isPlayButtonTarget && event.key.startsWith("Arrow")))
     ) {
       return;
     }
-    const directions = /** @type {Partial<Record<string, Direction>>} */ ({
-      ArrowUp: "up",
-      w: "up",
-      W: "up",
-      ArrowRight: "right",
-      d: "right",
-      D: "right",
-      ArrowDown: "down",
-      s: "down",
-      S: "down",
-      ArrowLeft: "left",
-      a: "left",
-      A: "left"
-    });
-    // A held key repeats at the OS rate. Each repeat used to move the Explorer
-    // and announce it, so a screen reader was read a wall of movement nobody
-    // asked for. One press, one move.
     if (event.repeat) {
-      // A repeat is still a game key: it must not scroll the board frame natively.
-      if (directions[event.key] || event.key === "q" || event.key === "Q" || event.code === "Space") {
+      // One press, one move: held repeats stay silent and still block native board scroll.
+      if (KEY_DIRECTIONS[event.key] || event.key === "q" || event.key === "Q" || event.code === "Space") {
         event.preventDefault();
       }
       return;
     }
-    const direction = directions[event.key];
+    const direction = KEY_DIRECTIONS[event.key];
 
     if (direction) {
       event.preventDefault();
@@ -78,15 +92,22 @@ function initInput() {
   });
 
   document.querySelectorAll("[data-move]").forEach((button) => {
-    button.addEventListener("click", () => {
+    button.addEventListener("click", (event) => {
       if (button instanceof HTMLElement) {
         move(/** @type {Direction | undefined} */ (button.dataset.move));
+        focusCanvasAfterPointerClick(/** @type {MouseEvent} */ (event));
       }
     });
   });
 
-  elements.pulse.addEventListener("click", () => usePulse());
-  elements.bell.addEventListener("click", ringBell);
+  elements.pulse.addEventListener("click", (event) => {
+    usePulse();
+    focusCanvasAfterPointerClick(event);
+  });
+  elements.bell.addEventListener("click", (event) => {
+    ringBell();
+    focusCanvasAfterPointerClick(event);
+  });
   elements.pause.addEventListener("click", togglePause);
 
   // A keyboard/screen-reader user who has never opened Settings has no way to
@@ -97,7 +118,12 @@ function initInput() {
     elements.settingsButton.click();
   });
 
+  let activePointerId = /** @type {number | null} */ (null);
   canvas.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0 || activePointerId !== null) {
+      return;
+    }
+    activePointerId = event.pointerId;
     shellState.touchStart = { x: event.clientX, y: event.clientY };
     try {
       canvas.setPointerCapture(event.pointerId);
@@ -105,10 +131,17 @@ function initInput() {
       // Synthetic pointer events and older browsers may not expose capture.
     }
   });
+  canvas.addEventListener("pointercancel", (event) => {
+    if (event.pointerId === activePointerId) {
+      activePointerId = null;
+      shellState.touchStart = null;
+    }
+  });
   canvas.addEventListener("pointerup", (event) => {
-    if (!shellState.touchStart) {
+    if (event.pointerId !== activePointerId || !shellState.touchStart) {
       return;
     }
+    activePointerId = null;
     const deltaX = event.clientX - shellState.touchStart.x;
     const deltaY = event.clientY - shellState.touchStart.y;
     shellState.touchStart = null;
@@ -142,6 +175,8 @@ function initInput() {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && shellState.run.status === "active") {
       togglePause();
+    } else if (!document.hidden) {
+      scheduleTick();
     }
   });
 }

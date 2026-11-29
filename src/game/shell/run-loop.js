@@ -74,6 +74,7 @@ import { readRequired, shellState } from "./state.js";
 /**
  * @type {{
  *   authorizeRunLocator: (locator: Parameters<typeof startRun>[0]) => Promise<boolean>,
+ *   clearPostAnswerEchoLens: () => void,
  *   hideSkipWarning: () => void,
  *   loadRunFinishShell: () => Promise<RunFinishShell | null>,
  *   syncChallengeDialog: () => void,
@@ -83,6 +84,7 @@ import { readRequired, shellState } from "./state.js";
  */
 const runLoopDeps = {
   authorizeRunLocator: async () => false,
+  clearPostAnswerEchoLens: () => {},
   hideSkipWarning: () => {},
   loadRunFinishShell: async () => null,
   syncChallengeDialog: () => {},
@@ -90,7 +92,7 @@ const runLoopDeps = {
   now: () => 0
 };
 
-/** @param {typeof runLoopDeps} deps */
+/** @param {Partial<typeof runLoopDeps>} deps */
 function bindRunLoopDeps(deps) {
   Object.assign(runLoopDeps, deps);
 }
@@ -118,8 +120,9 @@ function questIIStoryletFor(labyrinthNumber) {
  * }} locator
  * @param {import("./daily-shell.js").DailyContract | null} [daily]
  * @param {ReturnType<typeof createRun> | null} [recoveredRun]
+ * @param {string[]} [extraAnnouncements]
  */
-async function startRun(locator, daily = null, recoveredRun = null) {
+async function startRun(locator, daily = null, recoveredRun = null, extraAnnouncements = []) {
   if (!daily) {
     await loadRegionTheme();
   }
@@ -170,6 +173,7 @@ async function startRun(locator, daily = null, recoveredRun = null) {
   shellState.terminalOutcomeRemoved = false;
   shellState.storyEntries = [];
   runLoopDeps.hideSkipWarning();
+  runLoopDeps.clearPostAnswerEchoLens();
   addStory(
     recoveredRun
       ? `Campfire checkpoint found in Labyrinth ${shellState.currentLabyrinthNumber}. The Run is paused until you choose.`
@@ -194,17 +198,18 @@ async function startRun(locator, daily = null, recoveredRun = null) {
   );
   shellState.loadedDailyShell?.clearDialogState();
   updateInterface();
+  lastRenderedSecond = Math.floor(shellState.run.elapsedMs / 1000);
   if (recoveredRun) {
     announce("Campfire checkpoint found. Choose Continue Run or Restart Run.");
     showEvent("Campfire checkpoint found. The Run remains paused.");
     return;
   }
   canvas.focus({ preventScroll: true });
-  announce(
+  const announcements = [
     daily
       ? `Today’s shared Labyrinth for ${daily.date} UTC. ${echoesRemain(shellState.run.echoes.length)}`
       : `${shellState.currentLevel.name}, Labyrinth ${shellState.currentLabyrinthNumber} of ${QUEST_LABYRINTH_COUNT}. ${echoesRemain(shellState.run.echoes.length)}`
-  );
+  ];
   showEvent(
     daily
       ? "Today’s Daily is ready. Find the Echoes."
@@ -212,12 +217,21 @@ async function startRun(locator, daily = null, recoveredRun = null) {
   );
   if (shellState.lifetimeReturnConfirmed) {
     shellState.lifetimeReturnConfirmed = false;
-    announce("Lifetime access unlocked. Your saved Run is ready.");
+    announcements.push("Lifetime access unlocked. Your saved Run is ready.");
     showEvent("Lifetime access unlocked. Your saved Run is ready.");
   }
-  if (!daily && shellState.activeRunRecoveryUnavailableReported) {
-    reportActiveRunRecoveryUnavailable(true);
+  for (const extra of extraAnnouncements) {
+    if (extra) {
+      announcements.push(extra);
+    }
   }
+  const combinedAnnouncement = announcements.join(" ");
+  if (!daily && shellState.activeRunRecoveryUnavailableReported) {
+    reportActiveRunRecoveryUnavailable(true, combinedAnnouncement);
+  } else {
+    announce(combinedAnnouncement);
+  }
+  scheduleTick();
 }
 
 /** @param {boolean} [replaceRunIdentity] */
@@ -335,10 +349,11 @@ async function startSharedRun(
       window.history.replaceState({}, "", "/play");
       const notice =
         "This saved Run used an older Windway layout that could trap the Explorer. A fresh Run started.";
-      announce(notice);
       showEvent(notice);
       if (shellState.activeRunRecoveryUnavailableReported) {
-        reportActiveRunRecoveryUnavailable(true);
+        reportActiveRunRecoveryUnavailable(true, notice);
+      } else {
+        announce(notice);
       }
       return true;
     }
@@ -352,24 +367,46 @@ async function startSharedRun(
   if (!canRecover) {
     await beginActiveRunRecovery(locator);
   }
-  await startRun(locator, null, recoveredRun);
-  if (recoveredRun) {
-    await openCampfireResume();
+  const extraAnnouncements = [];
+  if (!recoveredRun && showAdjustedNotice) {
+    extraAnnouncements.push("This share link was adjusted to a safe Labyrinth.");
   }
-  if (showAdjustedNotice) {
-    announce("This share link was adjusted to a safe Labyrinth.");
-    showEvent("This share link was adjusted to a safe Labyrinth.");
-  }
-  if (shellState.echoPostcardRequest) {
-    announce(
+  if (!recoveredRun && shellState.echoPostcardRequest) {
+    extraAnnouncements.push(
       "Echo Postcard opened. This is normal play from a seed-only invitation."
     );
+  }
+  await startRun(locator, null, recoveredRun, extraAnnouncements);
+  if (recoveredRun) {
+    await openCampfireResume();
+    const recoveredAnnouncements = [];
+    if (showAdjustedNotice) {
+      recoveredAnnouncements.push(
+        "This share link was adjusted to a safe Labyrinth."
+      );
+    }
+    if (shellState.echoPostcardRequest) {
+      recoveredAnnouncements.push(
+        "Echo Postcard opened. This is normal play from a seed-only invitation."
+      );
+    }
+    const combinedRecovered = recoveredAnnouncements.join(" ");
+    if (shellState.activeRunRecoveryUnavailableReported) {
+      reportActiveRunRecoveryUnavailable(true, combinedRecovered);
+    } else if (combinedRecovered) {
+      announce(combinedRecovered);
+    }
+  }
+  if (showAdjustedNotice && !shellState.activeRunRecoveryUnavailableReported) {
+    showEvent("This share link was adjusted to a safe Labyrinth.");
+  }
+  if (
+    shellState.echoPostcardRequest &&
+    !shellState.activeRunRecoveryUnavailableReported
+  ) {
     showEvent(
       "Echo Postcard opened. No Explorer identity, result, or route was shared."
     );
-  }
-  if (shellState.activeRunRecoveryUnavailableReported) {
-    reportActiveRunRecoveryUnavailable(true);
   }
   return true;
 }
@@ -485,6 +522,17 @@ function togglePause() {
     return;
   }
   if (
+    shellState.run.status === "challenge" &&
+    !elements.challengeDialog.open &&
+    shellState.modalLoadCount === 0
+  ) {
+    shellState.questionRequestKey = "";
+    runLoopDeps.syncChallengeDialog();
+    updateInterface();
+    return;
+  }
+  if (
+    shellState.modalLoadCount > 0 ||
     isDemoBlocked() ||
     shellState.completedQuestIdle ||
     !shellState.activeFirstLight && shellState.activeDaily === null && shellState.activeRunLocator?.pending ||
@@ -622,6 +670,11 @@ function transition(action) {
   ) {
     shellState.pendingRunReplay = recoveryResult.replay ?? null;
   }
+  if (previous.status !== "active" && shellState.run.status === "active") {
+    shellState.lastTick = runLoopDeps.now();
+    lastRenderedSecond = Math.floor(shellState.run.elapsedMs / 1000);
+  }
+  scheduleTick();
   if (!shellState.runFinished && (shellState.run.status === "won" || shellState.run.status === "lost")) {
     void finishRun();
   }
@@ -678,14 +731,18 @@ function persistTerminalOutcome() {
     }
 
     const finishedLabyrinthNumber = shellState.currentLabyrinthNumber;
-    // A cloud Quest response can replace currentLevel during the awaits below.
+    // A cloud Quest response can replace currentLevel or run during the awaits below.
     const finishedLevel = shellState.currentLevel;
+    const currentProgress = shellState.questProgress;
     const locator = shellState.activeRunLocator;
     const runId = locator?.runId;
     const echoesCollected = currentRun.echoes.filter(
       (echo) => echo.collected
     ).length;
     const runReplayOwnerId = playerController.getAuthenticatedUserId();
+    const oneFreeRunRemaining =
+      shellState.latestRunAccess?.state === "free" &&
+      shellState.latestRunAccess.freeRunsRemaining === 1;
     let classroom = false;
     const classPlayLoading = loadClassExpeditionPlay();
     if (classPlayLoading && locator) {
@@ -698,7 +755,7 @@ function persistTerminalOutcome() {
         )) ?? "skipped";
       classroom = verdict !== "skipped";
       if (currentRun !== shellState.run) {
-        return /** @type {const} */ ({ kind: "removed", run: currentRun, won });
+        return /** @type {const} */ ({ kind: "stale", run: currentRun, won });
       }
       if (verdict === "removed") {
         // Authoritative Membership removal: stop here and persist no Class
@@ -713,10 +770,9 @@ function persistTerminalOutcome() {
       ?.then((bridge) => bridge.terminal(wasOffline ? undefined : runId))
       .catch(() => null);
     if (currentRun !== shellState.run) {
-      return /** @type {const} */ ({ kind: "removed", run: currentRun, won });
+      return /** @type {const} */ ({ kind: "stale", run: currentRun, won });
     }
     const replayToSave = shellState.pendingRunReplay;
-    const currentProgress = shellState.questProgress;
     shellState.runRecords = saveRunRecord(
       {
         elapsedMs: currentRun.elapsedMs,
@@ -758,7 +814,7 @@ function persistTerminalOutcome() {
           finishedLevel.id,
           finishedLabyrinthNumber
         );
-        shellState.questProgress = saveQuestProgress(advanceQuest(shellState.questProgress));
+        shellState.questProgress = saveQuestProgress(advanceQuest(currentProgress));
       } else {
         shellState.activeRunLocator = null;
         clearActiveRunLocator();
@@ -781,6 +837,9 @@ function persistTerminalOutcome() {
     const finishedProgress = shellState.questProgress;
     if (!wasOffline) {
       await applyPendingDeferredCloudQuest();
+      if (currentRun !== shellState.run) {
+        return /** @type {const} */ ({ kind: "stale", run: currentRun, won });
+      }
       if (won) {
         saveNextBoundaryLocator();
       }
@@ -807,9 +866,7 @@ function persistTerminalOutcome() {
       labyrinthNumber: finishedLabyrinthNumber,
       echoesCollected,
       regionTheme: activeRegionTheme(),
-      oneFreeRunRemaining:
-        shellState.latestRunAccess?.state === "free" &&
-        shellState.latestRunAccess.freeRunsRemaining === 1
+      oneFreeRunRemaining
     });
   })();
   shellState.terminalOutcomePromise = persisting.catch((error) => {
@@ -827,7 +884,7 @@ async function finishRun() {
   showEvent("Preparing Run summary…");
   try {
     const persisted = await persistTerminalOutcome();
-    if (persisted.run !== shellState.run || !shellState.runFinished || persisted.kind === "removed") {
+    if (persisted.run !== shellState.run || !shellState.runFinished || persisted.kind === "stale") {
       return;
     }
     const finishShell = await runLoopDeps.loadRunFinishShell();
@@ -842,15 +899,35 @@ async function finishRun() {
   }
 }
 
+let tickFrameId = 0;
+let lastRenderedSecond = -1;
+
+function scheduleTick() {
+  if (
+    tickFrameId ||
+    isDemoBlocked() ||
+    shellState.run.status !== "active" ||
+    document.hidden
+  ) {
+    return;
+  }
+  tickFrameId = requestAnimationFrame(tick);
+}
+
 /** @param {number} now */
 function tick(now) {
-  const deltaMs = Math.min(1000, now - shellState.lastTick);
+  tickFrameId = 0;
+  const deltaMs = Math.max(0, now - shellState.lastTick);
   shellState.lastTick = now;
   if (!isDemoBlocked() && shellState.run.status === "active") {
     shellState.run = applyAction(shellState.run, { type: "tick", deltaMs });
-    elements.time.textContent = formatTime(shellState.run.elapsedMs);
+    const wholeSecond = Math.floor(shellState.run.elapsedMs / 1000);
+    if (wholeSecond !== lastRenderedSecond) {
+      lastRenderedSecond = wholeSecond;
+      elements.time.textContent = formatTime(shellState.run.elapsedMs);
+    }
   }
-  requestAnimationFrame(tick);
+  scheduleTick();
 }
 
 export {
@@ -863,6 +940,7 @@ export {
   playMotion,
   questIIStoryletFor,
   ringBell,
+  scheduleTick,
   setTerminalPresentationPending,
   startFreshRun,
   startRun,

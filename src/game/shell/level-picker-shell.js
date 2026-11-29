@@ -40,6 +40,8 @@ const DEFAULT_PRACTICE_INTENTION = "explore";
  *   clearDeferredCloudQuest: () => void,
  *   getRun: () => any,
  *   setRun: (nextRun: any) => void,
+ *   togglePause?: () => void,
+ *   updateInterface?: () => void,
  *   canOpenStartChoice: () => Promise<boolean>,
  *   authorizeRunLocator: (locator: any) => Promise<boolean>,
  *   createFreshLocator: (levelId: string, labyrinthNumber: number) => any,
@@ -81,6 +83,8 @@ export function createLevelPickerShell(deps) {
     clearDeferredCloudQuest,
     getRun,
     setRun,
+    togglePause,
+    updateInterface,
     canOpenStartChoice,
     authorizeRunLocator,
     createFreshLocator,
@@ -127,8 +131,13 @@ export function createLevelPickerShell(deps) {
 
   let deckOptionsReady = false;
   let deckOptionsLoading = false;
+  let deckPickerFailed = false;
+  let resumeAfterLevelPicker = false;
+  let levelPickerOpener = /** @type {HTMLElement | null} */ (null);
+  let restoreFocusOnClose = false;
+  let levelSelectPending = false;
 
-  function renderLearningDeckOptions(isRetry = false) {
+  function renderLearningDeckOptions(isRetry = deckPickerFailed) {
     deckOptionsReady = false;
     deckOptionsLoading = true;
     elements.levelDialogNext2.disabled = true;
@@ -146,11 +155,13 @@ export function createLevelPickerShell(deps) {
         );
         deckOptionsReady = true;
         deckOptionsLoading = false;
+        deckPickerFailed = false;
         elements.levelDialogNext2.disabled = false;
       })
       .catch(() => {
         deckOptionsReady = false;
         deckOptionsLoading = false;
+        deckPickerFailed = true;
         elements.levelDialogNext2.disabled = true;
         const message = document.createElement("p");
         message.setAttribute("role", "status");
@@ -366,11 +377,18 @@ export function createLevelPickerShell(deps) {
     return true;
   }
 
-  /** @param {boolean} [requireChoice] */
-  async function openLevelPicker(requireChoice = false) {
+  /** @param {boolean} [requireChoice] @param {HTMLElement | null} [trigger] */
+  async function openLevelPicker(requireChoice = false, trigger = null) {
     if (!(await canOpenStartChoice())) {
       return false;
     }
+    levelPickerOpener =
+      trigger ??
+      (document.activeElement instanceof HTMLElement &&
+      document.activeElement !== document.body
+        ? document.activeElement
+        : null);
+    restoreFocusOnClose = true;
     if (isFirstLightActive()) {
       startFirstLightHandoff();
       clearDeferredCloudQuest();
@@ -379,9 +397,18 @@ export function createLevelPickerShell(deps) {
       const run = getRun();
       if (run.status === "active") {
         setRun(applyAction(run, { type: "pause" }));
+        updateInterface?.();
       }
-    } else if (!isFirstLightHandoff()) {
-      await applyDeferredCloudQuest();
+      resumeAfterLevelPicker = false;
+    } else {
+      if (!isFirstLightHandoff()) {
+        await applyDeferredCloudQuest();
+      }
+      const pauseForPicker = getRun().status === "active";
+      resumeAfterLevelPicker = pauseForPicker;
+      if (pauseForPicker) {
+        togglePause?.();
+      }
     }
     setMustChooseLevel(requireChoice);
     renderLearningDeckOptions();
@@ -422,21 +449,73 @@ export function createLevelPickerShell(deps) {
       event.target instanceof Element
         ? event.target.closest("button[data-level]")
         : null;
-    if (!(button instanceof HTMLButtonElement) || !button.dataset.level) {
+    if (
+      levelSelectPending ||
+      !(button instanceof HTMLButtonElement) ||
+      !button.dataset.level
+    ) {
       return;
     }
-
+    levelSelectPending = true;
+    try {
+      if (
+        await startNewQuest(
+          button.dataset.level,
+          undefined,
+          selectedLearningDeckOption(),
+          selectedPracticeIntention()
+        )
+      ) {
+        resumeAfterLevelPicker = false;
+        restoreFocusOnClose = false;
+        levelPickerOpener = null;
+        setMustChooseLevel(false);
+        elements.levelDialog.close();
+        canvas.focus({ preventScroll: true });
+      } else if (
+        resumeAfterLevelPicker &&
+        !elements.levelDialog.open &&
+        getRun().status === "paused"
+      ) {
+        togglePause?.();
+        if (getRun().status !== "paused") {
+          resumeAfterLevelPicker = false;
+        }
+      }
+    } finally {
+      levelSelectPending = false;
+    }
+  });
+  elements.levelDialog.addEventListener("close", () => {
+    if (resumeAfterLevelPicker) {
+      if (getRun().status === "paused") {
+        togglePause?.();
+      }
+      if (getRun().status !== "paused") {
+        resumeAfterLevelPicker = false;
+      }
+    }
+    const shouldRestoreFocus = restoreFocusOnClose;
+    restoreFocusOnClose = false;
+    const opener = levelPickerOpener;
+    levelPickerOpener = null;
     if (
-      await startNewQuest(
-        button.dataset.level,
-        undefined,
-        selectedLearningDeckOption(),
-        selectedPracticeIntention()
-      )
+      shouldRestoreFocus &&
+      !isFirstLightActive() &&
+      !document.querySelector("dialog[open]")
     ) {
-      setMustChooseLevel(false);
-      elements.levelDialog.close();
-      canvas.focus({ preventScroll: true });
+      if (
+        opener instanceof HTMLElement &&
+        opener.isConnected &&
+        !opener.closest("dialog:not([open])") &&
+        !("disabled" in opener && opener.disabled)
+      ) {
+        opener.focus({ preventScroll: true });
+      } else if (!elements.pause.disabled) {
+        elements.pause.focus({ preventScroll: true });
+      } else if (!elements.newRun.disabled) {
+        elements.newRun.focus({ preventScroll: true });
+      }
     }
   });
 

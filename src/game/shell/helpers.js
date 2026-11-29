@@ -157,7 +157,11 @@ export function bestEscape(records) {
 export function isNativeControl(target) {
   return (
     target instanceof HTMLElement &&
-    target.matches("a, button, input, textarea, select, [contenteditable='true']")
+    Boolean(
+      target.closest(
+        "a, button, input, textarea, select, summary, [role='button'], [contenteditable='true']"
+      )
+    )
   );
 }
 

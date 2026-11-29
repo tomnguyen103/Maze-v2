@@ -5,7 +5,8 @@ import {
   lazyShellView,
   loadShellWithFeedback,
   openDialog,
-  showEvent
+  showEvent,
+  updateInterface
 } from "./hud.js";
 import { playerController, recordLearningOutcome } from "./player.js";
 import { replayPendingQuestSyncEvent } from "./quest-sync-bridge.js";
@@ -29,6 +30,7 @@ const createLoadedJournalWorkshopShell = (
     togglePause,
     announce,
     openDialog,
+    updateInterface,
     lazyShellView,
     loadLanternJournalUi,
     reportLanternJournalUnavailable

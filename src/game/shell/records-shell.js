@@ -49,17 +49,27 @@ export function createRecordsShell(deps) {
     );
   }
 
+  let recordsOpener = /** @type {HTMLElement | null} */ (null);
+  let restoreFocusOnClose = false;
+
   async function openRecords() {
     const rendered = await renderRunRecords();
     // A Warden challenge can start while the Records render loads.
     if (!rendered || shellState.run.status === "challenge") {
       return;
     }
+    recordsOpener =
+      document.activeElement instanceof HTMLElement &&
+      document.activeElement !== document.body
+        ? document.activeElement
+        : elements.recordsButton;
+    restoreFocusOnClose = true;
     shellState.resumeAfterRecords = shellState.run.status === "active";
     if (shellState.resumeAfterRecords) {
       togglePause();
     }
     elements.recordsDialog.showModal();
+    elements.recordsClose.focus({ preventScroll: true });
   }
 
   /** @param {MouseEvent} event */
@@ -92,6 +102,8 @@ export function createRecordsShell(deps) {
         return;
       }
       shellState.runRecordReplayPending = true;
+      restoreFocusOnClose = false;
+      let started = false;
       try {
         const ownerId = playerController.getAuthenticatedUserId();
         const record = shellState.runRecords[Number(button.dataset.recordIndex)];
@@ -103,17 +115,22 @@ export function createRecordsShell(deps) {
         if (!shell || playerController.getAuthenticatedUserId() !== ownerId) {
           return;
         }
-        await shell.startRecordedLabyrinth(
-          button.dataset.level ?? "trail-scout",
-          Number(button.dataset.labyrinth ?? 1),
-          button.dataset.seed ?? "",
-          {
-            atlasRegionId: button.dataset.region,
-            revision: button.dataset.ruleset
-          },
-          record?.questId
+        started = Boolean(
+          await shell.startRecordedLabyrinth(
+            button.dataset.level ?? "trail-scout",
+            Number(button.dataset.labyrinth ?? 1),
+            button.dataset.seed ?? "",
+            {
+              atlasRegionId: button.dataset.region,
+              revision: button.dataset.ruleset
+            },
+            record?.questId
+          )
         );
       } finally {
+        if (!started && elements.recordsDialog.open) {
+          restoreFocusOnClose = true;
+        }
         shellState.runRecordReplayPending = false;
       }
       return;
@@ -127,6 +144,7 @@ export function createRecordsShell(deps) {
     }
   }
 
+  elements.runRecords.addEventListener("click", handleRunRecordClick);
   elements.recordsClose.addEventListener("click", () => {
     elements.recordsDialog.close();
   });
@@ -135,6 +153,18 @@ export function createRecordsShell(deps) {
       togglePause();
     }
     shellState.resumeAfterRecords = false;
+    const shouldRestoreFocus = restoreFocusOnClose;
+    restoreFocusOnClose = false;
+    const opener = recordsOpener;
+    recordsOpener = null;
+    if (
+      shouldRestoreFocus &&
+      opener instanceof HTMLElement &&
+      opener.isConnected &&
+      !document.querySelector("dialog[open]")
+    ) {
+      opener.focus({ preventScroll: true });
+    }
   });
 
   return {

@@ -8,7 +8,8 @@ import { getDifficultyBand } from "../../questions/quest-levels.js";
  *   togglePause: () => void,
  *   announce: (message: string) => void,
  *   openRunReplay: (record: any, trigger: HTMLElement, resumeRun: boolean) => unknown,
- *   openWorkshop: (selection: any) => unknown
+ *   openWorkshop: (selection: any) => unknown,
+ *   onLoadPending?: (pending: boolean) => void
  * }} AtlasOpenerDeps
  */
 
@@ -42,6 +43,14 @@ export async function showQuestAtlas(
   if (pauseForAtlas) {
     togglePause();
   }
+  deps.onLoadPending?.(true);
+  let loadPending = true;
+  const clearLoadPending = () => {
+    if (loadPending) {
+      loadPending = false;
+      deps.onLoadPending?.(false);
+    }
+  };
   const retrying = atlasViewRetry;
   try {
     // Two scopes on purpose. Building the view attaches listeners to
@@ -92,6 +101,7 @@ export async function showQuestAtlas(
       atlasView = await atlasViewPromise;
     } catch {
       atlasViewPromise = null;
+      clearLoadPending();
       if (resumeAfterAtlas && getRun().status === "paused") {
         togglePause();
       }
@@ -119,6 +129,7 @@ export async function showQuestAtlas(
       watchTrailLandmarkIds,
     }), trigger);
   } catch {
+    clearLoadPending();
     if (resumeAfterAtlas && getRun().status === "paused") {
       togglePause();
     }
@@ -127,6 +138,7 @@ export async function showQuestAtlas(
       "Echo Atlas could not open. Continue the Quest and try again."
     );
   } finally {
+    clearLoadPending();
     atlasOpening = false;
   }
 }

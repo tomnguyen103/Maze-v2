@@ -7601,3 +7601,123 @@ test("#282: completes a windways-v2 Developing Run escape via Windways and Quest
   );
   await expect(page.locator("#result-seed")).toHaveText(seed);
 });
+
+test("P1 input focus & result dialog: compass click restores canvas focus, Ctrl+P stays ignored, Escape focuses Retry summary, and pause disables on open result", async ({
+  page
+}) => {
+  await installSignedInQuestPlayer(page);
+  await page.goto(`/?seed=${WINNING_SEED}&level=trail-scout`);
+  await expectGameReady(page);
+
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.locator("#access-trail-compass").check();
+  await page.locator("#access-settings-save").click();
+  await expect(page.locator("#compass-describe")).toBeVisible();
+
+  await page.locator("#compass-describe").click();
+  await expect(page.locator("#maze-canvas")).toBeFocused();
+
+  await page.keyboard.press("Control+p");
+  await expect(page.locator("#run-state")).not.toHaveText("Paused");
+
+  const getCurrentQuestion = await mockQuestionApi(page);
+  await page.keyboard.press(KEY_BY_DIRECTION[WINNING_PATH[0]]);
+  await expect(page.locator("#moves-value")).toHaveText("001");
+  await answerCorrectlyIfChallenged(page, getCurrentQuestion);
+  for (const direction of WINNING_PATH.slice(1)) {
+    await page.keyboard.press(KEY_BY_DIRECTION[direction]);
+    await answerCorrectlyIfChallenged(page, getCurrentQuestion);
+  }
+
+  const resultDialog = page.locator("#result-dialog");
+  await expect(resultDialog).toBeVisible();
+  await expect(page.locator("#result-title")).toBeFocused();
+  await expect(page.locator("#pause-run")).toBeDisabled();
+
+  await page.keyboard.press("Escape");
+  await expect(resultDialog).not.toBeVisible();
+  await expect(page.locator("#pause-run")).toHaveText("Retry summary");
+  await expect(page.locator("#pause-run")).toBeEnabled();
+  await expect(page.locator("#pause-run")).toBeFocused();
+});
+
+test("P1 dialogs & query: records/level dialogs pause-resume cleanly, restore opener focus, and reject malformed ?daily=", async ({
+  page
+}) => {
+  await page.goto("/play?daily=bad");
+  await expectGameReady(page);
+  await expect(page.locator("#daily-dialog")).not.toBeVisible();
+
+  await page.goto(`/?seed=${WINNING_SEED}&level=trail-scout`);
+  await expectGameReady(page);
+
+  const recordsBtn = page.locator("#records-button");
+  await recordsBtn.focus();
+  await recordsBtn.click();
+  await expect(page.locator("#records-dialog")).toBeVisible();
+  await expect(page.locator("#records-close")).toBeFocused();
+  await expect(page.locator("#run-state")).toHaveText("Paused");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#records-dialog")).not.toBeVisible();
+  await expect(recordsBtn).toBeFocused();
+  await expect(page.locator("#run-state")).not.toHaveText("Paused");
+
+  const newRunBtn = page.locator("#new-run");
+  await newRunBtn.focus();
+  await newRunBtn.click();
+  await expect(page.locator("#level-dialog")).toBeVisible();
+  await expect(page.locator("#run-state")).toHaveText("Paused");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#level-dialog")).not.toBeVisible();
+  await expect(newRunBtn).toBeFocused();
+  await expect(page.locator("#run-state")).not.toHaveText("Paused");
+});
+
+test("P1 class removal & terminal pause lock: renders explicit Class removal result card and disables pause button", async ({
+  page
+}) => {
+  await installSignedInQuestPlayer(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("echo-maze:cx-on:v1", "true");
+    localStorage.setItem(
+      "echo-maze:selected-classroom:v1:user_recovery_privacy",
+      "org_e2e_class"
+    );
+    localStorage.setItem(
+      "echo-maze:class-expedition:v1:user_recovery_privacy",
+      JSON.stringify({
+        classroomId: "org_e2e_class",
+        expeditionId: "exped_e2e_1",
+        atlasRegion: 1,
+        levelId: "trail-scout",
+        learningDeckId: "mixed",
+        learningDeckRevision: "1"
+      })
+    );
+    const deps = Reflect.get(window, "__echoMazePlayerDependencies");
+    if (deps && deps.client) {
+      deps.client.issueClassRunGrant = async () => ({ grant: { granted: true } });
+      deps.client.recordClassRunOutcome = async () => {
+        const err = /** @type {Error & { status?: number }} */ (new Error("Removed from class."));
+        err.status = 403;
+        throw err;
+      };
+    }
+  });
+
+  await page.goto(`/?seed=${WINNING_SEED}&level=trail-scout`);
+  await expectGameReady(page);
+
+  const getCurrentQuestion = await mockQuestionApi(page);
+  for (const direction of WINNING_PATH) {
+    await page.keyboard.press(KEY_BY_DIRECTION[direction]);
+    await answerCorrectlyIfChallenged(page, getCurrentQuestion);
+  }
+
+  await expect(page.locator("#result-dialog")).toBeVisible();
+  await expect(page.locator("#result-title")).toHaveText("Removed from this Class.");
+  await expect(page.locator("#fresh-run")).toHaveText("Close");
+  await page.locator("#fresh-run").click();
+  await expect(page.locator("#result-dialog")).not.toBeVisible();
+  await expect(page.locator("#pause-run")).toBeDisabled();
+});

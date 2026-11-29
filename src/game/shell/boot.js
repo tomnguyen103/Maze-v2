@@ -25,6 +25,7 @@ import {
   syncDemoAccountAction
 } from "./access-auth.js";
 import {
+  clearPostAnswerEchoLens,
   hideSkipWarning,
   initChallengeListeners,
   loadChallengeQuestion,
@@ -65,10 +66,10 @@ import { bindQuestSyncHandlers } from "./quest-sync-bridge.js";
 import {
   bindRunLoopDeps,
   createFreshLocator,
+  scheduleTick,
   startFreshRun,
   startRun,
   startSharedRun,
-  tick,
   togglePause,
   transition
 } from "./run-loop.js";
@@ -194,6 +195,7 @@ function boot(now = () => 0) {
   });
   bindRunLoopDeps({
     authorizeRunLocator,
+    clearPostAnswerEchoLens,
     hideSkipWarning,
     loadRunFinishShell,
     syncChallengeDialog,
@@ -325,7 +327,7 @@ function boot(now = () => 0) {
   void playerController.isAuthenticated().then(handleAuthenticationChange);
   // The verification label belongs to the local Run Record, so it appears with
   // the Record on boot rather than waiting for a reconnect that may not come.
-  requestAnimationFrame(tick);
+  scheduleTick();
 
   return gameReady;
 }

@@ -103,7 +103,15 @@ async function applyPendingDeferredCloudQuest() {
   if (!shellState.deferredCloudQuest) {
     return;
   }
+  const activeRun = shellState.run;
   const syncShell = await loadQuestSyncShell();
+  if (
+    shellState.run !== activeRun ||
+    shellState.activeFirstLight ||
+    shellState.activeDaily
+  ) {
+    return;
+  }
   syncShell?.applyDeferredCloudQuest();
 }
 

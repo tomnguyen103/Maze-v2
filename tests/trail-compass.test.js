@@ -162,6 +162,37 @@ describe("Trail Compass controller", () => {
     expect(JSON.stringify(run)).toBe(before);
     expect(announce).toHaveBeenCalledTimes(3);
   });
+
+  it("returns focus to #maze-canvas after pointer click on Describe or Listen while keeping Enter/Space focus on button (B-01)", () => {
+    document.body.innerHTML = `
+      <canvas id="maze-canvas" tabindex="0"></canvas>
+      <div id="trail-compass" hidden>
+        <button id="compass-describe" type="button">Describe Trail</button>
+        <button id="compass-listen" type="button">Listen</button>
+      </div>
+    `;
+    const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById("maze-canvas"));
+    const describe = /** @type {HTMLButtonElement} */ (document.getElementById("compass-describe"));
+    const listen = /** @type {HTMLButtonElement} */ (document.getElementById("compass-listen"));
+    const run = runFixture();
+    createTrailCompass({
+      getRun: () => run,
+      announce: vi.fn(),
+      playCue: vi.fn()
+    });
+
+    describe.focus();
+    describe.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(document.activeElement).toBe(canvas);
+
+    listen.focus();
+    listen.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(document.activeElement).toBe(canvas);
+
+    describe.focus();
+    describe.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    expect(document.activeElement).toBe(describe);
+  });
 });
 
 /** @type {readonly [string, "up" | "right" | "down" | "left", number, number][]} */

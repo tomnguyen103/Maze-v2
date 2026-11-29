@@ -2338,6 +2338,23 @@ tests/shell-opener-review-fixes.test.js > S0 Access Settings continuity lazy sav
 tests/shell-opener-review-fixes.test.js > S0 Access Settings continuity lazy save and retry serializes onSave behind an in-flight selectUser switch
 tests/shell-opener-review-fixes.test.js > S0 Access Settings continuity lazy save and retry shows the saving wait state while the continuity chunk import is pending
 tests/shell-opener-review-fixes.test.js > Workshop opener does nothing when the Journal closed before a Journal request starts
+tests/shell-p1-dialogs-races.test.js > P1b challenge stability & fetch recovery (B-27, B-100) aborts timed-out /api/question fetches, falls back cleanly, and renders Retry/Close when exhausted (B-27)
+tests/shell-p1-dialogs-races.test.js > P1b challenge stability & fetch recovery (B-27, B-100) keeps choice button nodes and focus intact when toggling Hint on an active Challenge (B-100)
+tests/shell-p1-dialogs-races.test.js > P1b terminal races, Class removal, pause button, & modal guards (B-97, B-98, B-104, B-106) disables #pause-run while modal chunk is loading and on terminal runs unless Retry summary applies (B-104, B-106)
+tests/shell-p1-dialogs-races.test.js > P1b terminal races, Class removal, pause button, & modal guards (B-97, B-98, B-104, B-106) exposes enabled Retry challenge on #pause-run after closing unrecoverable Challenge and reopens via togglePause (B-27)
+tests/shell-p1-dialogs-races.test.js > P1b terminal races, Class removal, pause button, & modal guards (B-97, B-98, B-104, B-106) ignores deferred Cloud Quest when shellState.run changes during loadQuestSyncShell await (PR #340)
+tests/shell-p1-dialogs-races.test.js > P1b terminal races, Class removal, pause button, & modal guards (B-97, B-98, B-104, B-106) ignores duplicate record replay clicks before lazy load resolves, moves focus into #records-dialog, and restores opener (B-25, B-72)
+tests/shell-p1-dialogs-races.test.js > P1b terminal races, Class removal, pause button, & modal guards (B-97, B-98, B-104, B-106) pauses active Quest Run on openLevelPicker, resumes on Escape, updates First Light UI, restores opener focus, and sets deck retry (B-21, B-25, B-96, deck-picker)
+tests/shell-p1-dialogs-races.test.js > P1b terminal races, Class removal, pause button, & modal guards (B-97, B-98, B-104, B-106) prevents #level-cards double-click races and falls back focus when #result-dialog opener is inside closed dialog (B-25, B-20)
+tests/shell-p1-dialogs-races.test.js > P1b terminal races, Class removal, pause button, & modal guards (B-97, B-98, B-104, B-106) rejects empty or malformed ?daily= query params before marking dailyRequest pending (PR #340)
+tests/shell-p1-dialogs-races.test.js > P1b terminal races, Class removal, pause button, & modal guards (B-97, B-98, B-104, B-106) restores focus and updates pause label on #result-dialog Escape close (B-20, B-72)
+tests/shell-p1-dialogs-races.test.js > P1b terminal races, Class removal, pause button, & modal guards (B-97, B-98, B-104, B-106) separates stale run races from Class removal and renders explicit Class removal result card (B-97, B-98)
+tests/shell-p1-dialogs-races.test.js > P1b terminal races, Class removal, pause button, & modal guards (B-97, B-98, B-104, B-106) signals modalLoadPending around quest-atlas-opener and access-settings-opener chunk awaits (B-104)
+tests/shell-p1-input-timers.test.js > P1a input guards (B-01, B-26, B-102) ignores modifier-key shortcuts like Ctrl+P and Alt+ArrowLeft (B-26)
+tests/shell-p1-input-timers.test.js > P1a input guards (B-01, B-26, B-102) permits Arrow movement when focus is on #compass-describe or Play buttons while keeping Space on buttons (B-01)
+tests/shell-p1-input-timers.test.js > P1a input guards (B-01, B-26, B-102) tracks a single primary pointerId and clears it on pointercancel (B-102)
+tests/shell-p1-input-timers.test.js > P1a timer & announcements (B-90, B-101, B-103, B-105) clears Echo Lens and joins same-task announcements in startRun (B-101, B-105)
+tests/shell-p1-input-timers.test.js > P1a timer & announcements (B-90, B-101, B-103, B-105) updates time only when visible second changes, stops rAF while paused, and preserves full active deltaMs (B-90, B-103)
 tests/shell-state.test.js > shellState US-01.1 keeps zero top-level let bindings in src/main.js
 tests/shell-state.test.js > shellState US-01.2 readRequired throws on null or undefined and returns set or falsy valid values
 tests/storage.test.js > best run storage ignores malformed stored data
@@ -2435,6 +2452,7 @@ tests/trail-compass.test.js > Trail Compass Listen and Bell status a Ring Bell w
 tests/trail-compass.test.js > Trail Compass Listen and Bell status a new Listen, a Run change, or hide cancels queued tones
 tests/trail-compass.test.js > Trail Compass Listen and Bell status says every Signal Bell has rung
 tests/trail-compass.test.js > Trail Compass controller describes on demand, listens on demand, and dispatches no Run action
+tests/trail-compass.test.js > Trail Compass controller returns focus to #maze-canvas after pointer click on Describe or Listen while keeping Enter/Space focus on button (B-01)
 tests/trail-compass.test.js > Trail Compass descriptions R-08 the Trail Compass names an entity only on a revealed tile (B-05) hides the Echo under Fog and names it once revealed
 tests/trail-compass.test.js > Trail Compass descriptions R-08 the Trail Compass names an entity only on a revealed tile (B-05) hides the Gate under Fog and names it once revealed
 tests/trail-compass.test.js > Trail Compass descriptions R-08 the Trail Compass names an entity only on a revealed tile (B-05) hides the Warden under Fog and names it once revealed

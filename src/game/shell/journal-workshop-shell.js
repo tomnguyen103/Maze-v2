@@ -10,6 +10,7 @@
  *   togglePause: () => void,
  *   announce: (message: string) => void,
  *   openDialog: (dialog: HTMLDialogElement) => void,
+ *   updateInterface: () => void,
  *   lazyShellView: typeof import("./hud.js").lazyShellView,
  *   loadLanternJournalUi: () => Promise<typeof import("../../learning/lantern-journal-ui.js")>,
  *   reportLanternJournalUnavailable: () => void
@@ -25,6 +26,7 @@ export function createJournalWorkshopShell(deps) {
     togglePause,
     announce,
     openDialog,
+    updateInterface,
     lazyShellView,
     loadLanternJournalUi,
     reportLanternJournalUnavailable
@@ -77,7 +79,14 @@ export function createJournalWorkshopShell(deps) {
         togglePause,
         announce,
         openRunReplay,
-        openWorkshop
+        openWorkshop,
+        onLoadPending: (/** @type {boolean} */ pending) => {
+          shellState.modalLoadCount = Math.max(
+            0,
+            shellState.modalLoadCount + (pending ? 1 : -1)
+          );
+          updateInterface();
+        }
       },
       trigger,
       options

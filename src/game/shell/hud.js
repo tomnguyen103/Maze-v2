@@ -229,14 +229,28 @@ function updateInterface() {
     : shellState.activeFirstLight
       ? "Choose Quest"
       : "New Quest";
+  const isTerminal =
+    shellState.run.status === "won" || shellState.run.status === "lost";
+  const isRetrySummary =
+    shellState.runFinished &&
+    !shellState.terminalOutcomeRemoved &&
+    !elements.resultDialog.open;
+  const isChallengeClosed =
+    shellState.run.status === "challenge" && !elements.challengeDialog.open;
   elements.pause.textContent = shellState.completedQuestIdle
     ? "Quest complete"
-    : shellState.runFinished && !shellState.terminalOutcomeRemoved && !elements.resultDialog.open
+    : isRetrySummary
       ? "Retry summary"
-      : shellState.run.status === "paused"
-        ? "Resume"
-        : "Pause";
-  elements.pause.disabled = shellState.run.status === "challenge" || shellState.completedQuestIdle;
+      : isChallengeClosed
+        ? "Retry challenge"
+        : shellState.run.status === "paused"
+          ? "Resume"
+          : "Pause";
+  elements.pause.disabled =
+    (shellState.run.status === "challenge" && !isChallengeClosed) ||
+    shellState.completedQuestIdle ||
+    shellState.modalLoadCount > 0 ||
+    (isTerminal && !isRetrySummary);
   elements.pause.setAttribute("aria-pressed", String(shellState.run.status === "paused"));
   elements.runState.textContent = shellState.completedQuestIdle
     ? "Quest complete"

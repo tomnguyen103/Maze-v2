@@ -9,7 +9,7 @@ import { createFirstLightRun, markFirstLightSeen } from "../first-light.js";
 import { createRunActionLog } from "../run-action-log.js";
 import { requestDemoAccount, showDemoAccountGate } from "./access-auth.js";
 import { loadAudio } from "./audio.js";
-import { hideSkipWarning } from "./challenge.js";
+import { clearPostAnswerEchoLens, hideSkipWarning } from "./challenge.js";
 import { announceCopyResult } from "./copy-result.js";
 import { ensureDailyShell, rawDailyParam } from "./daily.js";
 import { canvas, elements } from "./elements.js";
@@ -17,6 +17,7 @@ import { formatRunRulesetLabel, formatTime } from "./helpers.js";
 import {
   addStory,
   announce,
+  clearResultCard,
   lazyShellView,
   loadShellWithFeedback,
   openDialog,
@@ -31,6 +32,7 @@ import { playerController } from "./player.js";
 import { replayPendingQuestSyncEvent } from "./quest-sync-bridge.js";
 import {
   playMotion,
+  scheduleTick,
   startFreshRun,
   startSharedRun,
   togglePause
@@ -73,7 +75,11 @@ const createLoadedRunFinishShell = (
     formatTime,
     announce,
     showEvent,
-    playMotion
+    playMotion,
+    clearResultCard,
+    setResultDialogOpener: (opener) => {
+      shellState.resultDialogOpener = opener;
+    }
   });
 
 const loadRunFinishShell = lazyShellView(
@@ -176,6 +182,7 @@ function startFirstLight() {
   shellState.hintVisible = false;
   shellState.storyEntries = [];
   hideSkipWarning();
+  clearPostAnswerEchoLens();
   addStory(
     "First Light begins. Recover one Echo, outsmart one Warden, then reach the Gate.",
     "start"
@@ -194,6 +201,7 @@ function startFirstLight() {
   }
   shellState.loadedDailyShell?.clearDialogState();
   updateInterface();
+  scheduleTick();
   canvas.focus({ preventScroll: true });
   announce(
     "First Light. One Echo and one Warden stand between you and the Gate."
@@ -319,11 +327,38 @@ function initFirstLightAndRecordsListeners() {
     showThemeChoice();
   });
 
-  elements.runRecords.addEventListener("click", async (event) => {
-    const shell = await loadRecordsShell();
-    await shell?.handleRunRecordClick(event);
+  elements.resultDialog.addEventListener("close", () => {
+    updateInterface();
+    if (
+      !shellState.runFinished ||
+      (shellState.run.status !== "won" && shellState.run.status !== "lost") ||
+      document.querySelector("dialog[open]")
+    ) {
+      shellState.resultDialogOpener = null;
+      return;
+    }
+    const opener = shellState.resultDialogOpener;
+    shellState.resultDialogOpener = null;
+    if (
+      opener instanceof HTMLElement &&
+      opener !== canvas &&
+      opener.isConnected &&
+      !("disabled" in opener && opener.disabled)
+    ) {
+      opener.focus({ preventScroll: true });
+    } else if (!elements.pause.disabled) {
+      elements.pause.focus({ preventScroll: true });
+    } else if (!elements.newRun.disabled) {
+      elements.newRun.focus({ preventScroll: true });
+    } else {
+      canvas.focus({ preventScroll: true });
+    }
   });
   elements.freshRun.addEventListener("click", async () => {
+    if (elements.freshRun.dataset.resultAction === "dismiss-access") {
+      elements.resultDialog.close();
+      return;
+    }
     if (shellState.resultCardStartPending) {
       return;
     }
