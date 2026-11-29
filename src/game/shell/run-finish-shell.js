@@ -1,63 +1,49 @@
-import { advanceQuest, saveQuestProgress } from "../quest-progress.js";
 import {
   QUEST_LABYRINTH_COUNT,
   getDifficultyBand,
   isGateWardenMilestone
 } from "../../questions/quest-levels.js";
-import { saveRunRecord } from "../storage.js";
 
 /**
+ * @typedef {{
+ *   kind: "first-light",
+ *   run: any,
+ *   won: boolean
+ * } | {
+ *   kind: "daily",
+ *   run: any,
+ *   activeDaily: any,
+ *   won: boolean
+ * } | {
+ *   kind: "removed",
+ *   run: any,
+ *   won: boolean
+ * } | {
+ *   kind: "quest",
+ *   run: any,
+ *   won: boolean,
+ *   progress: any,
+ *   levelId: import("../quest-progress.js").QuestLevelId,
+ *   levelName: string,
+ *   labyrinthNumber: number,
+ *   echoesCollected: number,
+ *   regionTheme: any,
+ *   oneFreeRunRemaining: boolean
+ * }} PersistedTerminalOutcome
  * @typedef {{
  *   elements: Record<string, any>,
  *   playerController: {
  *     hasAuthenticatedUser: () => boolean,
- *     getAuthenticatedUserId: () => string | null,
- *     isAuthenticated: () => Promise<boolean>,
- *     submitEscapedRun: (
- *       summary: {
- *         seed: string,
- *         moves: number,
- *         elapsedMs: number,
- *         score: number,
- *         wardensDefeated: number,
- *         echoesCollected: number,
- *         atlasRegionId: string,
- *         rulesetRevision: string
- *       },
- *       levelId: string,
- *       labyrinthNumber: number
- *     ) => Promise<unknown>
+ *     isAuthenticated: () => Promise<boolean>
  *   },
  *   getRun: () => any,
  *   isRunFinished: () => boolean,
- *   getCurrentLevel: () => { id: import("../quest-progress.js").QuestLevelId, name: string },
- *   getCurrentLabyrinthNumber: () => number,
- *   getActiveRunLocator: () => any,
- *   clearActiveRunLocatorRef: () => void,
- *   clearActiveRunLocator: () => void,
  *   markFirstLightSeen: () => void,
  *   clearPendingGuestDemo: () => void,
  *   markGuestDemoComplete: () => void,
  *   markGuestDemoPendingAuthentication: () => void,
- *   getQuestProgress: () => any,
- *   setQuestProgress: (progress: any) => void,
- *   getOfflineContinuityActive: () => boolean,
- *   getOfflineContinuityBridgePromise: () => Promise<any> | null,
- *   getPendingRunReplay: () => any,
- *   clearPendingRunReplay: () => void,
  *   getRunRecords: () => any[],
- *   setRunRecords: (records: any[]) => void,
- *   setBestEscapeRecord: (record: any) => void,
- *   bestEscape: (records: any[]) => any,
- *   getLatestRunAccess: () => { state: string, freeRunsRemaining: number } | null,
- *   isFirstLightActive: () => boolean,
- *   getActiveDaily: () => any,
  *   ensureDailyShell: (trigger?: HTMLElement | null) => Promise<any>,
- *   loadClassExpeditionPlay: () => Promise<any> | null,
- *   applyDeferredCloudQuest: () => Promise<void> | void,
- *   saveNextBoundaryLocator: () => void,
- *   loadQuestContinuityController: (kind?: "initial" | "new-quest" | "terminal" | "online") => Promise<any>,
- *   activeRegionTheme: () => any,
  *   setTerminalPresentationPending: (pending: boolean) => void,
  *   setRunResultState: (state: "gate" | "defeat" | "sigil" | null) => void,
  *   setPlaySeedTarget: (target: any) => void,
@@ -68,13 +54,14 @@ import { saveRunRecord } from "../storage.js";
  *   updateInterface: () => void,
  *   formatTime: (elapsedMs: number) => string,
  *   announce: (message: string) => void,
+ *   showEvent: (message: string) => void,
  *   playMotion: (name: string, target: HTMLElement, ...rest: any[]) => void
  * }} RunFinishShellDependencies
  */
 
 /**
- * Coordinates lazy Run finish persistence, milestone/ceremony presentation, and
- * First Light / Daily result card routing.
+ * Coordinates lazy Run summary, milestone/ceremony presentation, and
+ * First Light / Daily result card routing for a persisted terminal outcome.
  *
  * @param {RunFinishShellDependencies} deps
  */
@@ -84,34 +71,12 @@ export function createRunFinishShell(deps) {
     playerController,
     getRun,
     isRunFinished,
-    getCurrentLevel,
-    getCurrentLabyrinthNumber,
-    getActiveRunLocator,
-    clearActiveRunLocatorRef,
-    clearActiveRunLocator,
     markFirstLightSeen,
     clearPendingGuestDemo,
     markGuestDemoComplete,
     markGuestDemoPendingAuthentication,
-    getQuestProgress,
-    setQuestProgress,
-    getOfflineContinuityActive,
-    getOfflineContinuityBridgePromise,
-    getPendingRunReplay,
-    clearPendingRunReplay,
-    setRunRecords,
     getRunRecords,
-    setBestEscapeRecord,
-    bestEscape,
-    getLatestRunAccess,
-    isFirstLightActive,
-    getActiveDaily,
     ensureDailyShell,
-    loadClassExpeditionPlay,
-    applyDeferredCloudQuest,
-    saveNextBoundaryLocator,
-    loadQuestContinuityController,
-    activeRegionTheme,
     setTerminalPresentationPending,
     setRunResultState,
     setPlaySeedTarget,
@@ -122,19 +87,22 @@ export function createRunFinishShell(deps) {
     updateInterface,
     formatTime,
     announce,
+    showEvent,
     playMotion
   } = deps;
 
-  function resultStanding() {
-    const run = getRun();
-    const currentLevel = getCurrentLevel();
-    const currentLabyrinthNumber = getCurrentLabyrinthNumber();
+  /**
+   * @param {any} run
+   * @param {string} levelId
+   * @param {number} labyrinthNumber
+   */
+  function resultStandingFor(run, levelId, labyrinthNumber) {
     const runRecords = getRunRecords();
     const index = runRecords.findIndex(
       (record) =>
         record.seed === run.seed &&
-        (record.questLevelId ?? "trail-scout") === currentLevel.id &&
-        (record.labyrinthNumber ?? 1) === currentLabyrinthNumber &&
+        (record.questLevelId ?? "trail-scout") === levelId &&
+        (record.labyrinthNumber ?? 1) === labyrinthNumber &&
         (record.atlasRegionId ?? run.ruleset.atlasRegionId) ===
           run.ruleset.atlasRegionId &&
         (record.rulesetRevision ?? "classic-v1") === run.ruleset.revision
@@ -202,135 +170,43 @@ export function createRunFinishShell(deps) {
     );
   }
 
-  async function finishRun() {
-    const run = getRun();
-    const won = run.status === "won";
-    if (isFirstLightActive()) {
-      finishFirstLight(won);
+  /** @param {PersistedTerminalOutcome} persisted */
+  async function finishRun(persisted) {
+    if (persisted.kind === "removed") {
+      return;
+    }
+    if (persisted.kind === "first-light") {
+      finishFirstLight(persisted.won);
       return;
     }
     elements.resultAtlas.hidden = false;
     elements.freshRun.textContent = "New Quest";
-    const activeDaily = getActiveDaily();
-    if (activeDaily) {
+    if (persisted.kind === "daily") {
       const dailyShell = await ensureDailyShell();
-      dailyShell?.finishDailyRun(activeDaily, won);
-      return;
-    }
-    const finishedLabyrinthNumber = getCurrentLabyrinthNumber();
-    // A cloud Quest response can replace currentLevel during the awaits below.
-    const finishedLevel = getCurrentLevel();
-    const activeRunLocator = getActiveRunLocator();
-    const runId = activeRunLocator?.runId;
-    const echoesCollected = run.echoes.filter(
-      (/** @type {{ collected: boolean }} */ echo) => echo.collected
-    ).length;
-    const runReplayOwnerId = playerController.getAuthenticatedUserId();
-    let classroom = false;
-    const classPlayLoading = loadClassExpeditionPlay();
-    if (classPlayLoading && activeRunLocator) {
-      const classPlay = await classPlayLoading;
-      const verdict =
-        (await classPlay?.recordOutcome(
-          activeRunLocator.runId,
-          finishedLabyrinthNumber,
-          won
-        )) ?? "skipped";
-      classroom = verdict !== "skipped";
-      if (verdict === "removed") {
-        // Authoritative Membership removal: stop here and persist no Class
-        // result. Personal Play remains untouched.
-        clearPendingRunReplay();
-        updateInterface();
+      if (!dailyShell) {
+        showEvent("Run summary is unavailable. Try again.");
         return;
       }
+      dailyShell.finishDailyRun(persisted.activeDaily, persisted.won);
+      return;
     }
-    const wasOffline = getOfflineContinuityActive();
-    await getOfflineContinuityBridgePromise()
-      ?.then((bridge) => bridge.terminal(wasOffline ? undefined : runId))
-      .catch(() => null);
-    const pendingRunReplay = getPendingRunReplay();
-    const currentProgress = getQuestProgress();
-    const savedRecords = saveRunRecord(
-      {
-        elapsedMs: run.elapsedMs,
-        moves: run.moves,
-        seed: run.seed,
-        outcome: won ? "escaped" : "defeated",
-        echoesCollected,
-        echoTotal: run.echoes.length,
-        questId: currentProgress.questId,
-        questLevelId: finishedLevel.id,
-        labyrinthNumber: finishedLabyrinthNumber,
-        atlasRegionId: run.ruleset.atlasRegionId,
-        rulesetRevision: run.ruleset.revision,
-        ...(pendingRunReplay
-          ? {
-              replay: pendingRunReplay,
-              ...(runReplayOwnerId
-                ? { replayOwnerId: runReplayOwnerId }
-                : {})
-            }
-          : {})
-      },
-      undefined,
-      runReplayOwnerId ?? undefined
-    );
-    clearPendingRunReplay();
-    setRunRecords(savedRecords);
-    setBestEscapeRecord(bestEscape(savedRecords));
-    if (!wasOffline) {
-      if (won) {
-        void playerController.submitEscapedRun(
-          {
-            seed: run.seed,
-            moves: run.moves,
-            elapsedMs: run.elapsedMs,
-            score: run.score,
-            wardensDefeated: run.wardensDefeated,
-            echoesCollected,
-            atlasRegionId: run.ruleset.atlasRegionId,
-            rulesetRevision: run.ruleset.revision
-          },
-          finishedLevel.id,
-          finishedLabyrinthNumber
-        );
-        setQuestProgress(saveQuestProgress(advanceQuest(getQuestProgress())));
-      } else {
-        clearActiveRunLocatorRef();
-        clearActiveRunLocator();
-      }
-      await applyDeferredCloudQuest();
-      if (won) {
-        saveNextBoundaryLocator();
-      }
-    }
-    window.history.replaceState({}, "", "/play");
 
-    const updatedProgress = getQuestProgress();
-    const latestRunAccess = getLatestRunAccess();
+    const won = persisted.won;
     const terminal = {
-      run,
-      progress: updatedProgress,
-      levelId: finishedLevel.id,
-      levelName: finishedLevel.name,
-      labyrinthNumber: finishedLabyrinthNumber,
-      echoesCollected,
-      standing: resultStanding(),
-      regionTheme: activeRegionTheme(),
-      oneFreeRunRemaining:
-        latestRunAccess?.state === "free" &&
-        latestRunAccess.freeRunsRemaining === 1
+      run: persisted.run,
+      progress: persisted.progress,
+      levelId: persisted.levelId,
+      levelName: persisted.levelName,
+      labyrinthNumber: persisted.labyrinthNumber,
+      echoesCollected: persisted.echoesCollected,
+      standing: resultStandingFor(
+        persisted.run,
+        persisted.levelId,
+        persisted.labyrinthNumber
+      ),
+      regionTheme: persisted.regionTheme,
+      oneFreeRunRemaining: persisted.oneFreeRunRemaining
     };
-    void loadQuestContinuityController("terminal").then(
-      (controller) =>
-        controller?.queueTerminal(
-          updatedProgress,
-          classroom,
-          !wasOffline,
-          run.seed
-        ) ?? false
-    );
     const questComplete = won && terminal.progress.complete;
     const sigilMilestone =
       won &&

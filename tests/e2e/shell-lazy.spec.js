@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { expectGameReady } from "./game-ready.js";
+import { installSignedInQuestPlayer } from "./signed-player.js";
 
 const DEFEAT_SEED = "DEFEAT-RECORD";
 const DEFEAT_KEYS = [
@@ -28,6 +29,17 @@ const REVIEWED_TEST_QUESTION = {
   explanation: "Four plus three equals seven.",
   reviewedRevisionId: "database:scout-foundation-0:v1"
 };
+const CLOUD_PROGRESS = {
+  version: 1,
+  questId: "quest_cloud_sync_shell_123",
+  levelId: "maze-master",
+  labyrinthNumber: 4,
+  completedLabyrinths: 3,
+  usedMapFingerprints: [],
+  usedQuestionIds: [],
+  nextQuestionOrdinal: 0,
+  complete: false
+};
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -36,13 +48,18 @@ test.beforeEach(async ({ page }) => {
 });
 
 /**
- * Installs a deterministic gate that holds and aborts attempt 1 of a lazy
- * shell chunk URL, then allows subsequent retry chunk requests through.
+ * Installs a deterministic gate that holds attempt 1 of a chunk URL and either
+ * aborts it or lets it continue when released.
  *
  * @param {import("@playwright/test").Page} page
  * @param {string} chunkPattern
+ * @param {"abort" | "continue"} [firstOutcome]
  */
-async function gateFirstChunkAttempt(page, chunkPattern) {
+async function gateFirstChunkAttempt(
+  page,
+  chunkPattern,
+  firstOutcome = "abort"
+) {
   /** @type {string[]} */
   const urls = [];
   let releasePending = /** @type {(() => void) | null} */ (null);
@@ -61,7 +78,11 @@ async function gateFirstChunkAttempt(page, chunkPattern) {
           notifyRequested?.();
         })
       );
-      await route.abort("failed");
+      if (firstOutcome === "abort") {
+        await route.abort("failed");
+      } else {
+        await route.continue();
+      }
       return;
     }
     await route.continue();
@@ -69,11 +90,45 @@ async function gateFirstChunkAttempt(page, chunkPattern) {
   return {
     requested,
     urls,
-    releaseAbort: () => releasePending?.()
+    release: () => releasePending?.()
   };
 }
 
-test("US-04.1 keeps lazy shell chunks out of initial Run boot", async ({ page }) => {
+/** @param {import("@playwright/test").Page} page */
+async function mockConflictContinuityController(page) {
+  await page.route("**/assets/quest-continuity-controller-*.js", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: `
+        export function createQuestContinuityController({ onConflict }) {
+          return {
+            setAuthenticated() {},
+            queueBoundary() { return Promise.resolve(false); },
+            queueTerminal() { return Promise.resolve(false); },
+            retry() {
+              onConflict({
+                local: {
+                  ...${JSON.stringify(CLOUD_PROGRESS)},
+                  questId: "quest_local_sync_shell_456"
+                },
+                cloud: {
+                  progress: ${JSON.stringify(CLOUD_PROGRESS)},
+                  revision: 2
+                }
+              });
+              return Promise.resolve(true);
+            },
+            resolveConflict() { return Promise.resolve(true); }
+          };
+        }
+      `
+    })
+  );
+}
+
+test("US-04.1 keeps lazy shell chunks out of initial Run boot", async ({
+  page
+}) => {
   /** @type {string[]} */
   const requestedUrls = [];
   page.on("request", (request) => {
@@ -82,7 +137,9 @@ test("US-04.1 keeps lazy shell chunks out of initial Run boot", async ({ page })
   await page.goto("/?seed=SHELL-RUN-BOOT&level=trail-scout");
   await expectGameReady(page);
   const forbidden = requestedUrls.filter((url) =>
-    /\/assets\/(daily-shell|quest-sync-shell|run-finish-shell|level-picker-shell)-/.test(url)
+    /\/assets\/(daily-shell|quest-sync-shell|run-finish-shell|level-picker-shell)-/.test(
+      url
+    )
   );
   expect(forbidden).toEqual([]);
 });
@@ -98,13 +155,18 @@ test("US-04.2 US-04.3 delayed and aborted daily-shell preserves Run and opens on
   await page.locator("#daily-button").click();
   await gate.requested;
   await expect(page.locator("#daily-button")).toHaveAttribute("aria-busy", "true");
-  await expect(page.locator("#event-ribbon")).toContainText("Loading Daily Shared Labyrinth");
+  await expect(page.locator("#event-ribbon")).toContainText(
+    "Loading Daily Shared Labyrinth"
+  );
 
-  gate.releaseAbort();
+  gate.release();
   await expect(page.locator("#event-ribbon")).toContainText(
     "Daily Shared Labyrinth is unavailable. Try again."
   );
-  await expect(page.locator("#daily-button")).not.toHaveAttribute("aria-busy", "true");
+  await expect(page.locator("#daily-button")).not.toHaveAttribute(
+    "aria-busy",
+    "true"
+  );
   await expect(page.locator("#daily-dialog")).not.toBeVisible();
   await expect(page.locator("#seed-value")).toHaveText(seedBefore ?? "");
 
@@ -114,10 +176,38 @@ test("US-04.2 US-04.3 delayed and aborted daily-shell preserves Run and opens on
   expect(gate.urls[1]).not.toBe(gate.urls[0]);
 });
 
+test("US-04.4 repeated #daily-button clicks during delayed load resume Run on close", async ({
+  page
+}) => {
+  const gate = await gateFirstChunkAttempt(
+    page,
+    "**/assets/daily-shell-*.js*",
+    "continue"
+  );
+  await page.goto("/?seed=SHELL-DAILY-REPEAT&level=trail-scout");
+  await expectGameReady(page);
+  await expect(page.locator("#run-state")).toHaveText("Exploring");
+
+  await page.locator("#daily-button").click();
+  await gate.requested;
+  await page.locator("#daily-button").click();
+  gate.release();
+
+  await expect(page.locator("#daily-dialog")).toBeVisible();
+  await expect(page.locator("#run-state")).toHaveText("Paused");
+  await page.locator("#daily-close").click();
+  await expect(page.locator("#daily-dialog")).not.toBeVisible();
+  await expect(page.locator("#run-state")).toHaveText("Exploring");
+  expect(gate.urls).toHaveLength(1);
+});
+
 test("US-04.2 US-04.3 delayed and aborted level-picker-shell preserves Run and opens on retry", async ({
   page
 }) => {
-  const gate = await gateFirstChunkAttempt(page, "**/assets/level-picker-shell-*.js*");
+  const gate = await gateFirstChunkAttempt(
+    page,
+    "**/assets/level-picker-shell-*.js*"
+  );
   await page.goto("/?seed=SHELL-PICKER-WAIT&level=trail-scout");
   await expectGameReady(page);
   const seedBefore = await page.locator("#seed-value").textContent();
@@ -125,13 +215,18 @@ test("US-04.2 US-04.3 delayed and aborted level-picker-shell preserves Run and o
   await page.locator("#new-run").click();
   await gate.requested;
   await expect(page.locator("#new-run")).toHaveAttribute("aria-busy", "true");
-  await expect(page.locator("#event-ribbon")).toContainText("Loading Quest Level Picker");
+  await expect(page.locator("#event-ribbon")).toContainText(
+    "Loading Quest Level Picker"
+  );
 
-  gate.releaseAbort();
+  gate.release();
   await expect(page.locator("#event-ribbon")).toContainText(
     "Quest Level Picker is unavailable. Try again."
   );
-  await expect(page.locator("#new-run")).not.toHaveAttribute("aria-busy", "true");
+  await expect(page.locator("#new-run")).not.toHaveAttribute(
+    "aria-busy",
+    "true"
+  );
   await expect(page.locator("#level-dialog")).not.toBeVisible();
   await expect(page.locator("#seed-value")).toHaveText(seedBefore ?? "");
 
@@ -141,7 +236,9 @@ test("US-04.2 US-04.3 delayed and aborted level-picker-shell preserves Run and o
   expect(gate.urls[1]).not.toBe(gate.urls[0]);
 });
 
-test("US-04.3 aborted run-finish-shell recovers via Retry summary button", async ({ page }) => {
+test("US-04.2 US-04.3 delayed and aborted run-finish-shell persists outcome and recovers via Retry summary", async ({
+  page
+}) => {
   let served = 0;
   await page.route("**/api/question**", (route) => {
     served += 1;
@@ -157,16 +254,10 @@ test("US-04.3 aborted run-finish-shell recovers via Retry summary button", async
       })
     });
   });
-  /** @type {string[]} */
-  const urls = [];
-  await page.route("**/assets/run-finish-shell-*.js*", async (route) => {
-    urls.push(route.request().url());
-    if (urls.length === 1) {
-      await route.abort("failed");
-      return;
-    }
-    await route.continue();
-  });
+  const gate = await gateFirstChunkAttempt(
+    page,
+    "**/assets/run-finish-shell-*.js*"
+  );
 
   await page.goto(`/?seed=${DEFEAT_SEED}&level=trail-scout`);
   await expectGameReady(page);
@@ -182,14 +273,86 @@ test("US-04.3 aborted run-finish-shell recovers via Retry summary button", async
     await page.locator('[data-answer="a"]').click();
   }
 
+  await gate.requested;
+  await expect(page.locator("#event-ribbon")).toContainText(
+    "Preparing Run summary…"
+  );
+  gate.release();
+
   await expect(page.locator("#event-ribbon")).toContainText(
     "Run summary is unavailable. Try again."
   );
   await expect(page.locator("#pause-run")).toHaveText("Retry summary");
   await expect(page.locator("#result-dialog")).not.toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem("echo-maze:run-records:v1"))
+    )
+    .toContain(DEFEAT_SEED);
 
   await page.locator("#pause-run").click();
   await expect(page.locator("#result-dialog")).toBeVisible();
-  expect(urls).toHaveLength(2);
-  expect(urls[1]).not.toBe(urls[0]);
+  await expect(page.locator("#result-seed")).toHaveText(DEFEAT_SEED);
+  expect(gate.urls).toHaveLength(2);
+  expect(gate.urls[1]).not.toBe(gate.urls[0]);
+});
+
+test("US-04.3 aborted quest-sync-shell preserves notice and opens conflict on online retry", async ({
+  page
+}) => {
+  await installSignedInQuestPlayer(page);
+  await mockConflictContinuityController(page);
+  const gate = await gateFirstChunkAttempt(
+    page,
+    "**/assets/quest-sync-shell-*.js*"
+  );
+
+  await page.goto("/?seed=SHELL-SYNC-RETRY&level=trail-scout");
+  await expectGameReady(page);
+  await expect(page.locator("#player-name")).toHaveText("Moss Runner");
+
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await gate.requested;
+  gate.release();
+
+  await expect(page.locator("#event-ribbon")).toContainText(
+    "Cloud Quest sync is unavailable. Try again."
+  );
+  await expect(page.locator("#quest-conflict-dialog")).not.toBeVisible();
+
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.locator("#quest-conflict-dialog")).toBeVisible();
+  expect(gate.urls).toHaveLength(2);
+  expect(gate.urls[1]).not.toBe(gate.urls[0]);
+});
+
+test("US-04.3 sign-out mid quest-sync-shell load discards stale conflict", async ({
+  page
+}) => {
+  await installSignedInQuestPlayer(page);
+  await mockConflictContinuityController(page);
+  const gate = await gateFirstChunkAttempt(
+    page,
+    "**/assets/quest-sync-shell-*.js*",
+    "continue"
+  );
+
+  await page.goto("/?seed=SHELL-SYNC-SIGNOUT&level=trail-scout");
+  await expectGameReady(page);
+  await expect(page.locator("#player-name")).toHaveText("Moss Runner");
+
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await gate.requested;
+  await page.evaluate(() => {
+    const signOut = document.getElementById("player-sign-out");
+    if (!(signOut instanceof HTMLButtonElement)) {
+      throw new Error("Expected the signed-in Player sign-out button.");
+    }
+    signOut.click();
+  });
+  await expect(page.locator("#player-name")).not.toHaveText("Moss Runner");
+  gate.release();
+
+  await expect(page.locator("#quest-conflict-dialog")).toBeHidden();
+  expect(gate.urls).toHaveLength(1);
 });

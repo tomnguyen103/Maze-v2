@@ -255,8 +255,8 @@ export function createDailyShell(deps) {
           : null);
     }
     const currentDaily = currentDailyContract();
-    resumeAfterDaily = getRun().status === "active";
-    if (resumeAfterDaily) {
+    if (!elements.dailyDialog.open && getRun().status === "active") {
+      resumeAfterDaily = true;
       togglePause();
     }
     const record = loadDailyRecord(currentDaily.date);

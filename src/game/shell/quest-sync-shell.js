@@ -23,6 +23,7 @@ import { getQuestLevel } from "../../questions/quest-levels.js";
  *   setDeferredCloudQuest: (deferred: { progress: QuestProgress, source: "cloud" | "merged" } | null) => void,
  *   isFirstLightActiveOrPending: () => boolean,
  *   isDailyActiveOrRequested: () => boolean,
+ *   isTerminalPresentationPending: () => boolean,
  *   hasActiveRun: () => boolean,
  *   togglePause: () => void,
  *   updateInterface: () => void,
@@ -56,6 +57,7 @@ export function createQuestSyncShell(deps) {
     setDeferredCloudQuest,
     isFirstLightActiveOrPending,
     isDailyActiveOrRequested,
+    isTerminalPresentationPending,
     hasActiveRun,
     togglePause,
     updateInterface,
@@ -183,6 +185,7 @@ export function createQuestSyncShell(deps) {
     if (
       isDailyActiveOrRequested() ||
       isFirstLightActiveOrPending() ||
+      isTerminalPresentationPending() ||
       (hasActiveRun() &&
         !isRunFinished() &&
         ["active", "paused", "challenge"].includes(run.status))
