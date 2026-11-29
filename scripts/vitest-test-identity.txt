@@ -101,6 +101,7 @@ tests/active-run-recovery.test.js > Active Run Recovery preserves exact Region r
 tests/active-run-recovery.test.js > Active Run Recovery reconstructs the Gate Warden seal and defeat state
 tests/active-run-recovery.test.js > Active Run Recovery reconstructs the exact opened Echo Bridge pair in a retained Replay
 tests/active-run-recovery.test.js > Active Run Recovery reconstructs wrong answers, replacements, both Skips, and Warden defeat
+tests/active-run-recovery.test.js > Active Run Recovery records each answer with the same rule as applyAction
 tests/active-run-recovery.test.js > Active Run Recovery recovers exact spent Bell and one-action Lured Warden state
 tests/active-run-recovery.test.js > Active Run Recovery recovers the exact Tide Door phase after a successful action
 tests/active-run-recovery.test.js > Active Run Recovery rejects impossible replay divergence instead of installing state
@@ -1500,14 +1501,14 @@ tests/no-soft-lock.test.js > US-01 no trapped Labyrinth US-01.1/US-01.2: every r
 tests/no-soft-lock.test.js > US-01 no trapped Labyrinth US-01.1/US-01.2: every reachable state of windways-v2 reaches the Gate with every Echo
 tests/no-soft-lock.test.js > US-01 no trapped Labyrinth US-01.2: the sweep covers every Atlas Region at its shipped sizes
 tests/no-soft-lock.test.js > US-01 no trapped Labyrinth US-01.3: the pinned seed traps under windways-v1 and not under the current ruleset
-tests/no-soft-lock.test.js > US-01 real engine cross-check US-01.1: applyAction leaves no trapped state in classic-v1
-tests/no-soft-lock.test.js > US-01 real engine cross-check US-01.1: applyAction leaves no trapped state in echo-bridges-v1
-tests/no-soft-lock.test.js > US-01 real engine cross-check US-01.1: applyAction leaves no trapped state in echo-hush-v1
-tests/no-soft-lock.test.js > US-01 real engine cross-check US-01.1: applyAction leaves no trapped state in tide-doors-v1
-tests/no-soft-lock.test.js > US-01 real engine cross-check US-01.1: applyAction leaves no trapped state in warden-bells-v1
-tests/no-soft-lock.test.js > US-01 real engine cross-check US-01.1: applyAction leaves no trapped state in windways-v2
-tests/no-soft-lock.test.js > US-01 real engine cross-check US-01.2: windways-v2 places two Windways on every shipped Developing Labyrinth
-tests/no-soft-lock.test.js > US-01 real engine cross-check US-01.3: applyAction traps the pinned seed under windways-v1
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.1: the sampled engine cross-check finds no trapped state in classic-v1
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.1: the sampled engine cross-check finds no trapped state in echo-bridges-v1
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.1: the sampled engine cross-check finds no trapped state in echo-hush-v1
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.1: the sampled engine cross-check finds no trapped state in tide-doors-v1
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.1: the sampled engine cross-check finds no trapped state in warden-bells-v1
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.1: the sampled engine cross-check finds no trapped state in windways-v2
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.2: windways-v2 places two Windways on every shipped Developing Labyrinth
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.3: applyAction traps the pinned seed under windways-v1
 tests/no-soft-lock.test.js > US-01 shortcut placement check US-01.1: accepts the Labyrinth when no crossing leads into the pocket
 tests/no-soft-lock.test.js > US-01 shortcut placement check US-01.1: rejects a crossing whose far side has no base-graph path to the Gate
 tests/offline-cloud-outcome.test.js > Offline replay cloud boundary applies the compact Journal summary idempotently
@@ -2144,13 +2145,13 @@ tests/request-log.test.js > request id keeps a valid inbound x-request-id
 tests/request-log.test.js > request id replaces an invalid inbound id instead of trusting it
 tests/request-log.test.js > request logging middleware echoes the request id and logs one line with route, status, duration
 tests/request-log.test.js > request logging middleware logs exactly one line per request even if finish fires twice
+tests/restriction-guards.test.js > B-131 an answer is correct only for a non-empty string answerId equal to the Question's baseline checks: answerId "b" is wrong
+tests/restriction-guards.test.js > B-131 an answer is correct only for a non-empty string answerId equal to the Question's baseline checks: answerId 7 is wrong
+tests/restriction-guards.test.js > B-131 an answer is correct only for a non-empty string answerId equal to the Question's baseline checks: answerId null is wrong
 tests/restriction-guards.test.js > B-131 an answer is correct only for a non-empty string answerId equal to the Question's defeats the Warden for the matching answerId
 tests/restriction-guards.test.js > B-131 an answer is correct only for a non-empty string answerId equal to the Question's never matches a Question whose answerId is ""
 tests/restriction-guards.test.js > B-131 an answer is correct only for a non-empty string answerId equal to the Question's never matches a Question whose answerId is undefined
 tests/restriction-guards.test.js > B-131 an answer is correct only for a non-empty string answerId equal to the Question's treats answerId "" as wrong
-tests/restriction-guards.test.js > B-131 an answer is correct only for a non-empty string answerId equal to the Question's treats answerId "b" as wrong
-tests/restriction-guards.test.js > B-131 an answer is correct only for a non-empty string answerId equal to the Question's treats answerId 7 as wrong
-tests/restriction-guards.test.js > B-131 an answer is correct only for a non-empty string answerId equal to the Question's treats answerId null as wrong
 tests/restriction-guards.test.js > B-131 an answer is correct only for a non-empty string answerId equal to the Question's treats answerId undefined as wrong
 tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs derives the constants from the largest Echo count and the largest reachable score
 tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs echoTotal -1 is accepted: false
@@ -2158,6 +2159,7 @@ tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the 
 tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs echoTotal 1 is accepted: true
 tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs echoTotal 8 is accepted: true
 tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs echoTotal 9 is accepted: false
+tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs keeps a maximum-score Run on the largest shipped config within the constants
 tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs score -1 is accepted: false
 tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs score 0 is accepted: true
 tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs score 1500 is accepted: true
@@ -2181,6 +2183,7 @@ tests/restriction-guards.test.js > R-23 device-local replay guards (B-33) builds
 tests/restriction-guards.test.js > R-23 device-local replay guards (B-33) rejects a defeat that keeps Vitality
 tests/restriction-guards.test.js > R-23 device-local replay guards (B-33) rejects a log that stops before the terminal state
 tests/restriction-guards.test.js > R-23 device-local replay guards (B-33) rejects a terminal that claims an escape without every Echo
+tests/restriction-guards.test.js > R-23 device-local replay guards (B-33) rejects a time advance after the terminal state with the terminal message
 tests/restriction-guards.test.js > R-23 device-local replay guards (B-33) rejects an action after the terminal state
 tests/restriction-guards.test.js > R-23 device-local replay guards (B-33) rejects an impossible action
 tests/restriction-guards.test.js > R-25 the Gate stays closed until every Echo is collected (B-36) opens the Gate only on the Move that collects the last Echo

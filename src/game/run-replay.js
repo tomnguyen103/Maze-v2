@@ -68,7 +68,9 @@ export function buildRunReplayTimeline(record) {
     if (entry.elapsedMs > run.elapsedMs) {
       if (run.status !== "active") {
         throw new RunReplayError(
-          "Run Replay advances time during a Warden Challenge."
+          run.status === "won" || run.status === "lost"
+            ? "Run Replay contains actions after its terminal state."
+            : "Run Replay advances time during a Warden Challenge."
         );
       }
       run = applyAction(run, {

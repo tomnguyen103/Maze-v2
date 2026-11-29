@@ -177,12 +177,15 @@ describe("R-25 the Gate stays closed until every Echo is collected (B-36)", () =
     let sawPartial = false;
     while (run.status === "active" && run.echoes.some((echo) => !echo.collected)) {
       const target = /** @type {{ row: number, col: number }} */ (run.echoes.find((echo) => !echo.collected));
-      for (const direction of pathTo(run, target)) {
+      const route = pathTo(run, target);
+      expect(route.length, "the route to the next Echo makes progress").toBeGreaterThan(0);
+      for (const direction of route) {
         run = applyAction(run, { type: "move", direction });
         const collected = run.echoes.filter((echo) => echo.collected).length;
         sawPartial ||= collected > 0 && collected < run.echoes.length;
         expect(run.gate.open).toBe(collected === run.echoes.length);
       }
+      expect(run.echoes.find((echo) => key(echo) === key(target))?.collected, "the route collects its target Echo").toBe(true);
     }
     expect(sawPartial).toBe(true);
     expect(run.gate.open).toBe(true);
@@ -203,7 +206,9 @@ describe("R-31 a tick with a non-finite deltaMs is a no-op (B-130)", () => {
     "ignores a tick of %s",
     (deltaMs) => {
       const run = quietRun();
-      expect(applyAction(run, { type: "tick", deltaMs }).elapsedMs).toBe(0);
+      const next = applyAction(run, { type: "tick", deltaMs });
+      expect(next.elapsedMs).toBe(0);
+      expect(next).toBe(run);
     }
   );
 
@@ -221,7 +226,15 @@ describe("B-131 an answer is correct only for a non-empty string answerId equal 
     expect(next.status).toBe("active");
   });
 
-  it.each([undefined, "", 7, null, "b"])("treats answerId %j as wrong", (answerId) => {
+  it.each([undefined, ""])("treats answerId %j as wrong", (answerId) => {
+    const run = challengeRun(QUESTION);
+    const next = applyAction(run, /** @type {never} */ ({ type: "answer-question", answerId }));
+    expect(next.wardensDefeated).toBe(0);
+    expect(next.explorer.vitality).toBe(run.explorer.vitality - 1);
+  });
+
+  // These answerIds already differ from the Question answerId, so they pass without the guard.
+  it.each([7, null, "b"])("baseline checks: answerId %j is wrong", (answerId) => {
     const run = challengeRun(QUESTION);
     const next = applyAction(run, /** @type {never} */ ({ type: "answer-question", answerId }));
     expect(next.wardensDefeated).toBe(0);
@@ -461,6 +474,14 @@ describe("R-23 device-local replay guards (B-33)", () => {
     );
   });
 
+  it("rejects a time advance after the terminal state with the terminal message", () => {
+    const later = { type: "move", direction: "up", elapsedMs: replay.actions.at(-1).elapsedMs + 1 };
+    const terminal = { ...replay.terminal, elapsedMs: later.elapsedMs };
+    expect(() => buildTimeline({ ...replay, actions: [...replay.actions, later], terminal })).toThrow(
+      "Run Replay contains actions after its terminal state."
+    );
+  });
+
   it("rejects an impossible action", () => {
     const blocked = { type: "move", direction: "up", elapsedMs: 0 };
     expect(() => buildTimeline({ ...replay, actions: [blocked, ...replay.actions] })).toThrow(
@@ -499,6 +520,41 @@ describe("B-132 normalizeTerminal bounds come from the ruleset configs", () => {
     // 50 per Echo, 100 per Warden, 500 for the Gate.
     expect(RUN_REPLAY_MAX_SCORE).toBe(maxEchoes * 50 + maxWardens * 100 + 500);
     expect(RUN_REPLAY_MAX_SCORE).toBe(1500);
+  });
+
+  it("keeps a maximum-score Run on the largest shipped config within the constants", () => {
+    const level = QUEST_LEVELS.at(-1);
+    const labyrinthNumber = 20; // the last Difficulty Band, and a Gate Warden milestone
+    const config = getLabyrinthConfig(level?.id, labyrinthNumber);
+    expect(config.echoCount).toBe(maxEchoes);
+    expect(config.wardenCount).toBe(maxWardens);
+    expect("gateWarden" in config && config.gateWarden).toBe(true);
+    let run = createRun("MAX-SCORE", config);
+    const answer = (/** @type {Run} */ current) => {
+      const asked = current.challenge?.question
+        ? current
+        : applyAction(current, { type: "provide-question", question: { ...QUESTION } });
+      return applyAction(asked, { type: "answer-question", answerId: "a" });
+    };
+    for (let step = 0; step < 20000 && run.status !== "won"; step += 1) {
+      expect(run.status, `step ${step}`).not.toBe("lost");
+      if (run.status === "challenge") {
+        run = answer(run);
+        continue;
+      }
+      const target =
+        run.echoes.find((echo) => !echo.collected) ??
+        run.wardens[0] ??
+        run.gate;
+      const direction = pathTo(run, target)[0];
+      expect(direction, `step ${step} has a route`).toBeDefined();
+      run = applyAction(run, { type: "move", direction });
+    }
+    expect(run.status).toBe("won");
+    expect(run.wardensDefeated).toBe(maxWardens);
+    expect(run.echoes.filter((echo) => echo.collected)).toHaveLength(maxEchoes);
+    expect(run.score).toBeLessThanOrEqual(RUN_REPLAY_MAX_SCORE);
+    expect(run.score).toBe(RUN_REPLAY_MAX_SCORE);
   });
 
   it.each([

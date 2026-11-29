@@ -54,9 +54,9 @@
     ]
   },
   "checkpoints": [
-      {"at":10,"hash":"6132783bd10ca54c212b014374b0752734fb809de87ebfae2de09d9ee7368162","fields":["80dbdf9e","4e074085","470e3ee5","e973b5f7","9b2f21f7","e4f7db64","54f3037c","cb8d6e23","74234e98","b5bea41b","5cf84bd7","5feceb66","db0fb2bf","a360748e"]},
-      {"at":20,"hash":"7afd43db6fdc443f252011c6d297ef0744e0f0c05d6cee7983b8504fb48485fe","fields":["28055ecd","4e074085","51b880d2","b7c0ebcc","ce32db11","e4f7db64","54f3037c","cb8d6e23","74234e98","b5bea41b","94295ef5","1a656259","db0fb2bf","0c77ed34"]},
-      {"at":30,"hash":"2557ce42c0430bef772a37ff36832671ab776c452317ea4f164ceee11306e765","fields":["9bc10469","4e074085","5c87b81c","b7c0ebcc","ce32db11","e4f7db64","54f3037c","cb8d6e23","74234e98","b5bea41b","c8aa473a","1a656259","db0fb2bf","8a242e30"]},
-      {"at":40,"hash":"9e77ce1c7779efba8af74a26f111d0c03567ccfa0c4c049718ec1fe57da7751b","fields":["11659328","5feceb66","2d160055","b7c0ebcc","ce32db11","1969c25f","54f3037c","cb8d6e23","74234e98","b5bea41b","bf59de7c","1a656259","6f05504f","ef7402ce"]}
+      {"at":10,"hash":"ffbbc958ff87904af01df713ac4d1e74e77199ae96288705e0072777678a1ebc","fields":["80dbdf9e","4e074085","4e074085","de3ab95e","470e3ee5","e973b5f7","9b2f21f7","e4f7db64","54f3037c","d01acc30","74234e98","4f53cda1","74234e98","b5bea41b","5cf84bd7","5feceb66","db0fb2bf","a360748e"]},
+      {"at":20,"hash":"e602d57a1ec396c626c0d1745e192655239598fc8d863a32d3ed63ce3262db25","fields":["28055ecd","4e074085","4e074085","de3ab95e","51b880d2","b7c0ebcc","ce32db11","e4f7db64","54f3037c","d01acc30","74234e98","4f53cda1","74234e98","b5bea41b","94295ef5","1a656259","db0fb2bf","0c77ed34"]},
+      {"at":30,"hash":"80374977c3d13af960e24887ae2114a27ea28192dc4b3f2da926c9af2ed2836f","fields":["9bc10469","4e074085","4e074085","5cc8d1cb","5c87b81c","b7c0ebcc","ce32db11","e4f7db64","54f3037c","d01acc30","74234e98","4f53cda1","74234e98","b5bea41b","c8aa473a","1a656259","db0fb2bf","8a242e30"]},
+      {"at":40,"hash":"98dc6020d5f94d65a611bbd6efd70d5d9f0ca8f96826fe49aa58896ad2cb05fb","fields":["11659328","5feceb66","4e074085","5cc8d1cb","2d160055","b7c0ebcc","ce32db11","1969c25f","54f3037c","d01acc30","74234e98","4f53cda1","74234e98","b5bea41b","bf59de7c","1a656259","6f05504f","ef7402ce"]}
   ]
 }

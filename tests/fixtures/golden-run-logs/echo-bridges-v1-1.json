@@ -77,12 +77,12 @@
     ]
   },
   "checkpoints": [
-      {"at":10,"hash":"94381aed3521c31bd3ef5d7824e01bdf91e0e94c91d8a778c15c3c62e5c9e254","fields":["e79c85a2","4b227777","4a3bd47e","86e3aafd","395a0ae4","392902ea","65d821c1","cb8d6e23","74234e98","b5bea41b","5cf84bd7","5feceb66","db0fb2bf","a360748e"]},
-      {"at":20,"hash":"6d5fa69c2bcc6febf5d9a0a581f6db87261822edb7c3b28cd731873fccfb3712","fields":["4806c0de","4b227777","5ea4c579","68d38c6a","395a0ae4","392902ea","65d821c1","cb8d6e23","74234e98","b5bea41b","94295ef5","5feceb66","db0fb2bf","0c77ed34"]},
-      {"at":30,"hash":"6e578489493106cc924a08589ad13db9ca0481de801eea8f26cdb980b8fdb9da","fields":["0da9a2f4","4b227777","8ed4ed63","b7c0ebcc","5099b613","9ba9bd3a","f86ff70e","cb8d6e23","74234e98","b5bea41b","dbbe2867","9ae2bdd7","db0fb2bf","0f389017"]},
-      {"at":40,"hash":"39ae7481709bc41fa96f82fbd60439989a655ce5679bb371d8b48754f92da85a","fields":["dfdfb17d","4b227777","3206fb78","b7c0ebcc","5099b613","d3449ac5","f86ff70e","cb8d6e23","74234e98","b5bea41b","8ccda03b","9ae2bdd7","db0fb2bf","bf83dab1"]},
-      {"at":50,"hash":"fc9edb1588c41f1f684d894f0917dadd89aafcbec23d5f3ee8629488f7964bf1","fields":["df4a5b99","4b227777","ce8cfe91","b7c0ebcc","5099b613","25e921c9","f86ff70e","cb8d6e23","74234e98","b5bea41b","6d417f99","9ae2bdd7","db0fb2bf","c5f154fb"]},
-      {"at":60,"hash":"18b753d69b7d95f0cadab38fee703cacd0bae0619bed707dc043bc05bef696ec","fields":["a550d73f","4b227777","58b38a0f","271791db","637a3d80","4f53cda1","b26284c6","8b3c7db2","74234e98","b5bea41b","cfb5c71f","deeeb5df","db0fb2bf","cf1704af"]},
-      {"at":63,"hash":"7fb1e401ad75e92e81c323327d4d05937f777ff299ff6ec6bc485a4ffec7d780","fields":["92a68edd","4b227777","2f9032bd","b7c0ebcc","637a3d80","4f53cda1","b26284c6","8b3c7db2","74234e98","b5bea41b","9be727ec","7ffc2066","bdb49492","838cf7f2"]}
+      {"at":10,"hash":"f2dac4dce8cffa83a798a10f5c594225da2615d00a388c11e36f595f8490f9b8","fields":["e79c85a2","4b227777","4b227777","de3ab95e","4a3bd47e","86e3aafd","395a0ae4","392902ea","65d821c1","254afc06","74234e98","4f53cda1","74234e98","b5bea41b","5cf84bd7","5feceb66","db0fb2bf","a360748e"]},
+      {"at":20,"hash":"d03c624b31c0f9a69375233c82328e1dfa752c121ef76346cb6dec12d69dba8e","fields":["4806c0de","4b227777","4b227777","187e87df","5ea4c579","68d38c6a","395a0ae4","392902ea","65d821c1","254afc06","74234e98","4f53cda1","74234e98","b5bea41b","94295ef5","5feceb66","db0fb2bf","0c77ed34"]},
+      {"at":30,"hash":"c28c634b97f2c726b36e354468a41d694012437bdbff7bd737ac853a791c8c43","fields":["0da9a2f4","4b227777","4b227777","5cc8d1cb","8ed4ed63","b7c0ebcc","5099b613","9ba9bd3a","f86ff70e","254afc06","74234e98","4f53cda1","74234e98","b5bea41b","dbbe2867","9ae2bdd7","db0fb2bf","0f389017"]},
+      {"at":40,"hash":"ebc527888aae2d61f25217f34f9fed4768237cd30163a989a1b38d8d3e4add8e","fields":["dfdfb17d","4b227777","4b227777","187e87df","3206fb78","b7c0ebcc","5099b613","d3449ac5","f86ff70e","254afc06","74234e98","4f53cda1","74234e98","b5bea41b","8ccda03b","9ae2bdd7","db0fb2bf","bf83dab1"]},
+      {"at":50,"hash":"8096073688deeb5276fbd9cc1947e2d6811401b7c3fe116960fac75308222d1e","fields":["df4a5b99","4b227777","4b227777","6157fe4c","ce8cfe91","b7c0ebcc","5099b613","25e921c9","f86ff70e","254afc06","74234e98","4f53cda1","74234e98","b5bea41b","6d417f99","9ae2bdd7","db0fb2bf","c5f154fb"]},
+      {"at":60,"hash":"a980b163f442a921b1ebb682a2db82cd6f5dd2b5ca9fa55d286df7da3133364d","fields":["a550d73f","4b227777","4b227777","de3ab95e","58b38a0f","271791db","637a3d80","4f53cda1","b26284c6","0e08d67c","74234e98","4f53cda1","74234e98","b5bea41b","cfb5c71f","deeeb5df","db0fb2bf","cf1704af"]},
+      {"at":63,"hash":"cd2b3a828e6ac141e664288c1e18e0b463124f55b7010670f6f7fe1c4e736757","fields":["92a68edd","4b227777","4b227777","de3ab95e","2f9032bd","b7c0ebcc","637a3d80","4f53cda1","b26284c6","0e08d67c","74234e98","4f53cda1","74234e98","b5bea41b","9be727ec","7ffc2066","bdb49492","838cf7f2"]}
   ]
 }

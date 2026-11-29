@@ -202,7 +202,7 @@ describe("US-02 golden Run Action Logs", () => {
     expect(files).toEqual(generated.map((golden) => `${golden.name}.json`).sort());
     for (const golden of generated) {
       expect(formatGoldenLog(golden), golden.name).toBe(
-        readFileSync(`${FIXTURE_DIR}${golden.name}.json`, "utf8")
+        readFileSync(`${FIXTURE_DIR}${golden.name}.json`, "utf8").replace(/\r\n/g, "\n")
       );
     }
   });

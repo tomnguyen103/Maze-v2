@@ -1,5 +1,5 @@
 import { expect } from "vitest";
-import { applyAction, createRun } from "../../src/game/game-session.js";
+import { actionAdvancedRun, applyAction, createRun } from "../../src/game/game-session.js";
 import { normalizeKnownRunRuleset } from "../../src/game/run-ruleset.js";
 import {
   QUEST_LEVELS,
@@ -225,13 +225,16 @@ export function sweep(groups, seedsPerSize) {
 }
 
 /**
- * Real engine search for US-01. Each state is a Run that `applyAction` returns.
- * The search keeps the Wardens, so hunting, contact, and the Gate Warden
- * Challenge run as shipped. The caller gives the Explorer enough Vitality that
- * contact never defeats it: a defeat is not a trap. The state key leaves out
- * Warden positions, so each key follows the first path that reaches it. A Gate
- * Warden Challenge gets one correct answer, which is the shortest rescue. A Pulse turns the Tide, so the search expands it where Tide
- * Doors exist. A state that reaches no won state is a trap.
+ * Sampled engine cross-check for US-01. Each state is a Run that `applyAction`
+ * returns, and the search keeps the Wardens, so hunting, contact, and the Gate
+ * Warden Challenge run as shipped. The caller gives the Explorer enough Vitality
+ * that contact never defeats it: a defeat is not a trap. The state key leaves
+ * out Warden positions, Warden modes, and the last Move direction, so each key
+ * follows the first path that reaches it. The search therefore samples the
+ * reachable states and does not prove that none is trapped. A Gate Warden
+ * Challenge gets one correct answer, which is the shortest rescue. The search
+ * expands every Move, every Pulse, and every Ring Bell that spends a turn. A
+ * state that reaches no won state is a trap.
  *
  * @param {TestRun} start
  */
@@ -280,10 +283,11 @@ export function engineTrap(start) {
         direction: /** @type {import("../../src/game/game-session.js").Direction} */ (direction)
       })
     );
-    // Without Tide Doors a Pulse opens no path: it spends a Pulse and moves only removed Wardens.
-    return run.pulses > 0 && run.tideDoors.length > 0
-      ? [...moves, applyAction(run, { type: "pulse" })]
-      : moves;
+    const turns = /** @type {const} */ (["pulse", "ring-bell"])
+      .map((type) => /** @type {[string, TestRun]} */ ([type, applyAction(run, { type })]))
+      .filter(([type, next]) => actionAdvancedRun(run, next, { type }))
+      .map(([, next]) => next);
+    return [...moves, ...turns];
   };
   while (queue.length > 0) {
     const run = /** @type {TestRun} */ (queue.shift());

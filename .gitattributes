@@ -12,3 +12,7 @@
 # Vitest fails to parse a shebang line that ends in CRLF, so scripts that
 # tests import must check out with LF on every platform.
 scripts/*.mjs text eol=lf
+
+# The golden Run log test compares committed text, so the fixtures must
+# check out with LF on every platform.
+tests/fixtures/golden-run-logs/*.json text eol=lf

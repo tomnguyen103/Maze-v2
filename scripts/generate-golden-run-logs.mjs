@@ -117,6 +117,8 @@ export function projectRunState(run) {
   return {
     explorer: { row: run.explorer.row, col: run.explorer.col },
     vitality: run.explorer.vitality,
+    maxVitality: run.explorer.maxVitality,
+    lastDirection: run.lastDirection,
     revealed: [...run.revealed].sort(),
     pulses: { left: run.pulses, visible: [...run.pulseVisible].sort(), expiresAt: run.pulseExpiresAt },
     echoes: run.echoes.map((echo) => [echo.row, echo.col, echo.collected]),
@@ -126,9 +128,18 @@ export function projectRunState(run) {
       doors: run.tideDoors.map((door) => door.open),
       bells: run.signalBells.map((bell) => bell.spent)
     },
-    gate: { open: run.gate.open, sealed: run.gate.sealed ?? false },
+    gate: { row: run.gate.row, col: run.gate.col, open: run.gate.open, sealed: run.gate.sealed ?? false },
+    gateWarden: run.gateWarden ? { id: run.gateWarden.id, defeated: run.gateWarden.defeated } : null,
+    windways: run.windways.map((windway) => [
+      windway.source.row,
+      windway.source.col,
+      windway.destination.row,
+      windway.destination.col,
+      windway.direction
+    ]),
     challenge: run.challenge
       ? {
+          kind: run.challenge.kind,
           wardenId: run.challenge.wardenId,
           attempt: run.challenge.attempt,
           asked: run.challenge.question !== null,

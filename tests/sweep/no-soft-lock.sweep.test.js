@@ -42,14 +42,14 @@ describe("US-01 sweep: no trapped Labyrinth", () => {
   );
 });
 
-describe("US-01 sweep: real engine cross-check", () => {
+describe("US-01 sweep: sampled engine cross-check", () => {
   const revisions = [
     ...shippedConfigsBySize(getQuestRunRuleset),
     ...shippedConfigsBySize(getClassicRunRuleset)
   ];
 
   it.each([...new Set(revisions.map((group) => group.ruleset.revision))])(
-    "applyAction leaves no trapped state in %s for every configuration",
+    "the sampled engine cross-check finds no trapped state in %s for every configuration",
     (revision) => {
       const traps = revisions
         .filter((item) => item.ruleset.revision === revision)

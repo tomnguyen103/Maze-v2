@@ -121,14 +121,14 @@ describe("US-01 shortcut placement check", () => {
   });
 });
 
-describe("US-01 real engine cross-check", () => {
+describe("US-01 sampled engine cross-check", () => {
   const revisions = [
     ...shippedConfigsBySize(getQuestRunRuleset),
     ...shippedConfigsBySize(getClassicRunRuleset)
   ];
 
   it.each([...new Set(revisions.map((group) => group.ruleset.revision))])(
-    "US-01.1: applyAction leaves no trapped state in %s",
+    "US-01.1: the sampled engine cross-check finds no trapped state in %s",
     (revision) => {
       const results = engineSampleConfigs(
         revisions.filter((item) => item.ruleset.revision === revision)

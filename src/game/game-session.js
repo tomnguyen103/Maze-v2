@@ -352,6 +352,19 @@ export function createRun(requestedSeed, input = {}) {
 }
 
 /**
+ * An answer is correct only when it is a non-empty string equal to the Question answerId.
+ * @param {{ answerId: string }} question
+ * @param {unknown} answerId
+ */
+export function isCorrectAnswer(question, answerId) {
+  return (
+    typeof answerId === "string" &&
+    answerId !== "" &&
+    answerId === question.answerId
+  );
+}
+
+/**
  * Resolve one player intent into the next complete run state.
  *
  * @param {GameRun} run
@@ -500,11 +513,7 @@ export function applyAction(run, action) {
     run.challenge?.question
   ) {
     const question = run.challenge.question;
-    const correct =
-      typeof action.answerId === "string" &&
-      action.answerId !== "" &&
-      action.answerId === question.answerId;
-    if (!correct) {
+    if (!isCorrectAnswer(question, action.answerId)) {
       const vitality = Math.max(0, run.explorer.vitality - 1);
       if (vitality === 0) {
         return {

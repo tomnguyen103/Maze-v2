@@ -468,6 +468,37 @@ function reachGateWardenChallenge(controller) {
 }
 
 describe("Active Run Recovery", () => {
+  it("records each answer with the same rule as applyAction", () => {
+    const question = getBundledQuestion({
+      levelId: LOCATOR.levelId,
+      seed: LOCATOR.seed,
+      wardenId: 0,
+      attempt: 0,
+      labyrinthNumber: LOCATOR.labyrinthNumber,
+      questionOrdinal: 0
+    });
+    const wrongId = question.choices.find((choice) => choice.id !== question.answerId)?.id ?? "";
+    for (const [answerId, outcome] of [[question.answerId, "correct"], [wrongId, "wrong"]]) {
+      const storage = createMemoryStorage();
+      const controller = createActiveRunRecoveryController({ storage });
+      controller.begin(LOCATOR);
+      const base = initialRun();
+      const challenge = /** @type {ReturnType<typeof createRun>} */ (
+        /** @type {unknown} */ ({
+          ...base,
+          status: "challenge",
+          challenge: { kind: "warden", wardenId: 0, question: null, attempt: 0, feedback: null, hintRevealed: false }
+        })
+      );
+      const asked = durableTransition(controller, challenge, { type: "provide-question", question });
+      expect(asked.result).toEqual({ status: "saved" });
+      const answered = durableTransition(controller, asked.run, { type: "answer-question", answerId });
+      expect(answered.result).toEqual({ status: "saved" });
+      const stored = JSON.parse(storage.getItem(ACTIVE_RUN_RECOVERY_KEY) ?? "{}");
+      expect(stored.actions.at(-1).outcome).toBe(outcome);
+    }
+  });
+
   it("keeps an optional Quest identity bound through recovery", () => {
     const storage = createMemoryStorage();
     const questLocator = {
