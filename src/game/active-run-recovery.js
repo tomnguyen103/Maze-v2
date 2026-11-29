@@ -79,7 +79,30 @@ export function createActiveRunRecoveryController(options = {}) {
   }
   /** @type {RecoveryEnvelope | null} */
   let envelope = null;
-  let disabled = false;
+  let storageDisabled = false;
+
+  /**
+   * @param {ReturnType<typeof createRun>} previous
+   * @param {Parameters<typeof applyAction>[1]} action
+   * @param {ReturnType<typeof createRun>} next
+   */
+  function appendInMemoryAction(previous, action, next) {
+    if (!envelope || envelope.actions.length >= ACTIVE_RUN_RECOVERY_MAX_ACTIONS) {
+      return;
+    }
+    try {
+      const entry = recoveryEntry(previous, action, next);
+      if (entry) {
+        envelope = {
+          ...envelope,
+          actions: appendRecoveryEntry(envelope.actions, entry),
+          checkpoint: null
+        };
+      }
+    } catch {
+      // Malformed/non-normalizable actions cannot disable in-tab play.
+    }
+  }
 
   return {
     /**
@@ -91,26 +114,17 @@ export function createActiveRunRecoveryController(options = {}) {
       if (!identity) {
         throw new Error("Active Run Recovery needs a valid Run identity.");
       }
-      if (!storage) {
-        envelope = null;
-        disabled = true;
-        return { status: "unavailable", reason: "storage" };
-      }
-      if (
-        clearStored &&
-        !scrubActiveRunRecovery(storage)
-      ) {
-        envelope = null;
-        disabled = true;
-        return { status: "unavailable", reason: "storage" };
-      }
       envelope = {
         version: 1,
         identity,
         actions: [],
         checkpoint: null
       };
-      disabled = false;
+      if (!storage || (clearStored && !scrubActiveRunRecovery(storage))) {
+        storageDisabled = true;
+        return { status: "unavailable", reason: "storage" };
+      }
+      storageDisabled = false;
       return { status: "active" };
     },
 
@@ -120,7 +134,7 @@ export function createActiveRunRecoveryController(options = {}) {
      * @param {ReturnType<typeof createRun>} next
      */
     record(previous, action, next) {
-      if (!envelope || disabled) {
+      if (!envelope) {
         return { status: "inactive" };
       }
       if (next.status === "won" || next.status === "lost") {
@@ -136,14 +150,19 @@ export function createActiveRunRecoveryController(options = {}) {
           replay = null;
         }
         const cleared = scrubActiveRunRecovery(storage);
+        const alreadyDisabled = storageDisabled;
         envelope = null;
-        disabled = !cleared;
-        return cleared
+        storageDisabled = false;
+        return cleared || alreadyDisabled
           ? {
               status: "terminal",
               ...(replay ? { replay } : {})
             }
           : { status: "unavailable", reason: "storage" };
+      }
+      if (storageDisabled) {
+        appendInMemoryAction(previous, action, next);
+        return { status: "inactive" };
       }
       /** @type {RecoveryAction | null} */
       let entry;
@@ -164,23 +183,34 @@ export function createActiveRunRecoveryController(options = {}) {
         bounds = recoveryPayloadWithinBounds(candidate);
       } catch {
         scrubActiveRunRecovery(storage);
-        envelope = null;
-        disabled = true;
+        storageDisabled = true;
         return { status: "unavailable", reason: "serialization" };
       }
       if (!bounds.ok) {
         scrubActiveRunRecovery(storage);
-        envelope = null;
-        disabled = true;
+        storageDisabled = true;
+        envelope =
+          candidate.actions.length <= ACTIVE_RUN_RECOVERY_MAX_ACTIONS
+            ? { ...candidate, checkpoint: null }
+            : { ...envelope, checkpoint: null };
         return { status: "unavailable", reason: bounds.reason };
       }
       try {
         storage?.setItem(ACTIVE_RUN_RECOVERY_KEY, bounds.serialized);
-      } catch {
+      } catch (error) {
         scrubActiveRunRecovery(storage);
-        envelope = null;
-        disabled = true;
-        return { status: "unavailable", reason: "storage" };
+        storageDisabled = true;
+        envelope = { ...candidate, checkpoint: null };
+        const reason =
+          error &&
+          typeof error === "object" &&
+          (("name" in error &&
+            (error.name === "QuotaExceededError" ||
+              error.name === "NS_ERROR_DOM_QUOTA_REACHED")) ||
+            ("code" in error && (error.code === 22 || error.code === 1014)))
+            ? "quota"
+            : "storage";
+        return { status: "unavailable", reason };
       }
       envelope = candidate;
       return { status: "saved" };
@@ -225,7 +255,7 @@ export function createActiveRunRecoveryController(options = {}) {
         }
         const run = replayEnvelope(normalized);
         envelope = normalized;
-        disabled = false;
+        storageDisabled = false;
         return {
           status: "recovered",
           run:
@@ -243,7 +273,7 @@ export function createActiveRunRecoveryController(options = {}) {
     clear() {
       const cleared = scrubActiveRunRecovery(storage);
       envelope = null;
-      disabled = !cleared;
+      storageDisabled = !cleared;
       return cleared
         ? { status: "cleared" }
         : { status: "unavailable", reason: "storage" };

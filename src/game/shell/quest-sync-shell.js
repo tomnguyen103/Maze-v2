@@ -167,7 +167,8 @@ export function createQuestSyncShell(deps) {
    * @param {boolean} [startRecoveredRun]
    */
   function installCloudQuestProgress(progress, startRecoveredRun = true) {
-    const saved = saveQuestProgress(progress);
+    const questSave = saveQuestProgress(progress);
+    const saved = questSave.progress;
     setQuestProgress(saved);
     setCurrentLevel(getQuestLevel(saved.levelId));
     setCurrentLabyrinthNumber(saved.labyrinthNumber);
@@ -180,6 +181,14 @@ export function createQuestSyncShell(deps) {
     clearActiveRunLocator();
     if (elements.levelDialog.open) {
       elements.levelDialog.close();
+    }
+    if (!questSave.saved) {
+      const warning =
+        questSave.reason === "quota"
+          ? "Cloud Quest could not be saved locally because browser storage is full."
+          : "Cloud Quest could not be saved to this browser's storage.";
+      announce(warning);
+      showEvent(warning);
     }
     if (saved.complete) {
       setCompletedQuestIdle(true);

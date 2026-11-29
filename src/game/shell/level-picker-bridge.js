@@ -12,6 +12,7 @@ import {
   lazyShellView,
   loadShellWithFeedback,
   openDialog,
+  showEvent,
   updateInterface
 } from "./hud.js";
 import { beginActiveRunRecovery } from "./offline.js";
@@ -80,7 +81,8 @@ const createLoadedLevelPickerShell = (
     loadQuestContinuityController,
     openDialog,
     closeDialogs,
-    announce
+    announce,
+    showEvent
   });
 
 const loadLevelPickerShell = lazyShellView(

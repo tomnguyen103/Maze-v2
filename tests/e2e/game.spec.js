@@ -7721,3 +7721,177 @@ test("P1 class removal & terminal pause lock: renders explicit Class removal res
   await expect(page.locator("#result-dialog")).not.toBeVisible();
   await expect(page.locator("#pause-run")).toBeDisabled();
 });
+
+test("P2 storage quota warning & guest replay isolation across terminal wins (B-18, B-19, B-76)", async ({
+  page
+}) => {
+  await installSignedInQuestPlayer(page);
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "echo-maze:run-records:v1",
+      JSON.stringify([
+        {
+          elapsedMs: 12000,
+          moves: 18,
+          seed: "GUEST-SEED-76",
+          outcome: "escaped",
+          echoesCollected: 3,
+          replayOwnerId: "guest-replay",
+          replay: {
+            version: 1,
+            actions: [{ type: "move", direction: "right", elapsedMs: 120 }],
+            terminal: {
+              outcome: "escaped",
+              moves: 18,
+              elapsedMs: 12000,
+              echoesCollected: 3,
+              echoTotal: 3,
+              wardensDefeated: 0,
+              score: 650,
+              vitality: 3
+            }
+          }
+        }
+      ])
+    );
+  });
+
+  await page.goto(`/?seed=${WINNING_SEED}&level=trail-scout`);
+  await expectGameReady(page);
+
+  await page.locator("#records-button").click();
+  await expect(page.locator("#records-dialog")).toBeVisible();
+  await expect(
+    page.locator('#run-records button[data-seed="GUEST-SEED-76"][data-record-action="watch"]')
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#records-dialog")).not.toBeVisible();
+  await page.locator("#maze-canvas").focus();
+
+  await page.evaluate(() => {
+    const origSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (
+        key === "echo-maze:run-records:v1" ||
+        key === "echo-maze:quest-progress:v1"
+      ) {
+        throw Object.assign(new Error("QuotaExceededError"), {
+          name: "QuotaExceededError"
+        });
+      }
+      return origSetItem.call(this, key, value);
+    };
+  });
+
+  const getCurrentQuestion = await mockQuestionApi(page);
+  for (const direction of WINNING_PATH) {
+    await page.keyboard.press(KEY_BY_DIRECTION[direction]);
+    await answerCorrectlyIfChallenged(page, getCurrentQuestion);
+  }
+
+  const resultDialog = page.locator("#result-dialog");
+  await expect(resultDialog).toBeVisible();
+  const accessNote = page.locator("#result-access-note");
+  await expect(accessNote).toBeVisible();
+  await expect(accessNote).toContainText("browser storage is full");
+});
+
+test("P2 Challenge Escape during recovery & New Quest denied admission rollback on desktop and mobile (B-03, C1 follow-up)", async ({
+  page
+}, testInfo) => {
+  const isMobile = testInfo.project.name.includes("mobile");
+  if (!isMobile) {
+    await page.setViewportSize({ width: 390, height: 844 });
+  }
+  await installSignedInQuestPlayer(page);
+  await page.addInitScript(() => {
+    const deps = Reflect.get(window, "__echoMazePlayerDependencies");
+    if (deps && deps.client) {
+      deps.client.getRunAccessConfig = async () => ({
+        enforcementEnabled: true,
+        guestDemoEnforcementEnabled: true
+      });
+      deps.client.getRunAccess = async () => ({
+        state: "free",
+        freeRunsRemaining: 2
+      });
+      deps.client.authorizeRun = async (
+        /** @type {{ levelId?: string } | undefined} */ locator
+      ) =>
+        locator?.levelId === "bright-start"
+          ? { allowed: false, state: "membership-blocked", freeRunsRemaining: 0 }
+          : { allowed: true, state: "free", freeRunsRemaining: 2 };
+    }
+  });
+
+  let allowQuestionFetch = false;
+  await page.route("**/api/question**", async (route) => {
+    if (!allowQuestionFetch) {
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "unavailable" })
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ question: TEST_QUESTION, source: "bundled" })
+    });
+  });
+
+  await page.goto(`/?seed=${WINNING_SEED}&level=trail-scout`);
+  await expectGameReady(page);
+
+  await page.locator("#new-run").click();
+  await expect(page.locator("#level-dialog")).toBeVisible();
+  await goToLevelStep(page, 3);
+  const previousLocator = await page.evaluate(() =>
+    localStorage.getItem("echo-maze:active-run:v1")
+  );
+  await page.locator('#level-cards button[data-level="bright-start"]').click();
+
+  await expect(page.locator("#result-dialog")).toBeVisible();
+  await expect(page.locator("#run-state")).toHaveText("Paused");
+  const afterDenyLocator = await page.evaluate(() =>
+    localStorage.getItem("echo-maze:active-run:v1")
+  );
+  expect(afterDenyLocator).toBe(previousLocator);
+
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#result-dialog")).not.toBeVisible();
+  if (await page.locator("#level-dialog").isVisible()) {
+    await page.keyboard.press("Escape");
+  }
+  await page.locator("#pause-run").click();
+  await expect(page.locator("#run-state")).not.toHaveText("Paused");
+  await page.locator("#maze-canvas").focus();
+
+  // Hold /api/question open until after Escape cancels cleanly, avoiding unfulfilled promises at teardown.
+  let releaseStalledQuestion = /** @type {((value?: unknown) => void) | undefined} */ (
+    undefined
+  );
+  await page.unroute("**/api/question**");
+  await page.route("**/api/question**", async (route) => {
+    await new Promise((resolve) => {
+      releaseStalledQuestion = resolve;
+    });
+    await route.abort().catch(() => {});
+  });
+
+  for (const direction of WINNING_PATH) {
+    await page.keyboard.press(KEY_BY_DIRECTION[direction]);
+    if (await page.locator("#challenge-dialog").isVisible()) {
+      break;
+    }
+  }
+  await expect(page.locator("#challenge-dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  releaseStalledQuestion?.();
+  await expect(page.locator("#challenge-dialog")).not.toBeVisible();
+  await expect(page.locator("#pause-run")).toHaveText("Retry challenge");
+  await expect(page.locator("#pause-run")).toBeEnabled();
+  await expect(page.locator("#pause-run")).toBeFocused();
+  allowQuestionFetch = true;
+});

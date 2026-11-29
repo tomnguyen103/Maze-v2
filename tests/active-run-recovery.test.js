@@ -1576,4 +1576,65 @@ describe("Active Run Recovery", () => {
       /account|analytics|email|username|userId|displayName/i
     );
   });
+
+  it("preserves in-memory terminal replay after storage quota or size limits disable durable recovery (B-75)", () => {
+    const values = new Map();
+    let failWrites = false;
+    const storage = {
+      /** @param {string} key */
+      getItem: (key) => values.get(key) ?? null,
+      /** @param {string} key @param {string} val */
+      setItem: (key, val) => {
+        if (failWrites) {
+          throw Object.assign(new Error("QuotaExceededError"), {
+            name: "QuotaExceededError"
+          });
+        }
+        values.set(key, val);
+      },
+      /** @param {string} key */
+      removeItem: (key) => values.delete(key)
+    };
+    const controller = createActiveRunRecoveryController({ storage });
+    controller.begin(LOCATOR);
+
+    let run = initialRun();
+    const firstDir = firstLegalDirection(run);
+    ({ run } = durableTransition(controller, run, {
+      type: "move",
+      direction: firstDir
+    }));
+
+    failWrites = true;
+    const secondDir = firstLegalDirection(run);
+    const afterQuota = durableTransition(controller, run, {
+      type: "move",
+      direction: secondDir
+    });
+    run = afterQuota.run;
+    expect(afterQuota.result).toEqual({
+      status: "unavailable",
+      reason: "quota"
+    });
+    expect(storage.getItem(ACTIVE_RUN_RECOVERY_KEY)).toBeNull();
+
+    const wonRun = {
+      ...run,
+      status: /** @type {const} */ ("won"),
+      echoes: run.echoes.map((echo) => ({ ...echo, collected: true })),
+      gate: { ...run.gate, open: true, sealed: false },
+      score: 650
+    };
+    const terminalResult = controller.record(
+      run,
+      { type: "move", direction: firstLegalDirection(run) },
+      wonRun
+    );
+    expect(terminalResult.status).toBe("terminal");
+    if (!("replay" in terminalResult) || !terminalResult.replay) {
+      throw new Error("Expected terminal recovery result with replay.");
+    }
+    expect(terminalResult.replay.actions.length).toBeGreaterThanOrEqual(2);
+    expect(terminalResult.replay.terminal.outcome).toBe("escaped");
+  });
 });

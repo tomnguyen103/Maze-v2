@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  GUEST_REPLAY_OWNER_ID,
   hasRunReplayOwnerMismatch,
   loadBestRun,
   loadRunRecords,
@@ -63,7 +64,7 @@ describe("run record storage", () => {
       }
     };
 
-    const records = saveRunRecord(
+    const { records, saved } = saveRunRecord(
       {
         elapsedMs: 300,
         moves: 2,
@@ -78,6 +79,7 @@ describe("run record storage", () => {
       "user_alice"
     );
 
+    expect(saved).toBe(true);
     expect(records[0]?.replay).toEqual(replay);
     expect(records[0]?.replayOwnerId).toBe("user_alice");
     expect(records[0]?.questId).toBe("quest_replay_123");
@@ -92,7 +94,7 @@ describe("run record storage", () => {
 
   it("omits an unsafe Replay without blocking terminal Record storage", () => {
     const storage = createStorage();
-    const records = saveRunRecord(
+    const { records, saved } = saveRunRecord(
       {
         elapsedMs: 500,
         moves: 4,
@@ -114,6 +116,7 @@ describe("run record storage", () => {
       storage
     );
 
+    expect(saved).toBe(true);
     expect(records).toHaveLength(1);
     expect(records[0]).not.toHaveProperty("replay");
     expect(JSON.stringify(records)).not.toContain("selected-option");
@@ -205,7 +208,7 @@ describe("run record storage", () => {
 
     denyWrites = true;
     expect(scrubRunReplays(storage)).toBe(false);
-    const visible = saveRunRecord({
+    const { records: visible, saved, reason } = saveRunRecord({
       elapsedMs: 90,
       moves: 1,
       seed: "BOB-TRAIL",
@@ -215,6 +218,8 @@ describe("run record storage", () => {
       replay
     }, storage, "user_bob");
 
+    expect(saved).toBe(false);
+    expect(reason).toBe("storage");
     expect(visible.find((record) => record.seed === "ALICE-TRAIL"))
       .not.toHaveProperty("replay");
     expect(visible.find((record) => record.seed === "BOB-TRAIL")?.replay)
@@ -234,7 +239,7 @@ describe("run record storage", () => {
       },
       storage
     );
-    const records = saveRunRecord(
+    const { records } = saveRunRecord(
       {
         elapsedMs: 70000,
         moves: 90,
@@ -250,7 +255,7 @@ describe("run record storage", () => {
 
   it("preserves the Quest Level, Labyrinth Number, and total Echoes", () => {
     const storage = createStorage();
-    const records = saveRunRecord(
+    const { records } = saveRunRecord(
       {
         elapsedMs: 45000,
         moves: 55,
@@ -288,7 +293,7 @@ describe("run record storage", () => {
       },
       storage
     );
-    const records = saveRunRecord(
+    const { records } = saveRunRecord(
       {
         elapsedMs: 47000,
         moves: 57,
@@ -326,7 +331,11 @@ describe("run record storage", () => {
         },
         createStorage()
       )
-    ).toEqual([]);
+    ).toEqual({
+      records: [],
+      saved: false,
+      reason: "invalid"
+    });
   });
 
   it("ranks defeated attempts by Echo progress", () => {
@@ -341,7 +350,7 @@ describe("run record storage", () => {
       },
       storage
     );
-    const records = saveRunRecord(
+    const { records } = saveRunRecord(
       {
         elapsedMs: 50000,
         moves: 50,
@@ -396,7 +405,7 @@ describe("run record storage", () => {
     const storage = createStorage();
     saveRunRecord({ elapsedMs: 70000, moves: 90, seed: "SECOND" }, storage);
     saveRunRecord({ elapsedMs: 60000, moves: 100, seed: "FIRST-TIE" }, storage);
-    const records = saveRunRecord(
+    const { records } = saveRunRecord(
       { elapsedMs: 60000, moves: 80, seed: "FIRST" },
       storage
     );
@@ -437,7 +446,7 @@ describe("run record storage", () => {
       },
       storage
     );
-    const records = saveRunRecord(
+    const { records } = saveRunRecord(
       {
         elapsedMs: 90000,
         moves: 95,
@@ -468,7 +477,7 @@ describe("run record storage", () => {
       },
       storage
     );
-    const records = saveRunRecord(
+    const { records } = saveRunRecord(
       {
         elapsedMs: 90000,
         moves: 95,
@@ -556,21 +565,179 @@ describe("run record storage", () => {
     expect(loadRunRecords(storage)).toEqual([]);
   });
 
-  it("returns the ranked records when browser storage rejects a write", () => {
+  it("returns the ranked records and quota failure reason when browser storage rejects a write", () => {
+    const quotaError = Object.assign(new Error("Storage full"), {
+      name: "QuotaExceededError"
+    });
     const storage = {
       getItem: () => null,
       setItem: () => {
-        throw new Error("Storage unavailable");
+        throw quotaError;
       }
     };
     const candidate = { elapsedMs: 65000, moves: 70, seed: "OFFLINE" };
 
-    expect(saveRunRecord(candidate, storage)).toEqual([
-      {
-        ...candidate,
-        outcome: "escaped",
-        echoesCollected: 3
+    expect(saveRunRecord(candidate, storage)).toEqual({
+      records: [
+        {
+          ...candidate,
+          outcome: "escaped",
+          echoesCollected: 3
+        }
+      ],
+      saved: false,
+      reason: "quota"
+    });
+  });
+
+  it("survives a throwing global localStorage getter across all storage helpers (B-15)", () => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      get() {
+        throw Object.assign(new Error("Access denied"), { name: "SecurityError" });
       }
-    ]);
+    });
+
+    try {
+      expect(loadBestRun()).toBeNull();
+      expect(saveBestRun({ elapsedMs: 5000, moves: 8, seed: "BLOCKED" })).toEqual({
+        elapsedMs: 5000,
+        moves: 8,
+        seed: "BLOCKED"
+      });
+      expect(loadRunRecords()).toEqual([]);
+      expect(hasRunReplayOwnerMismatch("user_alice")).toBe(false);
+      expect(scrubRunReplays()).toBe(false);
+      expect(saveRunRecord({ elapsedMs: 5000, moves: 8, seed: "BLOCKED" })).toEqual({
+        records: [
+          {
+            elapsedMs: 5000,
+            moves: 8,
+            seed: "BLOCKED",
+            outcome: "escaped",
+            echoesCollected: 3
+          }
+        ],
+        saved: false,
+        reason: "storage"
+      });
+    } finally {
+      if (descriptor) {
+        Object.defineProperty(globalThis, "localStorage", descriptor);
+      } else {
+        Reflect.deleteProperty(globalThis, "localStorage");
+      }
+    }
+  });
+
+  it("retains late-Labyrinth Quest Records and Trails beyond top 5 for Watch Trail (B-16)", () => {
+    const storage = createStorage();
+    const replay = {
+      version: 1,
+      actions: [{ type: "move", direction: "right", elapsedMs: 120 }],
+      terminal: {
+        outcome: "escaped",
+        moves: 1,
+        elapsedMs: 120,
+        echoesCollected: 3,
+        echoTotal: 3,
+        wardensDefeated: 0,
+        score: 650,
+        vitality: 3
+      }
+    };
+    for (let labyrinthNumber = 1; labyrinthNumber <= 8; labyrinthNumber += 1) {
+      saveRunRecord(
+        {
+          elapsedMs: 10000 + labyrinthNumber * 5000,
+          moves: 20 + labyrinthNumber,
+          seed: `QUEST-LAB-${labyrinthNumber}`,
+          outcome: "escaped",
+          echoesCollected: 3,
+          questId: "quest_atlas_trail",
+          questLevelId: "trail-scout",
+          labyrinthNumber,
+          replay
+        },
+        storage,
+        "user_alice"
+      );
+    }
+
+    const retained = loadRunRecords(storage, "user_alice");
+    expect(retained.filter((record) => record.questId === "quest_atlas_trail")).toHaveLength(8);
+    expect(
+      retained.find((record) => record.labyrinthNumber === 8)?.replay
+    ).toEqual(replay);
+  });
+
+  it("keeps recent defeats even behind five escapes (B-17)", () => {
+    const storage = createStorage();
+    for (let index = 0; index < 5; index += 1) {
+      saveRunRecord(
+        {
+          elapsedMs: 20000 + index * 1000,
+          moves: 25 + index,
+          seed: `FAST-ESC-${index}`,
+          outcome: "escaped",
+          echoesCollected: 3
+        },
+        storage
+      );
+    }
+    saveRunRecord(
+      {
+        elapsedMs: 90000,
+        moves: 40,
+        seed: "RECENT-DEFEAT",
+        outcome: "defeated",
+        echoesCollected: 2
+      },
+      storage
+    );
+
+    const records = loadRunRecords(storage);
+    expect(records.find((record) => record.seed === "RECENT-DEFEAT")).toMatchObject({
+      seed: "RECENT-DEFEAT",
+      outcome: "defeated",
+      echoesCollected: 2
+    });
+  });
+
+  it("stamps guest Replays and hides them from signed-in Explorers (B-76)", () => {
+    const storage = createStorage();
+    const replay = {
+      version: 1,
+      actions: [{ type: "move", direction: "right", elapsedMs: 120 }],
+      terminal: {
+        outcome: "escaped",
+        moves: 1,
+        elapsedMs: 120,
+        echoesCollected: 3,
+        echoTotal: 3,
+        wardensDefeated: 0,
+        score: 650,
+        vitality: 3
+      }
+    };
+    const { records, saved } = saveRunRecord(
+      {
+        elapsedMs: 120,
+        moves: 1,
+        seed: "GUEST-SEED",
+        outcome: "escaped",
+        echoesCollected: 3,
+        replay
+      },
+      storage
+    );
+
+    expect(saved).toBe(true);
+    expect(records[0]?.replayOwnerId).toBe(GUEST_REPLAY_OWNER_ID);
+    expect(loadRunRecords(storage)[0]?.replay).toEqual(replay);
+    expect(loadRunRecords(storage, "user_alice")[0]).not.toHaveProperty("replay");
+    expect(hasRunReplayOwnerMismatch(null, storage)).toBe(false);
+    expect(hasRunReplayOwnerMismatch("user_alice", storage)).toBe(true);
   });
 });

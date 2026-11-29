@@ -209,7 +209,10 @@ function boot(now = () => 0) {
     renderer.render(shellState.run);
   });
 
-  shellState.runRecords = loadRunRecords();
+  shellState.runRecords = loadRunRecords(
+    undefined,
+    playerController.getAuthenticatedUserId()
+  );
   shellState.bestEscapeRecord = bestEscape(shellState.runRecords);
   shellState.lastTick = now();
   shellState.previousAuthUserId = playerController.getAuthenticatedUserId();
@@ -232,7 +235,7 @@ function boot(now = () => 0) {
     !shellState.mustChooseLevel &&
     !shellState.activeRunLocator?.pending
   ) {
-    shellState.questProgress = saveQuestProgress(shellState.questProgress);
+    shellState.questProgress = saveQuestProgress(shellState.questProgress).progress;
   }
 
   /** @param {boolean} [skipLifetimeReturn] true after a Lifetime view that never loaded */

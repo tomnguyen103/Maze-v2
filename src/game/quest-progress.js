@@ -176,16 +176,50 @@ export function rememberQuestion(
 }
 
 /**
- * @param {StorageLike | undefined} [storage]
+ * @param {StorageLike | null | undefined} storage
+ * @returns {StorageLike | null | undefined}
+ */
+function resolveStorage(storage) {
+  if (storage !== undefined) {
+    return storage;
+  }
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * @param {unknown} error
+ * @returns {"quota" | "storage"}
+ */
+function storageFailureReason(error) {
+  if (
+    error &&
+    typeof error === "object" &&
+    (("name" in error &&
+      (error.name === "QuotaExceededError" ||
+        error.name === "NS_ERROR_DOM_QUOTA_REACHED")) ||
+      ("code" in error && (error.code === 22 || error.code === 1014)))
+  ) {
+    return "quota";
+  }
+  return "storage";
+}
+
+/**
+ * @param {StorageLike | null | undefined} [storage]
  * @returns {QuestProgress | null}
  */
-export function loadQuestProgress(storage = globalThis.localStorage) {
-  if (!storage) {
+export function loadQuestProgress(storage) {
+  const resolvedStorage = resolveStorage(storage);
+  if (!resolvedStorage) {
     return null;
   }
   try {
     const progress = normalizeQuestProgress(
-      JSON.parse(storage.getItem(QUEST_PROGRESS_KEY) ?? "null")
+      JSON.parse(resolvedStorage.getItem(QUEST_PROGRESS_KEY) ?? "null")
     );
     return progress;
   } catch {
@@ -194,24 +228,35 @@ export function loadQuestProgress(storage = globalThis.localStorage) {
 }
 
 /**
+ * @typedef {{
+ *   progress: QuestProgress,
+ *   saved: boolean,
+ *   reason?: "quota" | "storage"
+ * }} SaveQuestProgressResult
+ *
  * @param {QuestProgress} progress
- * @param {StorageLike | undefined} [storage]
- * @returns {QuestProgress}
+ * @param {StorageLike | null | undefined} [storage]
+ * @returns {SaveQuestProgressResult}
  */
-export function saveQuestProgress(
-  progress,
-  storage = globalThis.localStorage
-) {
+export function saveQuestProgress(progress, storage) {
   const normalized = normalizeQuestProgress(progress);
   if (!normalized) {
     throw new Error("Cannot save invalid Quest Progress.");
   }
-  try {
-    storage?.setItem(QUEST_PROGRESS_KEY, JSON.stringify(normalized));
-  } catch {
-    return normalized;
+  const resolvedStorage = resolveStorage(storage);
+  if (!resolvedStorage) {
+    return { progress: normalized, saved: false, reason: "storage" };
   }
-  return normalized;
+  try {
+    resolvedStorage.setItem(QUEST_PROGRESS_KEY, JSON.stringify(normalized));
+  } catch (error) {
+    return {
+      progress: normalized,
+      saved: false,
+      reason: storageFailureReason(error)
+    };
+  }
+  return { progress: normalized, saved: true };
 }
 
 /** @param {unknown} value @returns {QuestProgress | null} */

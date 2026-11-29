@@ -52,7 +52,8 @@ const DEFAULT_PRACTICE_INTENTION = "explore";
  *   loadQuestContinuityController: (kind?: "initial" | "new-quest" | "terminal" | "online") => Promise<any>,
  *   openDialog: (dialog: HTMLDialogElement) => void,
  *   closeDialogs: (...dialogs: HTMLDialogElement[]) => void,
- *   announce: (message: string) => void
+ *   announce: (message: string) => void,
+ *   showEvent?: (message: string) => void
  * }} LevelPickerShellDependencies
  */
 
@@ -95,8 +96,22 @@ export function createLevelPickerShell(deps) {
     loadQuestContinuityController,
     openDialog,
     closeDialogs,
-    announce
+    announce,
+    showEvent
   } = deps;
+
+  /** @param {{ saved: boolean, reason?: "quota" | "storage" }} questSave */
+  function warnQuestSaveFailed(questSave) {
+    if (questSave.saved) {
+      return;
+    }
+    const warning =
+      questSave.reason === "quota"
+        ? "Quest progress could not be saved because browser storage is full."
+        : "Quest progress could not be saved to this browser's storage.";
+    announce(warning);
+    showEvent?.(warning);
+  }
 
   /**
    * The level dialog is one decision per step (HM-01): Practice Intention,
@@ -308,7 +323,8 @@ export function createLevelPickerShell(deps) {
       clearDeferredCloudQuest();
       clearFirstLightHandoff();
     }
-    const savedProgress = saveQuestProgress(nextProgress);
+    const questSave = saveQuestProgress(nextProgress);
+    const savedProgress = questSave.progress;
     setQuestProgress(savedProgress);
     void loadQuestContinuityController("new-quest").then(
       (controller) => controller?.queueBoundary(savedProgress) ?? false
@@ -317,6 +333,7 @@ export function createLevelPickerShell(deps) {
     window.history.replaceState({}, "", "/play");
     await beginActiveRunRecovery(locator);
     await startRun(locator);
+    warnQuestSaveFailed(questSave);
     return true;
   }
 
@@ -366,7 +383,8 @@ export function createLevelPickerShell(deps) {
     if (!(await authorizeRunLocator(locator))) {
       return false;
     }
-    const savedProgress = saveQuestProgress(nextProgress);
+    const questSave = saveQuestProgress(nextProgress);
+    const savedProgress = questSave.progress;
     setQuestProgress(savedProgress);
     void loadQuestContinuityController("new-quest").then(
       (controller) => controller?.queueBoundary(savedProgress) ?? false
@@ -374,6 +392,7 @@ export function createLevelPickerShell(deps) {
     window.history.replaceState({}, "", "/play");
     await beginActiveRunRecovery(locator);
     await startRun(locator);
+    warnQuestSaveFailed(questSave);
     return true;
   }
 
@@ -472,13 +491,11 @@ export function createLevelPickerShell(deps) {
         setMustChooseLevel(false);
         elements.levelDialog.close();
         canvas.focus({ preventScroll: true });
-      } else if (
-        resumeAfterLevelPicker &&
-        !elements.levelDialog.open &&
-        getRun().status === "paused"
-      ) {
-        togglePause?.();
-        if (getRun().status !== "paused") {
+      } else if (resumeAfterLevelPicker && !elements.levelDialog.open) {
+        if (!document.querySelector("dialog[open]") && getRun().status === "paused") {
+          togglePause?.();
+        }
+        if (getRun().status !== "paused" || document.querySelector("dialog[open]")) {
           resumeAfterLevelPicker = false;
         }
       }
@@ -488,10 +505,13 @@ export function createLevelPickerShell(deps) {
   });
   elements.levelDialog.addEventListener("close", () => {
     if (resumeAfterLevelPicker) {
-      if (getRun().status === "paused") {
+      if (
+        getRun().status === "paused" &&
+        !document.querySelector("dialog[open]")
+      ) {
         togglePause?.();
       }
-      if (getRun().status !== "paused") {
+      if (getRun().status !== "paused" || document.querySelector("dialog[open]")) {
         resumeAfterLevelPicker = false;
       }
     }
@@ -515,6 +535,8 @@ export function createLevelPickerShell(deps) {
         elements.pause.focus({ preventScroll: true });
       } else if (!elements.newRun.disabled) {
         elements.newRun.focus({ preventScroll: true });
+      } else {
+        canvas.focus({ preventScroll: true });
       }
     }
   });

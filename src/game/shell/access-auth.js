@@ -1,5 +1,5 @@
 import { applyAccessSettings, loadAccessSettings } from "../../player/access-settings.js";
-import { saveActiveRunLocator } from "../active-run-locator.js";
+import { clearActiveRunLocator, saveActiveRunLocator } from "../active-run-locator.js";
 import { clearPendingGuestDemo, markGuestDemoComplete, requiresDemoAccount } from "../demo-access.js";
 import { loadQuestProgress } from "../quest-progress.js";
 import { isAdmittedRunResume } from "../run-access.js";
@@ -175,19 +175,30 @@ const loadAccessSettingsOpener = lazyShellView(
 async function authorizeRunLocator(locator) {
   const previousLocator = shellState.activeRunLocator;
   const resumingAdmittedRun = isAdmittedRunResume(previousLocator, locator);
-  shellState.activeRunLocator = saveActiveRunLocator(
+  const startUserId = playerController.getAuthenticatedUserId();
+  const pendingLocator = saveActiveRunLocator(
     /** @type {Parameters<typeof saveActiveRunLocator>[0]} */ ({
       ...locator,
       pending: !resumingAdmittedRun
     })
   );
+  shellState.activeRunLocator = pendingLocator;
   let admitted = false;
   try {
     admitted = await canStartAnotherLabyrinth(locator, resumingAdmittedRun);
     return admitted;
   } finally {
-    if (!admitted && previousLocator && previousLocator.pending === false) {
-      shellState.activeRunLocator = saveActiveRunLocator(previousLocator);
+    if (
+      !admitted &&
+      playerController.getAuthenticatedUserId() === startUserId &&
+      shellState.activeRunLocator === pendingLocator
+    ) {
+      if (previousLocator) {
+        shellState.activeRunLocator = saveActiveRunLocator(previousLocator);
+      } else {
+        shellState.activeRunLocator = null;
+        clearActiveRunLocator();
+      }
     }
   }
 }
@@ -292,8 +303,15 @@ async function canStartAnotherLabyrinth(locator, resumingAdmittedRun = false) {
       accessBeforeStart.state === "free" &&
       accessBeforeStart.freeRunsRemaining === 1
     ) {
-      const shell = loadedLifetimeShell ?? (await loadLifetimeShell("; no Run was used"));
-      if (!(await shell?.confirmLastFreeRun())) {
+      const shell =
+        loadedLifetimeShell ??
+        (await loadShellWithFeedback(
+          null,
+          loadLifetimeShell,
+          "Lifetime Membership",
+          "; no Run was used"
+        ));
+      if (!shell || !(await shell.confirmLastFreeRun())) {
         return false;
       }
     }

@@ -6,7 +6,7 @@ import { loadRunRecords, scrubRunReplays } from "../storage.js";
 import { playAudio } from "./audio.js";
 import { canvas, elements } from "./elements.js";
 import { bestEscape, rulesetIdentityFromLocator } from "./helpers.js";
-import { announce, showEvent, updateInterface } from "./hud.js";
+import { announce, showEvent, updateInterface, warnStorageSaveFailed } from "./hud.js";
 import { currentLearningDeckOption, playerController } from "./player.js";
 import { readRequired, shellState } from "./state.js";
 
@@ -44,7 +44,11 @@ async function loadActiveRunRecoveryModule() {
     ).catch(() => null);
   }
   const module = await shellState.activeRunRecoveryModulePromise;
-  if (module && !shellState.activeRunRecoveryController) {
+  if (!module) {
+    shellState.activeRunRecoveryModulePromise = null;
+    return null;
+  }
+  if (!shellState.activeRunRecoveryController) {
     shellState.activeRunRecoveryController =
       module.createActiveRunRecoveryController();
   }
@@ -126,14 +130,19 @@ function loadClassExpeditionPlay() {
 /**
  * @param {boolean} [force]
  * @param {string} [prefix] The action status to speak in the same call.
+ * @param {string} [reason]
  */
-function reportActiveRunRecoveryUnavailable(force = false, prefix = "") {
+function reportActiveRunRecoveryUnavailable(force = false, prefix = "", reason = "") {
   if (shellState.activeRunRecoveryUnavailableReported && !force) {
     return;
   }
   shellState.activeRunRecoveryUnavailableReported = true;
   const message =
-    "Campfire Resume is unavailable for this Run. Current-tab play continues.";
+    reason === "action-limit"
+      ? "Campfire Resume limit (2,048 actions) reached; local recovery stopped. Current-tab play continues."
+      : reason === "size-limit"
+        ? "Campfire Resume size limit (256 KiB) reached; local recovery stopped. Current-tab play continues."
+        : "Campfire Resume is unavailable for this Run. Current-tab play continues.";
   announce(`${prefix} ${message}`.trim());
   showEvent(message);
 }
@@ -177,13 +186,13 @@ async function loadRecoveredRun(locator) {
     recovery.status === "invalid" ||
     recovery.status === "unavailable"
   ) {
-    reportActiveRunRecoveryUnavailable();
+    reportActiveRunRecoveryUnavailable(false, "", recovery.reason);
   }
   const nextRecovery = shellState.activeRunRecoveryController.begin(locator, {
     clearStored: true
   });
   if (nextRecovery.status === "unavailable") {
-    reportActiveRunRecoveryUnavailable();
+    reportActiveRunRecoveryUnavailable(false, "", nextRecovery.reason);
   }
   return null;
 }
@@ -272,9 +281,13 @@ function loadOfflineContinuityBridge() {
           ) {
             return;
           }
-          shellState.questProgress = saveQuestProgress(
+          const questSave = saveQuestProgress(
             rememberQuestion(shellState.questProgress, question.id, ordinal)
           );
+          shellState.questProgress = questSave.progress;
+          if (!questSave.saved) {
+            warnStorageSaveFailed(questSave.reason, "Quest progress");
+          }
           offlineDeps.transition({ type: "provide-question", question });
         },
         () => canvas.focus({ preventScroll: true }),
@@ -331,7 +344,10 @@ function clearActiveRunRecoveryForIdentityChange() {
     bridge.clearState({
       scrub: scrubRunReplays,
       refresh: () => {
-        shellState.runRecords = loadRunRecords();
+        shellState.runRecords = loadRunRecords(
+          undefined,
+          playerController.getAuthenticatedUserId()
+        );
         shellState.bestEscapeRecord = bestEscape(shellState.runRecords);
         if (elements.recordsDialog.open) {
           void offlineDeps.renderRunRecords();

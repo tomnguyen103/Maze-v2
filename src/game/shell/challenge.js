@@ -6,7 +6,7 @@ import { normalizeQuestion } from "../../questions/question-contract.js";
 import { activeRegionTheme } from "./audio.js";
 import { ensureDailyShell } from "./daily.js";
 import { canvas, elements } from "./elements.js";
-import { announce, openDialog, updateInterface } from "./hud.js";
+import { announce, openDialog, updateInterface, warnStorageSaveFailed } from "./hud.js";
 import {
   currentLearningDeckOption,
   recordCurrentSkip,
@@ -326,6 +326,7 @@ function hideSkipWarning() {
 }
 
 async function loadChallengeQuestion() {
+  const openedBeforeAwait = elements.challengeDialog.open;
   // Scoped to this Question: re-rendering the dialog must not drop the notice,
   // and the next Question must not repeat it.
   renderMixedTrailNotice("");
@@ -475,6 +476,7 @@ async function loadChallengeQuestion() {
     shellState.run.status !== "challenge" ||
     !shellState.run.challenge ||
     shellState.run.challenge.question ||
+    (openedBeforeAwait && !elements.challengeDialog.open) ||
     challengeSnapshot.seed !== shellState.run.seed ||
     challengeSnapshot.levelId !== shellState.currentLevel.id ||
     challengeSnapshot.labyrinthNumber !== shellState.currentLabyrinthNumber ||
@@ -492,9 +494,13 @@ async function loadChallengeQuestion() {
     return;
   }
 
-  shellState.questProgress = saveQuestProgress(
+  const questSave = saveQuestProgress(
     rememberQuestion(shellState.questProgress, acceptedQuestion.id, acceptedOrdinal)
   );
+  shellState.questProgress = questSave.progress;
+  if (!questSave.saved) {
+    warnStorageSaveFailed(questSave.reason, "Quest progress");
+  }
 
   elements.challengeSource.textContent = {
     bundled: "A trusty question card is ready."
@@ -533,6 +539,20 @@ function questionRequestIdentifier(request) {
 function initChallengeListeners() {
   elements.challengeDialog.addEventListener("cancel", (event) => {
     event.preventDefault();
+    if (!shellState.run.challenge?.question) {
+      elements.challengeDialog.close();
+    }
+  });
+  elements.challengeDialog.addEventListener("close", () => {
+    if (shellState.run.status === "challenge") {
+      shellState.questionRequestKey = "";
+      updateInterface();
+      if (!document.querySelector("dialog[open]")) {
+        (!elements.pause.disabled ? elements.pause : canvas).focus({
+          preventScroll: true
+        });
+      }
+    }
   });
   elements.challengeChoices.addEventListener("click", (event) => {
     const recoveryButton =

@@ -68,11 +68,12 @@ function lazyShellView(first, retry, name, onFail) {
  *
  * @template T
  * @param {HTMLElement | null} trigger
- * @param {(options?: { label?: string, onFail?: (retrying: boolean) => void }) => Promise<T | null>} load
+ * @param {(options?: { label?: string, note?: string, onFail?: (retrying: boolean) => void }) => Promise<T | null>} load
  * @param {string} label
+ * @param {string} [note]
  * @returns {Promise<T | null>}
  */
-async function loadShellWithFeedback(trigger, load, label) {
+async function loadShellWithFeedback(trigger, load, label, note = "") {
   trigger?.setAttribute("aria-busy", "true");
   showEvent(`Loading ${label}…`);
   let failedHere = false;
@@ -80,18 +81,39 @@ async function loadShellWithFeedback(trigger, load, label) {
   try {
     const shell = await load({
       label,
+      note,
       onFail: (wasRetrying) => {
         failedHere = true;
         retrying = wasRetrying;
       }
     });
     if (!shell && failedHere) {
-      showEvent(formatShellUnavailable(label, retrying));
+      showEvent(formatShellUnavailable(label, retrying, note));
     }
     return shell;
   } finally {
     trigger?.removeAttribute("aria-busy");
   }
+}
+
+/**
+ * @param {"quota" | "storage" | "invalid" | undefined} reason
+ * @param {string} [subject]
+ */
+function formatStorageSaveWarning(reason, subject = "Device progress") {
+  return reason === "quota"
+    ? `${subject} could not be saved because browser storage is full.`
+    : `${subject} could not be saved to this browser's storage.`;
+}
+
+/**
+ * @param {"quota" | "storage" | "invalid" | undefined} reason
+ * @param {string} [subject]
+ */
+function warnStorageSaveFailed(reason, subject) {
+  const message = formatStorageSaveWarning(reason, subject);
+  announce(message);
+  showEvent(message);
 }
 
 function returnToQuest() {
@@ -395,6 +417,7 @@ export {
   clearPlaySeed,
   clearResultCard,
   closeDialogs,
+  formatStorageSaveWarning,
   lazyShellView,
   loadShellWithFeedback,
   openDialog,
@@ -404,5 +427,6 @@ export {
   returnToQuest,
   setSimpleResultCard,
   showEvent,
-  updateInterface
+  updateInterface,
+  warnStorageSaveFailed
 };

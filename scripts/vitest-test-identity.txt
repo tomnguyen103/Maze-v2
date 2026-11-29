@@ -98,6 +98,7 @@ tests/active-run-recovery.test.js > Active Run Recovery ignores blocked and no-o
 tests/active-run-recovery.test.js > Active Run Recovery keeps an optional Quest identity bound through recovery
 tests/active-run-recovery.test.js > Active Run Recovery pins the exact reviewed Question and Hint state without a provider
 tests/active-run-recovery.test.js > Active Run Recovery preserves exact Region rules through recovery reconstruction
+tests/active-run-recovery.test.js > Active Run Recovery preserves in-memory terminal replay after storage quota or size limits disable durable recovery (B-75)
 tests/active-run-recovery.test.js > Active Run Recovery reconstructs the Gate Warden seal and defeat state
 tests/active-run-recovery.test.js > Active Run Recovery reconstructs the exact opened Echo Bridge pair in a retained Replay
 tests/active-run-recovery.test.js > Active Run Recovery reconstructs wrong answers, replacements, both Skips, and Warden defeat
@@ -2002,6 +2003,7 @@ tests/quest-progress.test.js > Quest Progress persists and restores active Quest
 tests/quest-progress.test.js > Quest Progress rejects unpublished or mismatched version-2 Deck identities
 tests/quest-progress.test.js > Quest Progress remembers each accepted Question and rejects repetition
 tests/quest-progress.test.js > Quest Progress remembers every generated map and rejects Quest repeats
+tests/quest-progress.test.js > Quest Progress reports quota or blocked storage status from saveQuestProgress without throwing (B-15, B-18)
 tests/quest-progress.test.js > Quest Progress restores completed Quest Progress until a new Quest is started
 tests/quest-progress.test.js > Quest Progress starts a twenty-Labyrinth Quest at the selected Quest Level
 tests/question-bank-admin.test.js > question bank admin writes blocks a Lens copied from a different Reviewed Question Revision
@@ -2355,6 +2357,11 @@ tests/shell-p1-input-timers.test.js > P1a input guards (B-01, B-26, B-102) permi
 tests/shell-p1-input-timers.test.js > P1a input guards (B-01, B-26, B-102) tracks a single primary pointerId and clears it on pointercancel (B-102)
 tests/shell-p1-input-timers.test.js > P1a timer & announcements (B-90, B-101, B-103, B-105) clears Echo Lens and joins same-task announcements in startRun (B-101, B-105)
 tests/shell-p1-input-timers.test.js > P1a timer & announcements (B-90, B-101, B-103, B-105) updates time only when visible second changes, stops rAF while paused, and preserves full active deltaMs (B-90, B-103)
+tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts displays quota warning inside #result-dialog when local storage rejects record/quest saves (B-18, B-19)
+tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts does not resume paused Run from #level-dialog when another modal dialog stays open and falls back to canvas focus (C1 follow-up)
+tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts lets Escape cancel an unanswered Challenge during Retry question and ignores late post-await fetch resolutions (C1 follow-up)
+tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts retries loading active-run-recovery after an import rejection (B-74) and surfaces limit reason warnings cleanly (B-75)
+tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts rolls back !previousLocator on denied admission, avoids overwriting mid-await locator/auth changes, and gives feedback on freeRunsRemaining === 1 chunk failure (B-03)
 tests/shell-state.test.js > shellState US-01.1 keeps zero top-level let bindings in src/main.js
 tests/shell-state.test.js > shellState US-01.2 readRequired throws on null or undefined and returns set or falsy valid values
 tests/storage.test.js > best run storage ignores malformed stored data
@@ -2362,6 +2369,7 @@ tests/storage.test.js > best run storage keeps the faster completed passage
 tests/storage.test.js > run record storage ignores malformed record data
 tests/storage.test.js > run record storage keeps a previous owner's Replay hidden when scrub and save writes fail
 tests/storage.test.js > run record storage keeps only the better result for the same seed
+tests/storage.test.js > run record storage keeps recent defeats even behind five escapes (B-17)
 tests/storage.test.js > run record storage keeps the five best runs
 tests/storage.test.js > run record storage keeps the same seed as separate records on different Labyrinths
 tests/storage.test.js > run record storage keeps the same seed as separate records on different Quest Levels
@@ -2376,8 +2384,11 @@ tests/storage.test.js > run record storage ranks defeated attempts by Echo progr
 tests/storage.test.js > run record storage rejects a Record with an impossible Region and ruleset pair
 tests/storage.test.js > run record storage replaces a defeated seed with its later escape
 tests/storage.test.js > run record storage retains a bounded Replay atomically with its Run Record
-tests/storage.test.js > run record storage returns the ranked records when browser storage rejects a write
+tests/storage.test.js > run record storage retains late-Labyrinth Quest Records and Trails beyond top 5 for Watch Trail (B-16)
+tests/storage.test.js > run record storage returns the ranked records and quota failure reason when browser storage rejects a write
 tests/storage.test.js > run record storage scrubs account-context Replay details without deleting old Records
+tests/storage.test.js > run record storage stamps guest Replays and hides them from signed-in Explorers (B-76)
+tests/storage.test.js > run record storage survives a throwing global localStorage getter across all storage helpers (B-15)
 tests/stripe-lifetime.test.js > Stripe lifetime adapter US-02.2 reports the cumulative refunded cents of a partial refund
 tests/stripe-lifetime.test.js > Stripe lifetime adapter US-03.1 verifies a live-mode PaymentIntent when the mode is live
 tests/stripe-lifetime.test.js > Stripe lifetime adapter US-03.2 rejects a PaymentIntent whose livemode disagrees with the test mode

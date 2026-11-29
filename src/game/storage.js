@@ -4,6 +4,42 @@ import { normalizeRunReplay } from "./run-replay-contract.js";
 const BEST_RUN_KEY = "echo-maze:best-run:v1";
 const RUN_RECORDS_KEY = "echo-maze:run-records:v1";
 const RUN_RECORD_LIMIT = 5;
+const QUEST_RECORD_LIMIT = 20;
+const RETAINED_QUEST_LIMIT = 2;
+export const GUEST_REPLAY_OWNER_ID = "guest-replay";
+
+/**
+ * @param {StorageLike | null | undefined} storage
+ * @returns {StorageLike | null | undefined}
+ */
+function resolveStorage(storage) {
+  if (storage !== undefined) {
+    return storage;
+  }
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * @param {unknown} error
+ * @returns {"quota" | "storage"}
+ */
+function storageFailureReason(error) {
+  if (
+    error &&
+    typeof error === "object" &&
+    (("name" in error &&
+      (error.name === "QuotaExceededError" ||
+        error.name === "NS_ERROR_DOM_QUOTA_REACHED")) ||
+      ("code" in error && (error.code === 22 || error.code === 1014)))
+  ) {
+    return "quota";
+  }
+  return "storage";
+}
 
 /**
  * @typedef {{ elapsedMs: number, moves: number, seed: string }} BestRun
@@ -39,16 +75,17 @@ const RUN_RECORD_LIMIT = 5;
  */
 
 /**
- * @param {StorageLike | undefined} [storage]
+ * @param {StorageLike | null | undefined} [storage]
  * @returns {BestRun | null}
  */
-export function loadBestRun(storage = globalThis.localStorage) {
-  if (!storage) {
+export function loadBestRun(storage) {
+  const resolvedStorage = resolveStorage(storage);
+  if (!resolvedStorage) {
     return null;
   }
 
   try {
-    const parsed = JSON.parse(storage.getItem(BEST_RUN_KEY) ?? "null");
+    const parsed = JSON.parse(resolvedStorage.getItem(BEST_RUN_KEY) ?? "null");
     if (!isBestRun(parsed)) {
       return null;
     }
@@ -64,11 +101,12 @@ export function loadBestRun(storage = globalThis.localStorage) {
 
 /**
  * @param {BestRun} candidate
- * @param {StorageLike | undefined} [storage]
+ * @param {StorageLike | null | undefined} [storage]
  * @returns {BestRun}
  */
-export function saveBestRun(candidate, storage = globalThis.localStorage) {
-  const current = loadBestRun(storage);
+export function saveBestRun(candidate, storage) {
+  const resolvedStorage = resolveStorage(storage);
+  const current = loadBestRun(resolvedStorage);
   const normalizedCandidate = {
     elapsedMs: candidate.elapsedMs,
     moves: candidate.moves,
@@ -83,7 +121,7 @@ export function saveBestRun(candidate, storage = globalThis.localStorage) {
       : normalizedCandidate;
 
   try {
-    storage?.setItem(BEST_RUN_KEY, JSON.stringify(best));
+    resolvedStorage?.setItem(BEST_RUN_KEY, JSON.stringify(best));
   } catch {
     return best;
   }
@@ -91,15 +129,15 @@ export function saveBestRun(candidate, storage = globalThis.localStorage) {
 }
 
 /**
- * @param {StorageLike | undefined} [storage]
+ * @param {StorageLike | null | undefined} [storage]
  * @param {string | null} [replayOwnerId]
  * @returns {RunRecord[]}
  */
-export function loadRunRecords(
-  storage = globalThis.localStorage,
-  replayOwnerId = null
-) {
-  return projectRunRecords(loadStoredRunRecords(storage), replayOwnerId);
+export function loadRunRecords(storage, replayOwnerId = null) {
+  return projectRunRecords(
+    loadStoredRunRecords(resolveStorage(storage)),
+    replayOwnerId
+  );
 }
 
 /**
@@ -107,12 +145,13 @@ export function loadRunRecords(
  * @param {string | null} replayOwnerId
  */
 function projectRunRecords(records, replayOwnerId) {
+  const effectiveOwnerId = replayOwnerId ?? GUEST_REPLAY_OWNER_ID;
   return records.map((record) => {
-    if (
-      !record.replay ||
-      !record.replayOwnerId ||
-      record.replayOwnerId === replayOwnerId
-    ) {
+    if (!record.replay) {
+      return record;
+    }
+    const recordOwnerId = record.replayOwnerId ?? GUEST_REPLAY_OWNER_ID;
+    if (recordOwnerId === effectiveOwnerId) {
       return record;
     }
     const retained = { ...record };
@@ -124,22 +163,21 @@ function projectRunRecords(records, replayOwnerId) {
 
 /**
  * @param {string | null} replayOwnerId
- * @param {StorageLike | undefined} [storage]
+ * @param {StorageLike | null | undefined} [storage]
  */
-export function hasRunReplayOwnerMismatch(
-  replayOwnerId,
-  storage = globalThis.localStorage
-) {
-  return loadStoredRunRecords(storage).some(
-    (record) =>
-      Boolean(record.replay) &&
-      Boolean(record.replayOwnerId) &&
-      record.replayOwnerId !== replayOwnerId
-  );
+export function hasRunReplayOwnerMismatch(replayOwnerId, storage) {
+  const effectiveOwnerId = replayOwnerId ?? GUEST_REPLAY_OWNER_ID;
+  return loadStoredRunRecords(resolveStorage(storage)).some((record) => {
+    if (!record.replay) {
+      return false;
+    }
+    const recordOwnerId = record.replayOwnerId ?? GUEST_REPLAY_OWNER_ID;
+    return recordOwnerId !== effectiveOwnerId;
+  });
 }
 
 /**
- * @param {StorageLike | undefined} storage
+ * @param {StorageLike | null | undefined} storage
  * @returns {RunRecord[]}
  */
 function loadStoredRunRecords(storage) {
@@ -169,51 +207,85 @@ function loadStoredRunRecords(storage) {
 }
 
 /**
+ * @typedef {{
+ *   records: RunRecord[],
+ *   saved: boolean,
+ *   reason?: "quota" | "storage" | "invalid"
+ * }} SaveRunRecordResult
+ *
  * @param {RunRecordCandidate} candidate
- * @param {StorageLike | undefined} [storage]
+ * @param {StorageLike | null | undefined} [storage]
  * @param {string | null} [replayOwnerId]
- * @returns {RunRecord[]}
+ * @returns {SaveRunRecordResult}
  */
-export function saveRunRecord(
-  candidate,
-  storage = globalThis.localStorage,
-  replayOwnerId = null
-) {
-  const normalized = normalizeRunRecord(candidate);
-  const records = rankRunRecords([
-    ...loadStoredRunRecords(storage),
-    ...(normalized ? [normalized] : [])
-  ]);
+export function saveRunRecord(candidate, storage, replayOwnerId = null) {
+  const resolvedStorage = resolveStorage(storage);
+  const existing = loadStoredRunRecords(resolvedStorage);
+  const effectiveCandidate =
+    candidate &&
+    typeof candidate === "object" &&
+    candidate.replay &&
+    candidate.replayOwnerId === undefined
+      ? { ...candidate, replayOwnerId: replayOwnerId ?? GUEST_REPLAY_OWNER_ID }
+      : candidate;
+  const normalized = normalizeRunRecord(effectiveCandidate);
+  if (!normalized) {
+    return {
+      records: projectRunRecords(existing, replayOwnerId),
+      saved: false,
+      reason: "invalid"
+    };
+  }
+  const records = rankRunRecords([...existing, normalized]);
+
+  if (!resolvedStorage) {
+    return {
+      records: projectRunRecords(records, replayOwnerId),
+      saved: false,
+      reason: "storage"
+    };
+  }
 
   try {
-    storage?.setItem(RUN_RECORDS_KEY, JSON.stringify(records));
-  } catch {
-    return projectRunRecords(records, replayOwnerId);
+    resolvedStorage.setItem(RUN_RECORDS_KEY, JSON.stringify(records));
+  } catch (error) {
+    return {
+      records: projectRunRecords(records, replayOwnerId),
+      saved: false,
+      reason: storageFailureReason(error)
+    };
   }
 
   const bestEscape = records.find((record) => record.outcome === "escaped");
   if (bestEscape) {
-    saveBestRun(bestEscape, storage);
+    saveBestRun(bestEscape, resolvedStorage);
   }
-  return projectRunRecords(records, replayOwnerId);
+  return {
+    records: projectRunRecords(records, replayOwnerId),
+    saved: true
+  };
 }
 
 /**
  * Removes detailed local Replay data while preserving the retained Record list.
- * @param {StorageLike | undefined} [storage]
+ * @param {StorageLike | null | undefined} [storage]
  */
-export function scrubRunReplays(storage = globalThis.localStorage) {
-  const records = loadStoredRunRecords(storage).map((record) => {
+export function scrubRunReplays(storage) {
+  const resolvedStorage = resolveStorage(storage);
+  if (!resolvedStorage) {
+    return false;
+  }
+  const records = loadStoredRunRecords(resolvedStorage).map((record) => {
     const retained = { ...record };
     delete retained.replay;
     delete retained.replayOwnerId;
     return retained;
   });
   try {
-    storage?.setItem(RUN_RECORDS_KEY, JSON.stringify(records));
-    const bestRun = loadBestRun(storage);
+    resolvedStorage.setItem(RUN_RECORDS_KEY, JSON.stringify(records));
+    const bestRun = loadBestRun(resolvedStorage);
     if (bestRun) {
-      storage?.setItem(BEST_RUN_KEY, JSON.stringify(bestRun));
+      resolvedStorage.setItem(BEST_RUN_KEY, JSON.stringify(bestRun));
     }
     return true;
   } catch {
@@ -351,8 +423,17 @@ function normalizeRunRecord(value) {
 function rankRunRecords(records) {
   /** @type {Map<string, RunRecord>} */
   const bestByQuest = new Map();
+  /** @type {string[]} */
+  const recentQuestIds = [];
 
   for (const record of records) {
+    if (record.questId) {
+      const existingIndex = recentQuestIds.indexOf(record.questId);
+      if (existingIndex !== -1) {
+        recentQuestIds.splice(existingIndex, 1);
+      }
+      recentQuestIds.push(record.questId);
+    }
     const ruleset = normalizeRunRuleset(
       record.atlasRegionId !== undefined ||
         record.rulesetRevision !== undefined
@@ -373,9 +454,49 @@ function rankRunRecords(records) {
     }
   }
 
-  return [...bestByQuest.values()]
+  const deduped = [...bestByQuest.values()];
+  const activeQuestIds = new Set(recentQuestIds.slice(-RETAINED_QUEST_LIMIT));
+  /** @type {Map<string, RunRecord>} */
+  const questEscapes = new Map();
+  /** @type {RunRecord[]} */
+  const unscopedEscapes = [];
+  /** @type {RunRecord[]} */
+  const defeats = [];
+
+  for (const record of deduped) {
+    if (record.outcome === "defeated") {
+      defeats.push(record);
+      continue;
+    }
+    if (!record.questId) {
+      unscopedEscapes.push(record);
+      continue;
+    }
+    if (!activeQuestIds.has(record.questId)) {
+      continue;
+    }
+    const slot = `${record.questId}:${record.questLevelId ?? "trail-scout"}:${record.labyrinthNumber ?? 1}`;
+    const existing = questEscapes.get(slot);
+    if (!existing || compareRuns(record, existing) < 0) {
+      questEscapes.set(slot, record);
+    }
+  }
+
+  const retainedQuestEscapes = [...questEscapes.values()]
+    .sort((left, right) => {
+      if (left.questId === right.questId) {
+        return compareRuns(left, right);
+      }
+      return recentQuestIds.indexOf(right.questId ?? "") - recentQuestIds.indexOf(left.questId ?? "");
+    })
+    .slice(0, RETAINED_QUEST_LIMIT * QUEST_RECORD_LIMIT);
+
+  return [
+    ...retainedQuestEscapes,
+    ...unscopedEscapes.sort(compareRuns).slice(0, RUN_RECORD_LIMIT)
+  ]
     .sort(compareRuns)
-    .slice(0, RUN_RECORD_LIMIT);
+    .concat(defeats.slice(-RUN_RECORD_LIMIT).sort(compareRuns));
 }
 
 /**
