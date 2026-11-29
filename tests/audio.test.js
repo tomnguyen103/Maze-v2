@@ -335,4 +335,60 @@ describe("EchoAudio reliability and fallbacks", () => {
     await expect(fallbackAudio.toggle()).resolves.toBe(true);
     expect(fallbackAudio.available).toBe(true);
   });
+
+  it("cancels a pending enable() when disable() is called mid-resume (B-65, B-66)", async () => {
+    /** @type {() => void} */
+    let releaseResume = () => {};
+    let suspended = false;
+    class PendingResumeAudioContext {
+      state = "suspended";
+      currentTime = 0;
+      destination = {};
+      createOscillator() {
+        return {
+          type: "sine",
+          frequency: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn()
+        };
+      }
+      createGain() {
+        return {
+          gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+          connect: vi.fn(),
+          disconnect: vi.fn()
+        };
+      }
+      resume = vi.fn(
+        () =>
+          new Promise((resolve) => {
+            releaseResume = () => {
+              this.state = "running";
+              resolve(undefined);
+            };
+          })
+      );
+      suspend = vi.fn(async () => {
+        suspended = true;
+        this.state = "suspended";
+      });
+    }
+    vi.stubGlobal("AudioContext", PendingResumeAudioContext);
+    const audio = new EchoAudio();
+
+    const enablePromise = audio.enable();
+    const disablePromise = audio.disable();
+    releaseResume();
+    const [enableResult, disableResult] = await Promise.all([
+      enablePromise,
+      disablePromise
+    ]);
+
+    expect(enableResult).toBe(false);
+    expect(disableResult).toBe(false);
+    expect(audio.enabled).toBe(false);
+    expect(suspended).toBe(true);
+  });
 });

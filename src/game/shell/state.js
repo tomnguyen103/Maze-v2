@@ -18,6 +18,7 @@ export const shellState = {
   // Audio, theme, and frame loop (S1b)
   audio: /** @type {EchoAudio | null} */ (null),
   audioPromise: /** @type {Promise<EchoAudio> | null} */ (null),
+  soundPreference: false,
   ambientRegionId: "",
   ambientActive: false,
   regionThemeLookup: /** @type {RegionThemeLookup | null} */ (null),

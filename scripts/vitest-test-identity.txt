@@ -225,6 +225,7 @@ tests/admin-store.test.js > admin store surfaces when the Explorer directory is 
 tests/app-start-gameplay.test.js > startGameplay US-04.1 logs the board token error when the gameplay start fails
 tests/audio.test.js > EchoAudio ambient Region layer starts only after opt-in and stops for pause, tab hiding, or Sound Off
 tests/audio.test.js > EchoAudio directional Cue voice pans and detunes a voiced Cue, and leaves a plain Cue unpanned (A-15)
+tests/audio.test.js > EchoAudio reliability and fallbacks cancels a pending enable() when disable() is called mid-resume (B-65, B-66)
 tests/audio.test.js > EchoAudio reliability and fallbacks coalesces concurrent toggle() calls so double clicks toggle once (B-66)
 tests/audio.test.js > EchoAudio reliability and fallbacks falls back to webkitAudioContext and reports unavailable when neither exists (B-68)
 tests/audio.test.js > EchoAudio reliability and fallbacks ramps ambient gain down and suspends AudioContext when toggled off (B-67)
@@ -1160,6 +1161,7 @@ tests/journal-continuity.test.js > Lantern Journal continuity reports when a new
 tests/journal-continuity.test.js > Lantern Journal continuity reports when an unchanged cloud Journal cannot persist locally
 tests/journal-continuity.test.js > Lantern Journal continuity stops Journal cloud retries after a deleted-account response
 tests/journal-continuity.test.js > Lantern Journal continuity treats a recovered pending-clear marker as newer than stale local events
+tests/landing-controller.test.js > Landing controller P3 fixes re-syncs account presentation when onChange fires mid-profile fetch, clears aria-busy on failure, and keeps configured sign-in clickable for retry
 tests/landing-controller.test.js > Landing controller P3 fixes sets clerkReady only after initialize() succeeds and avoids racing concurrent sign-in clicks (B-78)
 tests/landing-controller.test.js > Landing controller P3 fixes shows Continue Quest only when stored Quest progress is incomplete (B-77)
 tests/lantern-journal.test.js > Lantern Journal aggregates repeated outcomes deterministically by learning objective
@@ -1908,6 +1910,7 @@ tests/provision-audit-runtime-role.test.js > audit runtime-role provisioning ref
 tests/provision-audit-runtime-role.test.js > audit runtime-role provisioning rejects unsafe role identifiers without opening a connection
 tests/provision-audit-runtime-role.test.js > audit runtime-role provisioning rolls back when the post-grant privilege proof is unsafe
 tests/quest-atlas-view.test.js > Echo Atlas view disables zoom limits and Center Current when no landmark is current
+tests/quest-atlas-view.test.js > Echo Atlas view ignores disabled or closed-dialog returnFocus targets and falls back safely on close
 tests/quest-atlas-view.test.js > Echo Atlas view keeps map and list semantics on one landmark collection
 tests/quest-atlas-view.test.js > Echo Atlas view keeps retained Trail inspection inside the selected Atlas landmark
 tests/quest-atlas-view.test.js > Echo Atlas view names the selected Learning Deck in Atlas and result summaries
@@ -2378,6 +2381,7 @@ tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and ac
 tests/shell-p3-audio-copy-atlas.test.js > P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focus falls back to non-disabled controls or canvas when closing #records-dialog from a closed dialog opener (C1 watch item #1)
 tests/shell-p3-audio-copy-atlas.test.js > P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focus gates playEventSound inside eventChanged and strips First Light rewards on fieldNote and ribbon (B-61/A-34, B-63)
 tests/shell-p3-audio-copy-atlas.test.js > P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focus persists sound preference across boots, serializes #sound-toggle double clicks, and announces unavailable audio (B-65, B-66, B-68)
+tests/shell-p3-audio-copy-atlas.test.js > P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focus plays repeated blocked audio cues even when moves and event.type stay unchanged, and aborts pending unlock on mute
 tests/shell-p3-audio-copy-atlas.test.js > P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focus preserves original Atlas opener when returning from Workshop (B-71)
 tests/shell-state.test.js > shellState US-01.1 keeps zero top-level let bindings in src/main.js
 tests/shell-state.test.js > shellState US-01.2 readRequired throws on null or undefined and returns set or falsy valid values

@@ -44,7 +44,27 @@ export function createQuestAtlasView({
     url.searchParams.delete("atlas");
     window.history.replaceState(window.history.state, "", url);
     onClose();
-    target?.focus();
+    if (document.querySelector("dialog[open]")) {
+      return;
+    }
+    const candidates = [
+      target,
+      document.getElementById("atlas-button"),
+      document.getElementById("pause-run"),
+      document.getElementById("new-run"),
+      document.getElementById("maze-canvas")
+    ];
+    for (const candidate of candidates) {
+      if (
+        candidate instanceof HTMLElement &&
+        candidate.isConnected &&
+        !candidate.closest("dialog:not([open])") &&
+        !("disabled" in candidate && candidate.disabled)
+      ) {
+        candidate.focus({ preventScroll: true });
+        break;
+      }
+    }
   });
 
   return {

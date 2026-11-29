@@ -595,6 +595,8 @@ function transition(action) {
   const wardenMode = summarizeWardenMode(shellState.run);
   const eventChanged =
     eventType !== previous.event.type || shellState.run.moves !== previous.moves;
+  const eventEmitted =
+    shellState.run !== previous && shellState.run.event !== previous.event;
 
   if (eventChanged && eventType === "pulse") {
     playMotion("flapRipple", elements.canvasFrame, shellState.run);
@@ -645,6 +647,8 @@ function transition(action) {
     ) {
       addStory(getQuestIIStoryletLogEntry(shellState.currentLabyrinthNumber), "region");
     }
+  }
+  if (eventEmitted) {
     playEventSound(eventType);
   }
   let actionAnnouncement = "";

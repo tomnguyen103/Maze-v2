@@ -411,15 +411,15 @@ function initFirstLightAndRecordsListeners() {
     await openLevelPicker();
   });
 
-  let soundPreference = readSoundPreference();
+  shellState.soundPreference = readSoundPreference();
   let soundTogglePending = false;
   /** @param {boolean} enabled */
   const syncSoundToggle = (enabled) => {
     elements.sound.textContent = enabled ? "Sound on" : "Sound off";
     elements.sound.setAttribute("aria-pressed", String(enabled));
   };
-  syncSoundToggle(soundPreference);
-  if (soundPreference) {
+  syncSoundToggle(shellState.soundPreference);
+  if (shellState.soundPreference) {
     /** @param {Event} event */
     const unlockSavedAudio = (event) => {
       if (
@@ -430,14 +430,19 @@ function initFirstLightAndRecordsListeners() {
       }
       document.removeEventListener("pointerdown", unlockSavedAudio, true);
       document.removeEventListener("keydown", unlockSavedAudio, true);
-      if (!soundPreference) {
+      if (!shellState.soundPreference) {
         return;
       }
       void loadAudio()
-        .then((loadedAudio) => loadedAudio.enable())
+        .then(async (loadedAudio) => {
+          if (!shellState.soundPreference) {
+            return true;
+          }
+          return loadedAudio.enable();
+        })
         .then((enabled) => {
-          if (!enabled) {
-            soundPreference = false;
+          if (shellState.soundPreference && !enabled) {
+            shellState.soundPreference = false;
             writeSoundPreference(false);
             syncSoundToggle(false);
           }
@@ -454,12 +459,17 @@ function initFirstLightAndRecordsListeners() {
     soundTogglePending = true;
     elements.sound.setAttribute("aria-busy", "true");
     const wantEnable = elements.sound.getAttribute("aria-pressed") !== "true";
+    shellState.soundPreference = wantEnable;
     let enabled = false;
     let unavailable = false;
     try {
       if (wantEnable || shellState.audio) {
         const loadedAudio = await loadAudio();
-        enabled = await loadedAudio.toggle();
+        enabled = wantEnable
+          ? await loadedAudio.toggle()
+          : await (loadedAudio.disable
+              ? loadedAudio.disable()
+              : loadedAudio.toggle());
         unavailable = wantEnable && !enabled && !loadedAudio.available;
       }
     } catch {
@@ -469,7 +479,7 @@ function initFirstLightAndRecordsListeners() {
       soundTogglePending = false;
       elements.sound.removeAttribute("aria-busy");
     }
-    soundPreference = enabled;
+    shellState.soundPreference = enabled;
     writeSoundPreference(enabled);
     syncSoundToggle(enabled);
     if (unavailable) {

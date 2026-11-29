@@ -423,4 +423,97 @@ describe("P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focu
 
     expect(document.activeElement).toBe(canvas);
   });
+
+  it("plays repeated blocked audio cues even when moves and event.type stay unchanged, and aborts pending unlock on mute", async () => {
+    vi.resetModules();
+    setupP3Dom();
+    const playEventSound = vi.fn();
+    vi.doMock("../src/game/shell/player.js", () => ({
+      playerController: {
+        updateScore: vi.fn(),
+        getAuthenticatedUserId: () => null,
+        getVerifiedProofState: () => "local"
+      },
+      recordLearningOutcome: vi.fn()
+    }));
+    vi.doMock("../src/game/shell/audio.js", () => ({
+      activeRegionTheme: () => null,
+      loadAudio: async () => ({}),
+      loadRegionTheme: async () => null,
+      playEventSound,
+      readSoundPreference: () => false,
+      writeSoundPreference: vi.fn(),
+      setAmbientAudio: vi.fn()
+    }));
+
+    const { bindRunLoopDeps, transition } = await import("../src/game/shell/run-loop.js");
+    const { shellState } = await import("../src/game/shell/state.js");
+    bindRunLoopDeps({
+      authorizeRunLocator: async () => true,
+      clearPostAnswerEchoLens: vi.fn(),
+      hideSkipWarning: vi.fn(),
+      loadRunFinishShell: async () => null,
+      syncChallengeDialog: vi.fn(),
+      syncDemoAccountAction: vi.fn(),
+      now: () => 1000
+    });
+
+    const run = createFirstLightRun();
+    run.status = "active";
+    shellState.activeFirstLight = true;
+    shellState.run = run;
+    // Find a blocked direction relative to Explorer position (1 = passage, 0 = wall).
+    /** @type {Array<{ key: "up" | "down" | "left" | "right", dr: number, dc: number }>} */
+    const directions = [
+      { key: "up", dr: -1, dc: 0 },
+      { key: "down", dr: 1, dc: 0 },
+      { key: "left", dr: 0, dc: -1 },
+      { key: "right", dr: 0, dc: 1 }
+    ];
+    const blockedDir = directions.find(({ dr, dc }) => {
+      const r = run.explorer.row + dr;
+      const c = run.explorer.col + dc;
+      return run.labyrinth[r]?.[c] !== 1;
+    });
+    if (!blockedDir) throw new Error("Expected at least one adjacent wall");
+
+    transition({ type: "move", direction: blockedDir.key });
+    transition({ type: "move", direction: blockedDir.key });
+    expect(playEventSound).toHaveBeenCalledTimes(2);
+    expect(playEventSound).toHaveBeenNthCalledWith(1, "blocked");
+    expect(playEventSound).toHaveBeenNthCalledWith(2, "blocked");
+
+    // Pending unlockSavedAudio aborts cleanly if user mutes before loadAudio() settles.
+    vi.resetModules();
+    localStorage.setItem("echo-maze:sound-enabled:v1", "true");
+    const muteSetup = setupP3Dom();
+    const enable = vi.fn(async () => true);
+    const disable = vi.fn(async () => false);
+    /** @type {(value: any) => void} */
+    let releaseLoad = () => {};
+    vi.doMock("../src/game/shell/audio.js", async (importOriginal) => {
+      const actual = /** @type {any} */ (await importOriginal());
+      return {
+        ...actual,
+        loadAudio: () =>
+          new Promise((resolve) => {
+            releaseLoad = resolve;
+          })
+      };
+    });
+    const { initFirstLightAndRecordsListeners } = await import(
+      "../src/game/shell/first-light-records.js"
+    );
+    initFirstLightAndRecordsListeners();
+
+    document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    muteSetup.elements.sound.click();
+    releaseLoad({ available: true, enabled: false, enable, disable, toggle: async () => false });
+    await vi.waitFor(() => {
+      expect(muteSetup.elements.sound.textContent).toBe("Sound off");
+    });
+
+    expect(enable).not.toHaveBeenCalled();
+    expect(localStorage.getItem("echo-maze:sound-enabled:v1")).toBe("false");
+  });
 });

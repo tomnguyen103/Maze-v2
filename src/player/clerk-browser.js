@@ -19,6 +19,9 @@ export function createClerkBrowser({
 
   return {
     initialize,
+    get configured() {
+      return Boolean(env.VITE_CLERK_PUBLISHABLE_KEY);
+    },
     getToken: async () => clerk?.session?.getToken() ?? null,
     get user() {
       return clerk?.user ?? null;

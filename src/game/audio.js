@@ -27,9 +27,14 @@ export class EchoAudio {
   /** @type {AudioContext | null} */
   #context = null;
   #enabled = false;
+  #desiredEnabled = false;
   #available = true;
   /** @type {Promise<boolean> | null} */
-  #togglePromise = null;
+  #activeTransition = null;
+  /** @type {{ playConfirmation: boolean } | null} */
+  #queuedTransition = null;
+  /** @type {Promise<boolean> | null} */
+  #toggleInFlight = null;
   /** @type {OscillatorNode | null} */
   #ambientOscillator = null;
   /** @type {GainNode | null} */
@@ -46,30 +51,67 @@ export class EchoAudio {
   }
 
   toggle() {
-    if (this.#togglePromise) {
-      return this.#togglePromise;
+    if (this.#toggleInFlight) {
+      return this.#toggleInFlight;
     }
-    this.#togglePromise = this.#setEnabled(!this.#enabled, true).finally(() => {
-      this.#togglePromise = null;
+    const target = !this.#desiredEnabled;
+    const pending = this.#runTransition(target, target);
+    const wrapped = pending.finally(() => {
+      if (this.#toggleInFlight === wrapped) {
+        this.#toggleInFlight = null;
+      }
     });
-    return this.#togglePromise;
+    this.#toggleInFlight = wrapped;
+    return wrapped;
   }
 
   enable() {
-    if (this.#togglePromise) {
-      return this.#togglePromise;
+    return this.#runTransition(true, false);
+  }
+
+  disable() {
+    this.#toggleInFlight = null;
+    return this.#runTransition(false, false);
+  }
+
+  /**
+   * Serializes state transitions against `#desiredEnabled` so a mute click cancels
+   * a pending boot unlock before `#enabled` flips to true.
+   * @param {boolean} targetEnabled
+   * @param {boolean} playConfirmation
+   */
+  #runTransition(targetEnabled, playConfirmation) {
+    this.#desiredEnabled = targetEnabled;
+    if (this.#activeTransition) {
+      this.#queuedTransition = { playConfirmation };
+      return this.#activeTransition;
     }
-    if (this.#enabled) {
-      if (this.#context?.state === "suspended") {
-        void Promise.resolve(this.#context.resume?.()).catch(() => {});
+    const run = this.#drainTransitions(playConfirmation).finally(() => {
+      if (this.#activeTransition === run) {
+        this.#activeTransition = null;
       }
-      this.#syncAmbient();
-      return Promise.resolve(true);
-    }
-    this.#togglePromise = this.#setEnabled(true, false).finally(() => {
-      this.#togglePromise = null;
     });
-    return this.#togglePromise;
+    this.#activeTransition = run;
+    return run;
+  }
+
+  /** @param {boolean} firstPlayConfirmation */
+  async #drainTransitions(firstPlayConfirmation) {
+    let playConfirmation = firstPlayConfirmation;
+    while (true) {
+      const target = this.#desiredEnabled;
+      this.#queuedTransition = null;
+      const result = await this.#setEnabled(target, playConfirmation && target);
+      const queued = this.#readQueuedTransition();
+      if (!queued && target === this.#desiredEnabled) {
+        return result;
+      }
+      playConfirmation = Boolean(queued?.playConfirmation);
+    }
+  }
+
+  #readQueuedTransition() {
+    return this.#queuedTransition;
   }
 
   /**
@@ -91,12 +133,14 @@ export class EchoAudio {
       const AudioCtor = resolveAudioContextConstructor();
       if (!AudioCtor) {
         this.#available = false;
+        this.#desiredEnabled = false;
         return false;
       }
       try {
         this.#context = new AudioCtor();
       } catch {
         this.#available = false;
+        this.#desiredEnabled = false;
         return false;
       }
     }
@@ -105,8 +149,19 @@ export class EchoAudio {
       try {
         await this.#context.resume?.();
       } catch {
+        this.#desiredEnabled = false;
         return false;
       }
+    }
+    if (!this.#desiredEnabled) {
+      this.#enabled = false;
+      this.#stopAmbient();
+      try {
+        await this.#context?.suspend?.();
+      } catch {
+        // Ignore suspend errors when audio hardware is already inactive.
+      }
+      return false;
     }
     this.#enabled = true;
     if (playConfirmation) {

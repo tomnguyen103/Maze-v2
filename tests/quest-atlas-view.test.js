@@ -495,4 +495,22 @@ describe("Echo Atlas view", () => {
     expect(dialog.open).toBe(false);
     expect(onClose).toHaveBeenCalledOnce();
   });
+
+  it("ignores disabled or closed-dialog returnFocus targets and falls back safely on close", () => {
+    const view = createQuestAtlasView();
+    const closedHost = document.createElement("dialog");
+    const closedButton = document.createElement("button");
+    closedButton.type = "button";
+    closedHost.append(closedButton);
+    const fallback = /** @type {HTMLButtonElement} */ (
+      document.getElementById("atlas-trigger")
+    );
+    fallback.id = "atlas-button";
+    document.body.append(closedHost);
+
+    view.show(projectQuestAtlas(createQuestProgress("bright-start")), closedButton);
+    document.getElementById("atlas-close")?.click();
+
+    expect(document.activeElement).toBe(fallback);
+  });
 });
