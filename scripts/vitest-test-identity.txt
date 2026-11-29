@@ -777,8 +777,11 @@ tests/data-export.test.js > buildUserExport wraps every user-owned table in the 
 tests/data-export.test.js > exportUserSnapshot destroys the pooled client when snapshot rollback fails
 tests/data-export.test.js > exportUserSnapshot rolls back and releases when a section read fails
 tests/data-export.test.js > exportUserSnapshot wraps every section read in one repeatable-read snapshot
+tests/database-lane.test.js > H6 database lane migration order pin fails verifyMigrationOrder when 0018 verified_daily_entries is missing
+tests/database-lane.test.js > H6 database lane migration order pin fails verifyMigrationOrder when score_entries_ruleset_partition_check is unvalidated or lacks windways-v2
 tests/database-lane.test.js > H6 database lane migration order pin orders 0018 (in tx), 0019 (non-tx), 0037 (non-tx), and the windways-v2 score verify step when armed
 tests/database-lane.test.js > H6 database lane migration order pin returns no migration order steps when the PostgreSQL lane is dark
+tests/database-lane.test.js > H6 database lane migration order pin verifies 0018, 0037 constraint, and windways-v2 score insert inside BEGIN and ROLLBACK
 tests/database-lane.test.js > database lane execution fails loudly when Vitest emitted no summary at all
 tests/database-lane.test.js > database lane execution fails when every test in the lane was skipped
 tests/database-lane.test.js > database lane execution passes when the lane actually ran
@@ -2320,6 +2323,7 @@ tests/service-worker.test.js > Service worker dependency budget is hand-written 
 tests/shell-opener-review-fixes.test.js > Quest Atlas projection retry keeps the first-try import after a successful projection import
 tests/shell-opener-review-fixes.test.js > Quest Atlas projection retry switches to the retry chunk only after the import fails
 tests/shell-opener-review-fixes.test.js > Run Replay opener keeps the accepted request's resume flag when a second request is ignored
+tests/shell-opener-review-fixes.test.js > S0 Access Settings continuity lazy save and retry drains a replacement selectUser started while the first save-triggered selection is pending
 tests/shell-opener-review-fixes.test.js > S0 Access Settings continuity lazy save and retry ignores a stale continuity import if authentication signs out before the chunk arrives
 tests/shell-opener-review-fixes.test.js > S0 Access Settings continuity lazy save and retry keeps the dialog open with a retry notice when continuity fails, then retries ?retry=1
 tests/shell-opener-review-fixes.test.js > S0 Access Settings continuity lazy save and retry serializes onSave behind an in-flight selectUser switch

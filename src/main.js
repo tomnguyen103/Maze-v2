@@ -1191,6 +1191,9 @@ elements.settingsButton.addEventListener("click", async () => {
         if (userId && syncedAccessSettingsUserId !== userId) {
           await selectAccessSettingsUser(continuity, userId);
         }
+        while (accessSettingsSelectPromise) {
+          await accessSettingsSelectPromise;
+        }
         return continuity.save(settings);
       }
     },

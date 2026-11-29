@@ -457,4 +457,97 @@ describe("S0 Access Settings continuity lazy save and retry", () => {
       "save:after-select"
     ]);
   });
+
+  it("drains a replacement selectUser started while the first save-triggered selection is pending", async () => {
+    const mainSource = readFileSync(
+      resolve(process.cwd(), "src/main.js"),
+      "utf8"
+    );
+    expect(mainSource).toMatch(
+      /if \(userId && syncedAccessSettingsUserId !== userId\) \{\s*await selectAccessSettingsUser\(continuity, userId\);\s*\}\s*while \(accessSettingsSelectPromise\) \{\s*await accessSettingsSelectPromise;\s*\}\s*return continuity\.save\(settings\);/
+    );
+
+    const events = /** @type {string[]} */ ([]);
+    /** @type {(value?: unknown) => void} */
+    let releaseFirst = () => {};
+    /** @type {(value?: unknown) => void} */
+    let releaseReplacement = () => {};
+    const firstGate = new Promise((resolveFirst) => {
+      releaseFirst = resolveFirst;
+    });
+    const replacementGate = new Promise((resolveReplacement) => {
+      releaseReplacement = resolveReplacement;
+    });
+
+    const continuity = {
+      /** @param {string} userId */
+      async selectUser(userId) {
+        events.push(`select:start:${userId}`);
+        await (userId === "user-1" ? firstGate : replacementGate);
+        events.push(`select:end:${userId}`);
+        return { settings: { motion: "default" } };
+      },
+      /** @param {Record<string, unknown>} settings */
+      async save(settings) {
+        events.push(`save:${String(settings.label ?? "")}`);
+        return { settings, close: true, synced: true };
+      }
+    };
+
+    let syncedUser = "";
+    /** @type {Promise<void> | null} */
+    let selectPromise = null;
+    /** @param {string} userId */
+    const startSelect = (userId) => {
+      syncedUser = userId;
+      const pending = continuity
+        .selectUser(userId)
+        .then(() => {})
+        .finally(() => {
+          if (selectPromise === pending) {
+            selectPromise = null;
+          }
+        });
+      selectPromise = pending;
+      return pending;
+    };
+
+    const saveTask = (async () => {
+      while (selectPromise) {
+        await selectPromise;
+      }
+      if (syncedUser !== "user-1") {
+        await startSelect("user-1");
+      }
+      while (selectPromise) {
+        await selectPromise;
+      }
+      return continuity.save({ label: "after-replacement" });
+    })();
+
+    await Promise.resolve();
+    expect(events).toEqual(["select:start:user-1"]);
+
+    const replacementTask = startSelect("user-2");
+    releaseFirst();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(events).toEqual([
+      "select:start:user-1",
+      "select:start:user-2",
+      "select:end:user-1"
+    ]);
+
+    releaseReplacement();
+    await Promise.all([replacementTask, saveTask]);
+
+    expect(events).toEqual([
+      "select:start:user-1",
+      "select:start:user-2",
+      "select:end:user-1",
+      "select:end:user-2",
+      "save:after-replacement"
+    ]);
+  });
 });
