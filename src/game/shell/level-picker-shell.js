@@ -128,11 +128,17 @@ export function createLevelPickerShell(deps) {
   let deckOptionsReady = false;
   let deckOptionsLoading = false;
 
-  function renderLearningDeckOptions() {
+  function renderLearningDeckOptions(isRetry = false) {
     deckOptionsReady = false;
     deckOptionsLoading = true;
     elements.levelDialogNext2.disabled = true;
-    void import("../../player/deck-picker.js")
+    const deckPickerModule = isRetry
+      ? import(
+          // @ts-expect-error Vite treats the query as a distinct retry chunk.
+          "../../player/deck-picker.js?retry=1"
+        )
+      : import("../../player/deck-picker.js");
+    void deckPickerModule
       .then((module) => {
         module.renderLearningDeckOptions(
           elements.learningDeckOptions,
@@ -153,7 +159,7 @@ export function createLevelPickerShell(deps) {
         retryButton.type = "button";
         retryButton.className = "secondary-button";
         retryButton.textContent = "Retry Learning Decks";
-        retryButton.addEventListener("click", () => renderLearningDeckOptions());
+        retryButton.addEventListener("click", () => renderLearningDeckOptions(true));
         elements.learningDeckOptions.replaceChildren(message, retryButton);
         announce("Learning Decks are unavailable. Try again.");
       });
@@ -402,7 +408,7 @@ export function createLevelPickerShell(deps) {
   elements.levelDialogNext2.addEventListener("click", () => {
     if (!deckOptionsReady) {
       if (!deckOptionsLoading) {
-        renderLearningDeckOptions();
+        renderLearningDeckOptions(true);
       }
       return;
     }

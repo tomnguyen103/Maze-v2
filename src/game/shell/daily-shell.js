@@ -440,11 +440,12 @@ export function createDailyShell(deps) {
   /**
    * @param {DailyContract} daily
    * @param {boolean} won
-   * @param {ReturnType<typeof persistDailyOutcome>} [persistedOutcome]
+   * @param {ReturnType<typeof persistDailyOutcome> | null} [persistedOutcome]
    */
-  function finishDailyRun(daily, won, persistedOutcome = persistDailyOutcome(daily, won)) {
+  function finishDailyRun(daily, won, persistedOutcome) {
     const run = getRun();
-    if (!persistedOutcome.wasCurrent || !persistedOutcome.savedResult) {
+    const resolvedOutcome = persistedOutcome ?? persistDailyOutcome(daily, won);
+    if (!resolvedOutcome.wasCurrent || !resolvedOutcome.savedResult) {
       elements.resultKicker.textContent = "UTC date changed";
       elements.resultTitle.textContent = "This Daily has expired.";
       elements.resultSummary.textContent =
@@ -465,7 +466,7 @@ export function createDailyShell(deps) {
       openDialog(elements.resultDialog);
       return;
     }
-    const { previous, savedResult } = persistedOutcome;
+    const { previous, savedResult } = resolvedOutcome;
     const { record, persisted } = savedResult;
     const newBest =
       won &&

@@ -179,7 +179,7 @@ export function createRunFinishShell(deps) {
       dailyShell.finishDailyRun(
         persisted.activeDaily,
         persisted.won,
-        persisted.dailyOutcome
+        persisted.dailyOutcome ?? undefined
       );
       return;
     }
@@ -203,7 +203,11 @@ export function createRunFinishShell(deps) {
       regionTheme: persisted.regionTheme,
       oneFreeRunRemaining: persisted.oneFreeRunRemaining
     };
-    const questComplete = won && terminal.progress.complete;
+    const displayProgress =
+      terminal.progress.questId === terminal.finishedProgress.questId
+        ? terminal.progress
+        : terminal.finishedProgress;
+    const questComplete = won && displayProgress.complete;
     const sigilMilestone =
       won &&
       isGateWardenMilestone(terminal.labyrinthNumber) &&
@@ -272,7 +276,7 @@ export function createRunFinishShell(deps) {
         : sigilMilestone
           ? "Compact result: the Atlas landmark is already restored. No additional gameplay reward is created."
           : won
-            ? `Next: Labyrinth ${terminal.progress.labyrinthNumber} · ${getDifficultyBand(terminal.progress.labyrinthNumber).label}. Its paths and Questions will be harder.`
+            ? `Next: Labyrinth ${displayProgress.labyrinthNumber} · ${getDifficultyBand(displayProgress.labyrinthNumber).label}. Its paths and Questions will be harder.`
             : `You found ${terminal.echoesCollected} of ${terminal.run.echoes.length} Echoes. Try Labyrinth ${terminal.labyrinthNumber} again with a fresh path and full Vitality.`;
     if (atlasModule && atlasSummaryModule) {
       atlasSummaryModule.renderQuestAtlasSummary(

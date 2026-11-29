@@ -4300,7 +4300,6 @@ function persistTerminalOutcome() {
         )) ?? "skipped";
       classroom = verdict !== "skipped";
       if (currentRun !== run) {
-        terminalOutcomeRemoved = true;
         return /** @type {const} */ ({ kind: "removed", run: currentRun, won });
       }
       if (verdict === "removed") {
@@ -4316,7 +4315,6 @@ function persistTerminalOutcome() {
       ?.then((bridge) => bridge.terminal(wasOffline ? undefined : runId))
       .catch(() => null);
     if (currentRun !== run) {
-      terminalOutcomeRemoved = true;
       return /** @type {const} */ ({ kind: "removed", run: currentRun, won });
     }
     const replayToSave = pendingRunReplay;
@@ -4374,6 +4372,7 @@ function persistTerminalOutcome() {
       void playerController.isAuthenticated().then((authenticated) => {
         if (authenticated) {
           clearPendingGuestDemo();
+          demoAccessPending = false;
           syncDemoAccountAction(true);
           return;
         }
