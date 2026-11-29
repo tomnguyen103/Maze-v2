@@ -286,7 +286,7 @@ export function createPlayerController({
     async submitEscapedRun(run, levelId, labyrinthNumber) {
       await ensureClerkAvailable();
       if (!clerkBrowser.user || !playerState.profile) {
-        return;
+        return null;
       }
       if (
         !run.runId ||
@@ -295,7 +295,7 @@ export function createPlayerController({
         (typeof run.replayOwnerId === "string" &&
           run.replayOwnerId !== clerkBrowser.user.id)
       ) {
-        return;
+        return null;
       }
       try {
         await client.submitScore({
@@ -314,8 +314,15 @@ export function createPlayerController({
           actionLog: run.actionLog
         });
         await refreshLeaderboard();
+        return { submitted: true };
       } catch (error) {
-        setFormStatus(errorMessage(error), "error");
+        const notice = scoreRefusalNotice(error);
+        setFormStatus(notice.message, "error");
+        return {
+          submitted: false,
+          code: notice.code,
+          message: notice.message
+        };
       }
     },
     /** @param {Record<string, unknown>} submission */
@@ -392,12 +399,17 @@ export function createPlayerController({
       ) {
         return;
       }
-      await clerkBrowser.signOut();
+      try {
+        await clerkBrowser.signOut();
+      } catch (error) {
+        setFormStatus(errorMessage(error), "error");
+        return;
+      }
       await runAuthSync(async () => {
         await syncAuthenticatedPlayer();
         reportAuthenticationChange();
       });
-      if (elements.dialog.open) {
+      if (elements.dialog.open && !playerState.profileRequired) {
         elements.dialog.close();
       }
     });
@@ -542,7 +554,6 @@ export function createPlayerController({
     try {
       const result = await client.getProfile();
       if (profileSaveGeneration !== startGen) {
-        renderAuth();
         return;
       }
       playerState = reducePlayerState(playerState, {
@@ -552,18 +563,20 @@ export function createPlayerController({
       if (playerState.profile) {
         setPalettes(playerState.profile);
         fillProfileForm(playerState.profile);
-      } else {
+      } else if (!profileWasRequired) {
         fillProfileForm(DEFAULT_PLAYER_PROFILE);
-        if (!profileWasRequired) {
-          openPlayerDialog();
-        }
+        openPlayerDialog();
       }
     } catch (error) {
       if (profileSaveGeneration === startGen) {
         setFormStatus(errorMessage(error), "error");
       }
+    } finally {
+      if (playerState.loading) {
+        playerState = { ...playerState, loading: false };
+      }
+      renderAuth();
     }
-    renderAuth();
   }
 
   function openPlayerDialog() {
@@ -784,6 +797,32 @@ function readE2ePlayerDependencies() {
     return null;
   }
   return /** @type {PlayerDependencies} */ (dependencies);
+}
+
+/** @param {unknown} error */
+function scoreRefusalNotice(error) {
+  const body =
+    error &&
+    typeof error === "object" &&
+    "body" in error &&
+    error.body &&
+    typeof error.body === "object"
+      ? /** @type {Record<string, unknown>} */ (error.body)
+      : null;
+  const code = typeof body?.code === "string" ? body.code : "";
+  if (code === "client-outdated") {
+    return {
+      code,
+      message: "Reload this page to update the game client and submit your score."
+    };
+  }
+  if (code === "run-grant-missing") {
+    return {
+      code,
+      message: "Score submission requires a valid Run Grant. Start a fresh Run."
+    };
+  }
+  return { code, message: errorMessage(error) };
 }
 
 /** @param {unknown} error */

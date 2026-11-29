@@ -833,10 +833,12 @@ function persistTerminalOutcome() {
     shellState.bestEscapeRecord = bestEscape(shellState.runRecords);
     /** @type {ReturnType<typeof saveQuestProgress> | null} */
     let questSave = null;
+    /** @type {Promise<{ submitted?: boolean, code?: string, message?: string } | null | void> | null} */
+    let scoreSubmitPromise = null;
     if (!wasOffline) {
       if (won) {
         if (runId && actionLogToSubmit) {
-          void playerController.submitEscapedRun(
+          scoreSubmitPromise = playerController.submitEscapedRun(
             {
               runId,
               seed: currentRun.seed,
@@ -922,6 +924,7 @@ function persistTerminalOutcome() {
       echoesCollected,
       regionTheme: activeRegionTheme(),
       oneFreeRunRemaining,
+      ...(scoreSubmitPromise ? { scoreSubmitPromise } : {}),
       ...(storageWarning ? { storageWarning } : {})
     });
   })();

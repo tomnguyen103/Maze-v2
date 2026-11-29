@@ -255,14 +255,14 @@ describe("V1 PR 1 score replay (B-04)", () => {
   it("US-01.6 accepts a score body above 16 KiB up to 512 KiB while keeping profiles at 16 KiB", async () => {
     const store = createStore();
     const large = await postScore(
-      { store, getUserId: () => "user_123" },
-      { ...LEGACY_BODY, padding: "x".repeat(64 * 1024) }
+      { store, getUserId: () => "user_123", questionPackFor: goldenPack() },
+      { ...replayBody(), padding: "x".repeat(64 * 1024) }
     );
     expect(large.status).toBe(201);
 
     const tooLarge = await postScore(
-      { store: createStore(), getUserId: () => "user_123" },
-      { ...LEGACY_BODY, padding: "x".repeat(512 * 1024) }
+      { store: createStore(), getUserId: () => "user_123", questionPackFor: goldenPack() },
+      { ...replayBody(), padding: "x".repeat(512 * 1024) }
     );
     expect(tooLarge.status).toBe(400);
     expect(tooLarge.body.error).toBe("Request body is too large.");
@@ -408,21 +408,26 @@ describe("V1 PR 1 Personal Run Grant enforcement (B-31)", () => {
     }
   });
 
-  it("keeps legacy score submissions accepted during PR 1 rollout even when enforcement is on", async () => {
-    const store = createStore();
-    const result = await postScore(
-      {
-        store,
-        getUserId: () => "user_123",
-        enforcementEnabled: true,
-        getRunGrant: async () => grant
-      },
-      LEGACY_BODY
-    );
+  it("refuses legacy score submissions without actionLog with 400 client-outdated (V1 PR 3)", async () => {
+    for (const enforcementEnabled of [false, true]) {
+      const store = createStore();
+      const getRunGrant = vi.fn(async () => grant);
+      const result = await postScore(
+        {
+          store,
+          getUserId: () => "user_123",
+          enforcementEnabled,
+          getRunGrant
+        },
+        LEGACY_BODY
+      );
 
-    expect(result.status).toBe(201);
-    expect(result.body.verification).toBe("casual-v1");
-    expect(store.submittedRun).toMatchObject({ seed: LEGACY_BODY.seed });
+      expect(result.status).toBe(400);
+      expect(result.body.code).toBe("client-outdated");
+      expect(result.body.error).toMatch(/reload/i);
+      expect(store.submittedRun).toBeNull();
+      expect(getRunGrant).not.toHaveBeenCalled();
+    }
   });
 
   it("stores a replay that matches its Personal Run Grant", async () => {
@@ -537,5 +542,92 @@ describe("V1b Classroom Run Grant enforcement (US-01.5)", () => {
       classroomId: CLASSROOM_ID,
       score: expected.score
     });
+  });
+
+  it("verifies golden Classic and Quest RunActionLogV2 replays end-to-end with Daily/Offline isolation (V1 PR 3)", async () => {
+    const classic = JSON.parse(
+      readFileSync(
+        new URL("./fixtures/golden-run-logs/classic-v1-1.json", import.meta.url),
+        "utf8"
+      )
+    );
+    const classicV2Log = {
+      version: 2,
+      actions: classic.log.actions.map((/** @type {Record<string, unknown>} */ action) =>
+        action.type === "answer-question"
+          ? {
+              type: "answer-question",
+              questionRevisionId: GOLDEN_QUESTION.id,
+              optionId: action.answerId,
+              elapsedMs: action.elapsedMs
+            }
+          : action
+      )
+    };
+    const cases = [
+      { ...classic, log: classicV2Log },
+      ...[
+        "echo-bridges-v1-1.json",
+        "echo-hush-v1-1.json",
+        "tide-doors-v1-1.json",
+        "warden-bells-v1-1.json",
+        "windways-v2-1.json"
+      ].map((name) =>
+        JSON.parse(
+          readFileSync(
+            new URL(`./fixtures/golden-run-logs/${name}`, import.meta.url),
+            "utf8"
+          )
+        )
+      )
+    ];
+
+    for (const entry of cases) {
+      const expectedReplay = verifyOfflineRunReplay(entry.log, {
+        seed: entry.seed,
+        config: offlineReplayConfigFor(
+          entry.levelId,
+          entry.labyrinthNumber,
+          entry.revision
+        ),
+        questionForRevision: (id) =>
+          id === GOLDEN_QUESTION.id ? GOLDEN_QUESTION : null
+      });
+      const submitVerifiedDaily = vi.fn();
+      const submitOfflineRun = vi.fn();
+      const store = {
+        ...createStore(),
+        submitVerifiedDaily,
+        submitOfflineRun
+      };
+      const result = await postScore(
+        {
+          store,
+          getUserId: () => "user_123",
+          questionPackFor: goldenPack()
+        },
+        {
+          idempotencyKey: `run_${entry.name.replace(/[^a-z0-9]/gi, "_")}`,
+          runId: `access_${entry.name.replace(/[^a-z0-9]/gi, "_")}`,
+          levelId: entry.levelId,
+          labyrinthNumber: entry.labyrinthNumber,
+          seed: entry.seed,
+          atlasRegionId: entry.atlasRegionId,
+          rulesetRevision: entry.revision,
+          actionLog: entry.log
+        }
+      );
+
+      expect(result.status, entry.name).toBe(201);
+      expect(result.body.verification, entry.name).toBe("verified-replay-v2");
+      expect(store.submittedRun, entry.name).toMatchObject({
+        score: expectedReplay.score,
+        moves: expectedReplay.moves,
+        wardensDefeated: expectedReplay.wardensDefeated,
+        echoesCollected: expectedReplay.echoesCollected
+      });
+      expect(submitVerifiedDaily, entry.name).not.toHaveBeenCalled();
+      expect(submitOfflineRun, entry.name).not.toHaveBeenCalled();
+    }
   });
 });

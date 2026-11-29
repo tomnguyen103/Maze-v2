@@ -1761,6 +1761,7 @@ tests/player-client.test.js > player client times out while waiting for a Clerk 
 tests/player-client.test.js > player client unwraps the verified Classroom Domain response for the workspace
 tests/player-client.test.js > player palettes applies supported palette attributes and falls back to defaults
 tests/player-controller.test.js > Player Profile dialog binds Class Play storage to scoped calls and shows useful navigation
+tests/player-controller.test.js > Player Profile dialog catches clerkBrowser.signOut rejections, guards dialog close on profileRequired, and resets loading in finally (PR #348 Low)
 tests/player-controller.test.js > Player Profile dialog closes the required first-login dialog after a successful save
 tests/player-controller.test.js > Player Profile dialog defaults the board to the current Run partition and exposes Classic Rules
 tests/player-controller.test.js > Player Profile dialog delegates one stable id to the authenticated admission client
@@ -1772,6 +1773,7 @@ tests/player-controller.test.js > Player Profile dialog initializes Clerk before
 tests/player-controller.test.js > Player Profile dialog keeps Guest Daily submissions casual without calling the verified route
 tests/player-controller.test.js > Player Profile dialog keeps saved profile intact when a slow getProfile resolves null after saveProfile (4733483136)
 tests/player-controller.test.js > Player Profile dialog loads the public Daily board and verifies an authenticated Profile result
+tests/player-controller.test.js > Player Profile dialog preserves user-typed profile inputs when background sync finds profile null while dialog is open (PR #348 Low)
 tests/player-controller.test.js > Player Profile dialog re-enables auth and syncs account state when a later cloud call succeeds after initial failure (4732976830)
 tests/player-controller.test.js > Player Profile dialog reads the authenticated allowance status
 tests/player-controller.test.js > Player Profile dialog reads the server-owned enforcement state
@@ -1781,6 +1783,7 @@ tests/player-controller.test.js > Player Profile dialog reports when Clerk remov
 tests/player-controller.test.js > Player Profile dialog requires a Player Profile before submitting a verified Daily result
 tests/player-controller.test.js > Player Profile dialog retries a pending authenticated Journal clear after reconnect
 tests/player-controller.test.js > Player Profile dialog retries profile sync in ensureClerkAvailable after a transient getProfile failure before submitEscapedRun (Engine 1 Medium)
+tests/player-controller.test.js > Player Profile dialog returns refusal notices for client-outdated and run-grant-missing on submitEscapedRun (V1 PR 3)
 tests/player-controller.test.js > Player Profile dialog serializes ensureClerkAvailable with syncAuthenticatedPlayer so authorizeRun and submitEscapedRun never race getProfile
 tests/player-controller.test.js > Player Profile dialog settles signOut without deadlocking when clerkBrowser.signOut awaits onChange (Engine 2 P1)
 tests/player-controller.test.js > Player Profile dialog submits an escaped Run with its runId, actionLog, and replayOwnerId (V1 PR 2)
@@ -1794,9 +1797,9 @@ tests/player-route.test.js > player API keeps the leaderboard public without exp
 tests/player-route.test.js > player API requires authentication for profile access
 tests/player-route.test.js > player API submits a bounded escaped run with a server-computed score
 tests/player-score-replay.test.js > V1 PR 1 Personal Run Grant enforcement (B-31) asks for no grant when enforcement is off
-tests/player-score-replay.test.js > V1 PR 1 Personal Run Grant enforcement (B-31) keeps legacy score submissions accepted during PR 1 rollout even when enforcement is on
 tests/player-score-replay.test.js > V1 PR 1 Personal Run Grant enforcement (B-31) refuses a grant that names another seed or Labyrinth
 tests/player-score-replay.test.js > V1 PR 1 Personal Run Grant enforcement (B-31) refuses a replay with no Personal Run Grant when enforcement is on
+tests/player-score-replay.test.js > V1 PR 1 Personal Run Grant enforcement (B-31) refuses legacy score submissions without actionLog with 400 client-outdated (V1 PR 3)
 tests/player-score-replay.test.js > V1 PR 1 Personal Run Grant enforcement (B-31) stores a replay that matches its Personal Run Grant
 tests/player-score-replay.test.js > V1 PR 1 score replay (B-04) US-01.1 stores the replayed counts and score, never the client claim
 tests/player-score-replay.test.js > V1 PR 1 score replay (B-04) US-01.3 refuses a Question Revision outside the reviewed pack
@@ -1811,6 +1814,7 @@ tests/player-score-replay.test.js > V1 PR 1 score replay (B-04) treats a guest o
 tests/player-score-replay.test.js > V1b Classroom Run Grant enforcement (US-01.5) refuses a Classroom Run Grant for another Labyrinth, another Level, or a defeated Run
 tests/player-score-replay.test.js > V1b Classroom Run Grant enforcement (US-01.5) refuses an ungranted Class Play Run and reads the grant in the Classroom
 tests/player-score-replay.test.js > V1b Classroom Run Grant enforcement (US-01.5) stores a granted Class Play replay under its Classroom
+tests/player-score-replay.test.js > V1b Classroom Run Grant enforcement (US-01.5) verifies golden Classic and Quest RunActionLogV2 replays end-to-end with Daily/Offline isolation (V1 PR 3)
 tests/player-state.test.js > player session state keeps a saved profile and clears the first-login requirement
 tests/player-state.test.js > player session state requires first-login profile creation when Clerk has no saved profile
 tests/player-state.test.js > player session state returns to clean guest state on sign out
@@ -1824,9 +1828,9 @@ tests/player-store.test.js > player store upserts a Player Profile using the nor
 tests/player-store.test.js > player store writes a Class Play Score only inside synchronized tenant context
 tests/player-validation.test.js > player validation US-01.1 reads the Run Action Log shape without trusting client counts
 tests/player-validation.test.js > player validation US-01.2 caps legacy elapsed time at exactly 4 hours
-tests/player-validation.test.js > player validation keeps the legacy score shape in PR 1 with no Run id
 tests/player-validation.test.js > player validation maps legacy score submissions to Classic Rules
 tests/player-validation.test.js > player validation normalizes a valid profile
+tests/player-validation.test.js > player validation refuses legacy score bodies lacking actionLog with ClientOutdatedError (V1 PR 3)
 tests/player-validation.test.js > player validation rejects an invalid profile value
 tests/player-validation.test.js > player validation rejects an invalid profile value
 tests/player-validation.test.js > player validation rejects an invalid profile value
@@ -2415,6 +2419,7 @@ tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and ac
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts lets Escape cancel an unanswered Challenge during Retry question and ignores late post-await fetch resolutions (C1 follow-up)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts retries loading active-run-recovery after an import rejection (B-74) and surfaces limit reason warnings cleanly (B-75)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts rolls back !previousLocator on denied admission, avoids overwriting mid-await locator/auth changes, and gives feedback on freeRunsRemaining === 1 chunk failure (B-03)
+tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts still submits full actionLogV2 to /api/scores when Campfire Resume hits QuotaExceededError and surfaces refusal notices (V1 PR 3)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts surfaces localStorage warnings when installCloudQuestProgress has startRecoveredRun === false, scopes resultStandingFor by questId, and survives throwing localStorage across boot modules (Round 1)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts tags guest escaped runs with GUEST_REPLAY_OWNER_ID in submitEscapedRun payload (4733483131)
 tests/shell-p3-audio-copy-atlas.test.js > P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focus falls back to non-disabled controls or canvas when closing #records-dialog from a closed dialog opener (C1 watch item #1)

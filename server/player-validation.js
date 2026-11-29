@@ -25,6 +25,7 @@ const OWNER_ID_PATTERN = /^[a-z0-9_-]{1,128}$/i;
 const MAX_ELAPSED_MS = 14_400_000;
 
 export class InputError extends Error {}
+export class ClientOutdatedError extends InputError {}
 
 /**
  * Stems that cannot appear inside an ordinary name, matched anywhere after
@@ -274,21 +275,18 @@ export function validateScoreInput(value) {
 }
 
 /**
- * Reads one `POST /api/scores` body. A body with `actionLog` is a Run Action
- * Log submission: its counts come from the server replay, so any count it
- * claims is ignored. A body without one is the legacy shape, which V1 PR 1
- * still accepts (ADR 0068).
+ * Reads one `POST /api/scores` body. Every accepted submission carries a Run
+ * Action Log for server replay; legacy payloads lacking `actionLog` reject
+ * with `ClientOutdatedError` (V1 PR 3, ADR 0068).
  *
  * @param {unknown} value
  */
 export function validateScoreSubmission(value) {
   const input = objectInput(value);
-  if (!Object.hasOwn(input, "actionLog")) {
-    return {
-      kind: /** @type {const} */ ("legacy"),
-      runId: null,
-      run: validateScoreInput(input)
-    };
+  if (!Object.hasOwn(input, "actionLog") || input.actionLog === undefined) {
+    throw new ClientOutdatedError(
+      "Reload this page to update the game client."
+    );
   }
   const header = validateScoreRun(input, () => {
     if (typeof input.runId !== "string" || !RUN_ID_PATTERN.test(input.runId)) {

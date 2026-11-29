@@ -271,6 +271,7 @@ afterEach(() => {
 describe("P2 shell storage, recovery, and access contracts", () => {
   it("rolls back !previousLocator on denied admission, avoids overwriting mid-await locator/auth changes, and gives feedback on freeRunsRemaining === 1 chunk failure (B-03)", async () => {
     vi.resetModules();
+    vi.doUnmock("../src/game/active-run-recovery.js");
     setupP2Dom();
 
     let currentUserId = /** @type {string | null} */ ("user_alice");
@@ -375,6 +376,7 @@ describe("P2 shell storage, recovery, and access contracts", () => {
 
     // 3. freeRunsRemaining === 1 shows feedback when Lifetime shell fails to load.
     vi.resetModules();
+    vi.doUnmock("../src/game/active-run-recovery.js");
     setupP2Dom();
     vi.doMock("../src/game/shell/lifetime-shell.js", () => {
       throw new Error("network down");
@@ -406,6 +408,7 @@ describe("P2 shell storage, recovery, and access contracts", () => {
 
   it("retries loading active-run-recovery after an import rejection (B-74) and surfaces limit reason warnings cleanly (B-75)", async () => {
     vi.resetModules();
+    vi.doUnmock("../src/game/active-run-recovery.js");
     setupP2Dom();
     let failImport = true;
     const mockController = {
@@ -459,6 +462,7 @@ describe("P2 shell storage, recovery, and access contracts", () => {
 
   it("displays quota warning inside #result-dialog when local storage rejects record/quest saves (B-18, B-19)", async () => {
     vi.resetModules();
+    vi.doUnmock("../src/game/active-run-recovery.js");
     setupP2Dom();
     const origSetItem = localStorage.setItem.bind(localStorage);
     vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
@@ -651,6 +655,7 @@ describe("P2 shell storage, recovery, and access contracts", () => {
 
   it("lets Escape cancel an unanswered Challenge during Retry question and ignores late post-await fetch resolutions (C1 follow-up)", async () => {
     vi.resetModules();
+    vi.doUnmock("../src/game/active-run-recovery.js");
     setupP2Dom();
 
     let resolveFetch = /** @type {((value: any) => void) | undefined} */ (undefined);
@@ -741,6 +746,7 @@ describe("P2 shell storage, recovery, and access contracts", () => {
 
   it("ignores settled earlier Challenge fetches after Escape -> Retry challenge with the same key and guards activeDaily post-await (Round 1)", async () => {
     vi.resetModules();
+    vi.doUnmock("../src/game/active-run-recovery.js");
     setupP2Dom();
 
     const resolvers = /** @type {Array<(value: any) => void>} */ ([]);
@@ -840,6 +846,7 @@ describe("P2 shell storage, recovery, and access contracts", () => {
         })
     }));
     vi.resetModules();
+    vi.doUnmock("../src/game/active-run-recovery.js");
     setupP2Dom();
     const dailyModuleElements = (await import("../src/game/shell/elements.js")).elements;
     const dailyShellState = (await import("../src/game/shell/state.js")).shellState;
@@ -872,6 +879,7 @@ describe("P2 shell storage, recovery, and access contracts", () => {
 
   it("surfaces localStorage warnings when installCloudQuestProgress has startRecoveredRun === false, scopes resultStandingFor by questId, and survives throwing localStorage across boot modules (Round 1)", async () => {
     vi.resetModules();
+    vi.doUnmock("../src/game/active-run-recovery.js");
     setupP2Dom();
 
     // 1. active-run-locator, demo-access, daily-labyrinth, region-ceremony survive throwing globalStorage getter.
@@ -919,6 +927,7 @@ describe("P2 shell storage, recovery, and access contracts", () => {
 
     // 2. installCloudQuestProgress warns even when startRecoveredRun === false.
     vi.resetModules();
+    vi.doUnmock("../src/game/active-run-recovery.js");
     setupP2Dom();
     const { elements: el2 } = await import("../src/game/shell/elements.js");
     const { createQuestProgress } = await import("../src/game/quest-progress.js");
@@ -1039,6 +1048,7 @@ describe("P2 shell storage, recovery, and access contracts", () => {
 
   it("tags guest escaped runs with GUEST_REPLAY_OWNER_ID in submitEscapedRun payload (4733483131)", async () => {
     vi.resetModules();
+    vi.doUnmock("../src/game/active-run-recovery.js");
     setupP2Dom();
     const submitEscapedRun = vi.fn(async () => {});
     vi.doMock("../src/game/shell/player.js", () => ({
@@ -1098,6 +1108,166 @@ describe("P2 shell storage, recovery, and access contracts", () => {
       }),
       "bright-start",
       1
+    );
+  });
+
+  it("still submits full actionLogV2 to /api/scores when Campfire Resume hits QuotaExceededError and surfaces refusal notices (V1 PR 3)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const golden = JSON.parse(
+      readFileSync(
+        "tests/fixtures/golden-run-logs/echo-hush-v1-1.json",
+        "utf8"
+      )
+    );
+    vi.resetModules();
+    vi.doUnmock("../src/game/active-run-recovery.js");
+    setupP2Dom();
+
+    const origSetItem = localStorage.setItem.bind(localStorage);
+    let failRecoveryWrites = false;
+    vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+      if (failRecoveryWrites && key === "echo-maze:active-run-recovery:v1") {
+        throw Object.assign(new Error("QuotaExceededError"), {
+          name: "QuotaExceededError"
+        });
+      }
+      return origSetItem(key, value);
+    });
+
+    const submitEscapedRun = vi.fn(async () => ({
+      submitted: false,
+      code: "client-outdated",
+      message: "Reload this page to update the game client and submit your score."
+    }));
+    vi.doMock("../src/game/shell/player.js", () => ({
+      currentLearningDeckOption: () => ({ deckId: "mixed", revision: "1", label: "Mixed Trail" }),
+      playerController: {
+        getAuthenticatedUserId: () => "user_quota_v2",
+        hasAuthenticatedUser: () => true,
+        isAuthenticated: async () => true,
+        submitEscapedRun,
+        updateScore: vi.fn()
+      }
+    }));
+    vi.doMock("../src/game/shell/quest-sync-bridge.js", () => ({
+      applyPendingDeferredCloudQuest: async () => false,
+      loadQuestContinuityController: async () => null,
+      replayPendingQuestSyncEvent: async () => {},
+      saveNextBoundaryLocator: vi.fn()
+    }));
+
+    const { createActiveRunRecoveryController } = await import("../src/game/active-run-recovery.js");
+    const { createQuestProgress } = await import("../src/game/quest-progress.js");
+    const { normalizeKnownRunRuleset } = await import("../src/game/run-ruleset.js");
+    const { getLabyrinthConfig, getQuestLevel } = await import("../src/questions/quest-levels.js");
+    const { shellState } = await import("../src/game/shell/state.js");
+    const { elements } = await import("../src/game/shell/elements.js");
+    const runLoop = await import("../src/game/shell/run-loop.js");
+    const { createRunFinishShell } = await import("../src/game/shell/run-finish-shell.js");
+
+    const ruleset = normalizeKnownRunRuleset({
+      atlasRegionId: golden.atlasRegionId,
+      revision: golden.revision
+    });
+    if (!ruleset) {
+      throw new Error("Expected golden ruleset");
+    }
+    const config = {
+      ...getLabyrinthConfig(golden.levelId, golden.labyrinthNumber),
+      ruleset
+    };
+    shellState.currentLevel = getQuestLevel(golden.levelId);
+    shellState.questProgress = createQuestProgress(golden.levelId, golden.labyrinthNumber, "quest_quota_v2");
+    shellState.currentLabyrinthNumber = golden.labyrinthNumber;
+    shellState.activeRunLocator = {
+      version: 3,
+      runId: "run_quota_submit_1234",
+      pending: false,
+      seed: golden.seed,
+      levelId: golden.levelId,
+      labyrinthNumber: golden.labyrinthNumber,
+      atlasRegionId: golden.atlasRegionId,
+      rulesetRevision: golden.revision,
+      questId: "quest_quota_v2"
+    };
+    const initialRun = createRun(golden.seed, config);
+    shellState.run = initialRun;
+    shellState.activeRunRecoveryController = createActiveRunRecoveryController({ storage: localStorage });
+    shellState.activeRunRecoveryController.begin(shellState.activeRunLocator);
+
+    failRecoveryWrites = true;
+    for (const action of golden.log.actions) {
+      if (action.type === "answer-question") {
+        const question = {
+          id: action.questionRevisionId,
+          reviewedRevisionId: action.questionRevisionId,
+          prompt: "Choose",
+          choices: [
+            { id: action.optionId, text: "A" },
+            { id: "b", text: "B" }
+          ],
+          answerId: action.optionId,
+          explanation: "Because.",
+          topicId: "arithmetic",
+          learningObjectiveId: "obj",
+          difficultyBand: "foundation"
+        };
+        runLoop.transition({
+          type: "provide-question",
+          question: /** @type {any} */ (question)
+        });
+      }
+      runLoop.transition(
+        action.type === "answer-question"
+          ? {
+              type: "answer-question",
+              answerId: action.optionId,
+              elapsedMs: action.elapsedMs
+            }
+          : action
+      );
+    }
+
+    expect(shellState.run.status).toBe("won");
+    const outcome = await runLoop.persistTerminalOutcome();
+    expect(outcome.kind).toBe("quest");
+    expect(submitEscapedRun).toHaveBeenCalledTimes(1);
+    const submittedArg = /** @type {any} */ (submitEscapedRun.mock.calls[0])[0];
+    expect(submittedArg.actionLog.version).toBe(2);
+    expect(submittedArg.actionLog.actions.length).toBeGreaterThanOrEqual(golden.log.actions.length);
+
+    const finishShell = createRunFinishShell(/** @type {any} */ ({
+      elements,
+      playerController: { hasAuthenticatedUser: () => true },
+      getRun: () => shellState.run,
+      getRunRecords: () => shellState.runRecords,
+      isRunFinished: () => shellState.runFinished,
+      activeRegionTheme: () => null,
+      setRunResultState: vi.fn(),
+      setPlaySeedTarget: vi.fn(),
+      showDemoAccountGate: async () => {},
+      runResultCardStart: async () => {},
+      startSharedRun: async () => true,
+      loadDailyShell: async () => null,
+      updateInterface: vi.fn(),
+      formatTime: () => "00:10",
+      announce: (/** @type {string} */ msg) => {
+        elements.liveRegion.textContent = msg;
+      },
+      showEvent: (/** @type {string} */ msg) => {
+        elements.eventRibbon.textContent = msg;
+      },
+      playMotion: vi.fn()
+    }));
+    await finishShell.finishRun(outcome);
+    await vi.waitFor(() => {
+      expect(elements.resultAccessNote.hidden).toBe(false);
+      expect(elements.resultAccessNote.textContent).toContain(
+        "Reload this page to update the game client and submit your score."
+      );
+    });
+    expect(elements.eventRibbon.textContent).toContain(
+      "Reload this page to update the game client and submit your score."
     );
   });
 });

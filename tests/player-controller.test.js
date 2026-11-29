@@ -882,4 +882,112 @@ describe("Player Profile dialog", () => {
     );
     expect(client.submitScore).toHaveBeenCalledTimes(1);
   });
+
+  it("returns refusal notices for client-outdated and run-grant-missing on submitEscapedRun (V1 PR 3)", async () => {
+    client.getProfile.mockResolvedValue({ profile });
+    const controller = createPlayerController();
+    await vi.waitFor(() =>
+      expect(document.getElementById("player-name")?.textContent).toBe("Moss Runner")
+    );
+
+    const payload = {
+      runId: "access_01J1MOSSWATCH",
+      seed: "MOSS-WATCH-11",
+      moves: 1,
+      elapsedMs: 100,
+      score: 100,
+      wardensDefeated: 0,
+      echoesCollected: 1,
+      atlasRegionId: "foundation",
+      rulesetRevision: "classic-v1",
+      replayOwnerId: "user_123",
+      actionLog:
+        /** @type {import("../src/game/run-action-log-v2.js").RunActionLogV2} */ ({
+          version: 2,
+          actions: [{ type: "move", direction: "right", elapsedMs: 100 }]
+        })
+    };
+
+    client.submitScore.mockRejectedValueOnce(
+      Object.assign(new Error("Reload this page to update the game client."), {
+        status: 400,
+        body: { code: "client-outdated" }
+      })
+    );
+    await expect(
+      controller.submitEscapedRun(payload, "trail-scout", 4)
+    ).resolves.toEqual({
+      submitted: false,
+      code: "client-outdated",
+      message: "Reload this page to update the game client and submit your score."
+    });
+    expect(document.getElementById("player-form-status")?.textContent).toBe(
+      "Reload this page to update the game client and submit your score."
+    );
+
+    client.submitScore.mockRejectedValueOnce(
+      Object.assign(new Error("Missing grant."), {
+        status: 403,
+        body: { code: "run-grant-missing" }
+      })
+    );
+    await expect(
+      controller.submitEscapedRun(payload, "trail-scout", 4)
+    ).resolves.toEqual({
+      submitted: false,
+      code: "run-grant-missing",
+      message: "Score submission requires a valid Run Grant. Start a fresh Run."
+    });
+  });
+
+  it("preserves user-typed profile inputs when background sync finds profile null while dialog is open (PR #348 Low)", async () => {
+    client.getProfile.mockResolvedValue({ profile: null });
+    const controller = createPlayerController();
+    await vi.waitFor(() =>
+      expect(
+        /** @type {HTMLDialogElement} */ (document.getElementById("player-dialog")).open
+      ).toBe(true)
+    );
+
+    const usernameInput = /** @type {HTMLInputElement} */ (
+      document.getElementById("player-username")
+    );
+    usernameInput.value = "Typed Explorer";
+
+    clerkOnChange();
+    await vi.waitFor(() => expect(client.getProfile).toHaveBeenCalledTimes(1));
+    await controller.isAuthenticated();
+
+    expect(usernameInput.value).toBe("Typed Explorer");
+  });
+
+  it("catches clerkBrowser.signOut rejections, guards dialog close on profileRequired, and resets loading in finally (PR #348 Low)", async () => {
+    client.getProfile
+      .mockResolvedValueOnce({ profile })
+      .mockRejectedValueOnce(new Error("outage"));
+    createPlayerController();
+    await vi.waitFor(() =>
+      expect(document.getElementById("player-name")?.textContent).toBe("Moss Runner")
+    );
+
+    const dialog = /** @type {HTMLDialogElement} */ (
+      document.getElementById("player-dialog")
+    );
+    dialog.showModal();
+    clerkBrowser.signOut.mockRejectedValueOnce(new Error("Clerk sign-out offline"));
+    /** @type {HTMLButtonElement} */ (document.getElementById("player-sign-out")).click();
+    await vi.waitFor(() =>
+      expect(document.getElementById("player-form-status")?.textContent).toBe(
+        "Clerk sign-out offline"
+      )
+    );
+    expect(dialog.open).toBe(true);
+
+    clerkBrowser.user = { id: "user_other" };
+    clerkOnChange();
+    await vi.waitFor(() =>
+      expect(document.getElementById("player-form-status")?.textContent).toBe("outage")
+    );
+    expect(document.getElementById("player-name")?.textContent).toBe("New Explorer");
+  });
 });

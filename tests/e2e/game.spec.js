@@ -8056,3 +8056,46 @@ test("resumes pre-V1 logless Campfire envelope and finishes locally without /api
   );
   expect(submittedAfterLogless).toBe(0);
 });
+
+test("displays client-outdated reload notice on result dialog when score submit is refused (V1 PR 3)", async ({
+  page
+}) => {
+  await installSignedInQuestPlayer(page, {
+    submitScoreFailure: {
+      status: 400,
+      error: "Reload this page to update the game client.",
+      code: "client-outdated"
+    }
+  });
+
+  await page.goto(`/?seed=${WINNING_SEED}&level=trail-scout`);
+  await expectGameReady(page);
+  const getCurrentQuestion = await mockQuestionApi(page);
+  for (const direction of WINNING_PATH) {
+    await page.keyboard.press(KEY_BY_DIRECTION[direction]);
+    await answerCorrectlyIfChallenged(page, getCurrentQuestion);
+  }
+
+  await expect(page.locator("#result-dialog")).toBeVisible();
+  await expect(page.locator("#result-access-note")).toContainText(
+    "Reload this page to update the game client and submit your score."
+  );
+  await expect(page.locator("#event-ribbon")).toContainText(
+    "Reload this page to update the game client and submit your score."
+  );
+
+  // A reopened summary shows the refusal note once and does not stack a copy.
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#result-dialog")).toBeHidden();
+  await page.locator("#pause-run").click();
+  await expect(page.locator("#result-dialog")).toBeVisible();
+  const reopenedNote = (await page.locator("#result-access-note").textContent()) ?? "";
+  expect(
+    reopenedNote.split("Reload this page to update the game client and submit your score.").length - 1
+  ).toBe(1);
+  // The reopened summary keeps its own announcement; the refusal is not spoken again.
+  const resultTitle = ((await page.locator("#result-title").textContent()) ?? "").trim();
+  await expect(page.locator("#live-region")).toContainText(resultTitle);
+  await page.waitForTimeout(300);
+  await expect(page.locator("#live-region")).toContainText(resultTitle);
+});

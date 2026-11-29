@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { PassThrough } from "node:stream";
+import { createOfflineContentPack } from "../server/offline-content-pack.js";
 import { createClerkWebhookHandler } from "../server/clerk-webhook-route.js";
 import { createLearningJournalHandler } from "../server/learning-journal-route.js";
 import { createLifetimeHandler } from "../server/lifetime-route.js";
@@ -7,6 +9,7 @@ import { createPlayerApiHandler } from "../server/player-route.js";
 import { createQuestProgressHandler } from "../server/quest-progress-route.js";
 import { createRunAccessHandler } from "../server/run-access-route.js";
 import { SYSTEM_ACTORS } from "../server/audit.js";
+import { GOLDEN_QUESTION } from "../scripts/generate-golden-run-logs.mjs";
 import { createQuestProgress } from "../src/game/quest-progress.js";
 
 const QUEST_PROGRESS = createQuestProgress("trail-scout", 4, "quest_audit_1234");
@@ -146,20 +149,28 @@ describe("audit call sites", () => {
 
   it("writes one score.submit row without raw client score input", async () => {
     const audit = createAuditSpy();
+    const goldenScore = JSON.parse(
+      readFileSync(
+        new URL("./fixtures/golden-run-logs/echo-hush-v1-1.json", import.meta.url),
+        "utf8"
+      )
+    );
     const handler = createPlayerApiHandler({
       getUserId: () => "user_1",
       recordAudit: audit.recordAudit,
+      questionPackFor: async (_actionLog, scope) =>
+        createOfflineContentPack("score-replay", [GOLDEN_QUESTION], scope),
       store: {
         getProfile: async () => ({ username: "Bright Fox" }),
         saveProfile: async () => ({}),
         getLeaderboard: async () => ({ entries: [], globalMaxScore: 0 }),
-        submitScore: async () => ({
+        submitScore: async (_userId, run) => ({
           entry: {
-            score: 900,
-            levelId: "trail-scout",
-            labyrinthNumber: 4,
-            moves: 40,
-            elapsedMs: 12000
+            score: run.score,
+            levelId: run.levelId,
+            labyrinthNumber: run.labyrinthNumber,
+            moves: run.moves,
+            elapsedMs: run.elapsedMs
           },
           duplicate: false
         })
@@ -172,16 +183,13 @@ describe("audit call sites", () => {
         url: "/api/scores",
         body: {
           idempotencyKey: "run_01J1MOSSWATCH",
-          levelId: "trail-scout",
-          labyrinthNumber: 4,
-          seed: "MOSS-WATCH-11",
-          wardensDefeated: 2,
-          echoesCollected: 3,
-          moves: 81,
-          elapsedMs: 92000,
-          escaped: true,
-          atlasRegionId: "foundation",
-          rulesetRevision: "echo-hush-v1"
+          runId: "access_01J1MOSSWATCH",
+          levelId: goldenScore.levelId,
+          labyrinthNumber: goldenScore.labyrinthNumber,
+          seed: goldenScore.seed,
+          atlasRegionId: goldenScore.atlasRegionId,
+          rulesetRevision: goldenScore.revision,
+          actionLog: goldenScore.log
         }
       }),
       /** @type {never} */ (response),
@@ -191,7 +199,11 @@ describe("audit call sites", () => {
     expect(audit.events).toHaveLength(1);
     expect(audit.events[0]).toMatchObject({
       action: "score.submit",
-      after: { score: 900, levelId: "trail-scout", labyrinthNumber: 4 }
+      after: {
+        levelId: goldenScore.levelId,
+        labyrinthNumber: goldenScore.labyrinthNumber,
+        verification: "verified-replay-v2"
+      }
     });
   });
 
