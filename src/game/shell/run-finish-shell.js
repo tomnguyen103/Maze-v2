@@ -93,6 +93,10 @@ export function createRunFinishShell(deps) {
     showEvent,
     playMotion
   } = deps;
+  /** @type {WeakSet<Promise<unknown>>} */
+  const observedSubmits = new WeakSet();
+  /** @type {WeakMap<Promise<unknown>, string>} */
+  const submitRefusals = new WeakMap();
 
   /**
    * @param {any} run
@@ -406,28 +410,37 @@ export function createRunFinishShell(deps) {
     if (!elements.resultDialog.open) {
       elements.resultDialog.showModal();
     }
-    if (terminal.scoreSubmitPromise) {
-      void terminal.scoreSubmitPromise.then(
-        (result) => {
-          if (
-            !result ||
-            result.submitted !== false ||
-            !result.message ||
-            getRun() !== terminal.run ||
-            !isRunFinished()
-          ) {
-            return;
-          }
-          const existing = elements.resultAccessNote.textContent ?? "";
-          elements.resultAccessNote.hidden = false;
-          elements.resultAccessNote.textContent = existing
-            ? `${existing} ${result.message}`
-            : result.message;
-          showEvent(result.message);
-          announce(result.message);
-        },
-        () => {}
-      );
+    const submitPromise = terminal.scoreSubmitPromise;
+    if (submitPromise) {
+      const showRefusal = (/** @type {string} */ message) => {
+        const existing = elements.resultAccessNote.textContent ?? "";
+        elements.resultAccessNote.hidden = false;
+        elements.resultAccessNote.textContent = existing
+          ? `${existing} ${message}`
+          : message;
+      };
+      const settledRefusal = submitRefusals.get(submitPromise);
+      if (settledRefusal) {
+        // A reopened summary shows the note again but announces it only once.
+        showRefusal(settledRefusal);
+      } else if (!observedSubmits.has(submitPromise)) {
+        observedSubmits.add(submitPromise);
+        void submitPromise.then(
+          (result) => {
+            if (!result || result.submitted !== false || !result.message) {
+              return;
+            }
+            submitRefusals.set(submitPromise, result.message);
+            if (getRun() !== terminal.run || !isRunFinished()) {
+              return;
+            }
+            showRefusal(result.message);
+            showEvent(result.message);
+            announce(result.message);
+          },
+          () => {}
+        );
+      }
     }
     requestAnimationFrame(() => {
       elements.resultTitle.focus({ preventScroll: true });

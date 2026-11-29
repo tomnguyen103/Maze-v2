@@ -8083,4 +8083,19 @@ test("displays client-outdated reload notice on result dialog when score submit 
   await expect(page.locator("#event-ribbon")).toContainText(
     "Reload this page to update the game client and submit your score."
   );
+
+  // A reopened summary shows the refusal note once and does not stack a copy.
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#result-dialog")).toBeHidden();
+  await page.locator("#pause-run").click();
+  await expect(page.locator("#result-dialog")).toBeVisible();
+  const reopenedNote = (await page.locator("#result-access-note").textContent()) ?? "";
+  expect(
+    reopenedNote.split("Reload this page to update the game client and submit your score.").length - 1
+  ).toBe(1);
+  // The reopened summary keeps its own announcement; the refusal is not spoken again.
+  const resultTitle = ((await page.locator("#result-title").textContent()) ?? "").trim();
+  await expect(page.locator("#live-region")).toContainText(resultTitle);
+  await page.waitForTimeout(300);
+  await expect(page.locator("#live-region")).toContainText(resultTitle);
 });
