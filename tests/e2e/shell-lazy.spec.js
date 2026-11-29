@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectGameReady } from "./game-ready.js";
+import { expectGameReady, goToLevelStep } from "./game-ready.js";
 import { installSignedInQuestPlayer } from "./signed-player.js";
 
 const DEFEAT_SEED = "DEFEAT-RECORD";
@@ -141,7 +141,7 @@ test("US-04.1 keeps lazy shell chunks out of initial Run boot", async ({
   await page.goto("/?seed=SHELL-RUN-BOOT&level=trail-scout");
   await expectGameReady(page);
   const forbidden = requestedUrls.filter((url) =>
-    /\/assets\/(daily-shell|quest-sync-shell|run-finish-shell|level-picker-shell)-/.test(
+    /\/assets\/(daily-shell|quest-sync-shell|run-finish-shell|level-picker-shell|journal-workshop-shell|lifetime-shell|records-shell)-/.test(
       url
     )
   );
@@ -365,5 +365,153 @@ test("US-04.3 sign-out mid quest-sync-shell load discards stale conflict", async
   );
 
   await expect(page.locator("#quest-conflict-dialog")).toBeHidden();
+  expect(gate.urls).toHaveLength(1);
+});
+
+test("US-04.2 US-04.3 delayed and aborted journal-workshop-shell preserves Run and opens on retry", async ({
+  page
+}) => {
+  const gate = await gateFirstChunkAttempt(
+    page,
+    "**/assets/journal-workshop-shell-*.js*"
+  );
+
+  await page.goto("/?seed=JOURNAL-RETRY");
+  await expectGameReady(page);
+  await expect(page.locator("#run-state")).toHaveText("Exploring");
+  const seedBefore = await page.locator("#seed-value").textContent();
+
+  const journalButton = page.locator("#journal-button");
+  await journalButton.click();
+
+  await gate.requested;
+  await expect(journalButton).toHaveAttribute("aria-busy", "true");
+  await expect(page.locator("#event-ribbon")).toContainText(
+    "Loading Lantern Journal"
+  );
+
+  gate.release();
+  await expect(journalButton).not.toHaveAttribute("aria-busy", "true");
+  await expect(page.locator("#event-ribbon")).toContainText(
+    "Lantern Journal is unavailable. Try again."
+  );
+  await expect(page.locator("#journal-dialog")).toBeHidden();
+  await expect(page.locator("#run-state")).toHaveText("Exploring");
+  await expect(page.locator("#seed-value")).toHaveText(seedBefore ?? "");
+
+  await journalButton.click();
+  await expect(page.locator("#journal-dialog")).toBeVisible();
+  expect(gate.urls).toHaveLength(2);
+  expect(gate.urls[1]).not.toBe(gate.urls[0]);
+});
+
+test("US-04.2 US-04.3 delayed and aborted records-shell preserves Run and opens on retry", async ({
+  page
+}) => {
+  const gate = await gateFirstChunkAttempt(
+    page,
+    "**/assets/records-shell-*.js*"
+  );
+
+  await page.goto("/?seed=RECORDS-SHELL-RETRY");
+  await expectGameReady(page);
+  await expect(page.locator("#run-state")).toHaveText("Exploring");
+  const seedBefore = await page.locator("#seed-value").textContent();
+
+  const recordsButton = page.locator("#records-button");
+  await recordsButton.click();
+
+  await gate.requested;
+  await expect(recordsButton).toHaveAttribute("aria-busy", "true");
+  await expect(page.locator("#event-ribbon")).toContainText("Loading Records");
+
+  gate.release();
+  await expect(recordsButton).not.toHaveAttribute("aria-busy", "true");
+  await expect(page.locator("#event-ribbon")).toContainText(
+    "Records is unavailable. Try again."
+  );
+  await expect(page.locator("#records-dialog")).toBeHidden();
+  await expect(page.locator("#run-state")).toHaveText("Exploring");
+  await expect(page.locator("#seed-value")).toHaveText(seedBefore ?? "");
+
+  await recordsButton.click();
+  await expect(page.locator("#records-dialog")).toBeVisible();
+  expect(gate.urls).toHaveLength(2);
+  expect(gate.urls[1]).not.toBe(gate.urls[0]);
+});
+
+test("US-04.2 US-04.3 delayed and aborted lifetime-shell preserves Run and opens on retry", async ({
+  page
+}) => {
+  await installSignedInQuestPlayer(page);
+  const gate = await gateFirstChunkAttempt(
+    page,
+    "**/assets/lifetime-shell-*.js*"
+  );
+
+  await page.goto("/?seed=LIFETIME-SHELL-RETRY&level=trail-scout");
+  await expectGameReady(page);
+  const seedBefore = await page.locator("#seed-value").textContent();
+
+  await page.evaluate(() => {
+    const deps = Reflect.get(window, "__echoMazePlayerDependencies");
+    if (!deps?.client) {
+      throw new Error("Expected signed-in player client dependencies.");
+    }
+    deps.client.getRunAccessConfig = async () => ({
+      enforcementEnabled: true,
+      guestDemoEnforcementEnabled: false
+    });
+    deps.client.getRunAccess = async () => ({
+      state: "free",
+      freeRunsRemaining: 0
+    });
+    deps.client.authorizeRun = async () => ({
+      allowed: false,
+      state: "free",
+      freeRunsRemaining: 0
+    });
+  });
+
+  await page.locator("#new-run").click();
+  await goToLevelStep(page, 3);
+  await page.locator('[data-level="trail-scout"]').click();
+
+  await gate.requested;
+  await expect(page.locator("#event-ribbon")).toContainText(
+    "Loading Lifetime Membership"
+  );
+
+  gate.release();
+  await expect(page.locator("#event-ribbon")).toContainText(
+    "Lifetime Membership is unavailable. Try again."
+  );
+  await expect(page.locator("#lifetime-dialog")).toBeHidden();
+  await expect(page.locator("#seed-value")).toHaveText(seedBefore ?? "");
+
+  await page.locator('[data-level="trail-scout"]').click();
+  await expect(page.locator("#lifetime-dialog")).toBeVisible();
+  expect(gate.urls).toHaveLength(2);
+  expect(gate.urls[1]).not.toBe(gate.urls[0]);
+});
+
+test("US-04.3 aborted lifetime-shell halts Run entry on membership return URL", async ({
+  page
+}) => {
+  const gate = await gateFirstChunkAttempt(
+    page,
+    "**/assets/lifetime-shell-*.js*"
+  );
+
+  await page.goto("/play?membership=open");
+  await gate.requested;
+  gate.release();
+  await expectGameReady(page);
+
+  await expect(page.locator("#event-ribbon")).toContainText(
+    "Lifetime Membership is unavailable. Try again; no Run was used."
+  );
+  await expect(page.locator("#first-light-dialog")).toBeHidden();
+  await expect(page.locator("#level-dialog")).toBeHidden();
   expect(gate.urls).toHaveLength(1);
 });

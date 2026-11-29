@@ -1,21 +1,32 @@
-import { shellState } from "./state.js";
-
-/** @typedef {ReturnType<typeof import("./daily-shell.js").createDailyShell>} DailyShell */
+import { announceCopyResult } from "./copy-result.js";
+import { elements } from "./elements.js";
+import { errorStatus, formatTime } from "./helpers.js";
+import {
+  announce,
+  lazyShellView,
+  loadShellWithFeedback,
+  openDialog,
+  returnToQuest,
+  setSimpleResultCard,
+  updateInterface
+} from "./hud.js";
+import { playerController } from "./player.js";
+import { readRequired, shellState } from "./state.js";
 
 /**
  * @type {{
- *   loadDailyShell: () => Promise<DailyShell | null>,
- *   loadShellWithFeedback: <T>(trigger: HTMLElement | null, load: () => Promise<T | null>, label: string) => Promise<T | null>
+ *   togglePause: () => void,
+ *   startRun: typeof import("./run-loop.js").startRun
  * }}
  */
-const dailyDeps = {
-  loadDailyShell: async () => null,
-  loadShellWithFeedback: async (_trigger, load) => load()
+const dailyHandlers = {
+  togglePause: () => {},
+  startRun: async () => {}
 };
 
-/** @param {typeof dailyDeps} deps */
-function bindDailyDeps(deps) {
-  Object.assign(dailyDeps, deps);
+/** @param {typeof dailyHandlers} handlers */
+function bindDailyHandlers(handlers) {
+  Object.assign(dailyHandlers, handlers);
 }
 
 const rawDailyParam = new URL(window.location.href).searchParams.get("daily");
@@ -25,13 +36,47 @@ shellState.dailyRequest = {
   requestedDate: rawDailyParam
 };
 
+const createLoadedDailyShell = (
+  /** @type {typeof import("./daily-shell.js")} */ {
+    createDailyShell
+  }
+) =>
+  createDailyShell({
+    elements,
+    playerController,
+    lazyShellView,
+    openDialog,
+    togglePause: () => dailyHandlers.togglePause(),
+    updateInterface,
+    startRun: (locator, daily) => dailyHandlers.startRun(locator, daily),
+    returnToQuest,
+    announce,
+    announceCopyResult,
+    formatTime,
+    errorStatus,
+    setSimpleResultCard,
+    getRun: () => readRequired("run"),
+    getActiveDaily: () => shellState.activeDaily,
+    getDailyRequest: () => shellState.dailyRequest,
+    getRunActionLog: () => readRequired("runActionLog"),
+    isRunActionLogOverflowed: () => shellState.runActionLogOverflowed
+  });
+
+const loadDailyShell = lazyShellView(
+  () => import("./daily-shell.js").then(createLoadedDailyShell),
+  () =>
+    // @ts-expect-error Vite treats the query as a distinct retry chunk.
+    import("./daily-shell.js?retry=1").then(createLoadedDailyShell),
+  "Daily Shared Labyrinth"
+);
+
 /** @param {HTMLElement | null} [trigger] */
 async function ensureDailyShell(trigger = null) {
   let shell = shellState.loadedDailyShell;
   if (!shell) {
-    shell = await dailyDeps.loadShellWithFeedback(
+    shell = await loadShellWithFeedback(
       trigger,
-      () => dailyDeps.loadDailyShell(),
+      loadDailyShell,
       "Daily Shared Labyrinth"
     );
     shellState.loadedDailyShell = shell ?? shellState.loadedDailyShell;
@@ -42,4 +87,4 @@ async function ensureDailyShell(trigger = null) {
   return shell;
 }
 
-export { bindDailyDeps, ensureDailyShell, rawDailyParam };
+export { bindDailyHandlers, ensureDailyShell, loadDailyShell, rawDailyParam };

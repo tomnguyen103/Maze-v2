@@ -469,6 +469,9 @@ tests/canvas-renderer.test.js > Canvas renderer draws numbered Echo Bridge pairs
 tests/canvas-renderer.test.js > Canvas renderer draws one-use Signal Bells through Fog with explicit state labels
 tests/canvas-renderer.test.js > Canvas renderer gives each Warden mode its own drawn face
 tests/canvas-renderer.test.js > Canvas renderer restores the canvas state after each frame
+tests/canvas-renderer.test.js > M1 S3 theme repaints US-03.1 and US-03.3 paint once per palette or settings change without duplicate synchronous render
+tests/canvas-renderer.test.js > M1 S3 theme repaints US-03.2 repaints on focus or visibilitychange when resolved tokens drift under equal-polarity forced-colors
+tests/canvas-renderer.test.js > M1 S3 theme repaints US-03.2 resolves CSS system-color keywords through a hidden probe and removes it on destroy
 tests/canvas-renderer.test.js > R1a renderer findings B-23 scales the font floors by the device ratio
 tests/canvas-renderer.test.js > R1a renderer findings B-81 restores the line cap and join after a Gate
 tests/canvas-renderer.test.js > R1a renderer findings B-81 restores the line cap and join after a Warden
@@ -2321,6 +2324,7 @@ tests/service-worker.test.js > Offline asset pinning service worker survives a s
 tests/service-worker.test.js > Offline asset pinning service worker switches the active package and account after all protected Runs end
 tests/service-worker.test.js > Service worker dependency budget is hand-written and imports nothing
 tests/shell-boundaries.test.js > shell module boundaries forbids src/game/shell/*.js from importing or re-exporting src/main.js
+tests/shell-boundaries.test.js > shell module boundaries keeps src/main.js at most 300 lines with imports and a single boot call only
 tests/shell-helpers.test.js > shell helpers US-01.3 creates formatted seeds and computes labyrinth fingerprints
 tests/shell-helpers.test.js > shell helpers US-01.3 extracts errorStatus and formats time and Echo counts
 tests/shell-helpers.test.js > shell helpers US-01.3 formats rulesets, warden labels, escapes, and DOM helpers

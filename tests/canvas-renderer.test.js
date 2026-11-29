@@ -7,6 +7,8 @@ import { MissingBoardTokenError, createCanvasRenderer } from "../src/game/canvas
 import { createRun } from "../src/game/game-session.js";
 import { getLabyrinthConfig } from "../src/questions/quest-levels.js";
 import { getQuestRunRuleset } from "../src/game/run-ruleset.js";
+import { applyAccessSettings, DEFAULT_ACCESS_SETTINGS } from "../src/player/access-settings.js";
+import { applyPlayerPalettes } from "../src/player/palettes.js";
 import { BOARD_TOKENS, resolveBoardToken, seedBoardTokens } from "./helpers/board-tokens.js";
 
 /** Each renderer keeps a MutationObserver on the shared root, so every test releases the ones it made. */
@@ -3021,5 +3023,165 @@ describe("R1b layered renderer", () => {
     expect(arches()).toEqual([]);
     renderer.render({ ...run, revealed: ["0,0", "1,1"], gate });
     expect(arches()).toHaveLength(1);
+  });
+});
+
+describe("M1 S3 theme repaints", () => {
+  it("US-03.1 and US-03.3 paint once per palette or settings change without duplicate synchronous render", async () => {
+    const playerShell = readFileSync(
+      resolve(process.cwd(), "src/game/shell/player.js"),
+      "utf8"
+    );
+    const accessShell = readFileSync(
+      resolve(process.cwd(), "src/game/shell/access-auth.js"),
+      "utf8"
+    );
+    const renderAccessBody =
+      accessShell.match(/function renderAccessSettings\([^)]*\)\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+
+    expect(playerShell).not.toContain("renderer.render");
+    expect(playerShell).not.toContain("onPaletteChange");
+    expect(renderAccessBody).not.toBe("");
+    expect(renderAccessBody).not.toContain("renderer.render");
+
+    const { context, renderer } = stubCanvas();
+    try {
+      renderer.render(board({}));
+      const initialClears = context.clearRect.mock.calls.length;
+
+      applyAccessSettings({ ...DEFAULT_ACCESS_SETTINGS, highContrast: true });
+      await vi.waitFor(() => {
+        expect(context.clearRect.mock.calls.length).toBe(initialClears + 1);
+      });
+      await Promise.resolve();
+      expect(context.clearRect.mock.calls.length).toBe(initialClears + 1);
+
+      applyPlayerPalettes({ explorerPalette: "sunset", playgroundPalette: "twilight" });
+      await vi.waitFor(() => {
+        expect(context.clearRect.mock.calls.length).toBe(initialClears + 2);
+      });
+      await Promise.resolve();
+      expect(context.clearRect.mock.calls.length).toBe(initialClears + 2);
+    } finally {
+      delete document.documentElement.dataset.accessContrast;
+      delete document.documentElement.dataset.accessMarks;
+      delete document.documentElement.dataset.accessType;
+      delete document.documentElement.dataset.accessEffects;
+      delete document.documentElement.dataset.accessCompass;
+      delete document.documentElement.dataset.accessQuiet;
+      delete document.documentElement.dataset.explorerPalette;
+      delete document.documentElement.dataset.playgroundPalette;
+    }
+  });
+
+  it("US-03.2 repaints on focus or visibilitychange when resolved tokens drift under equal-polarity forced-colors", () => {
+    vi.stubGlobal("matchMedia", (/** @type {string} */ query) => ({
+      matches: query === "(prefers-color-scheme: dark)" || query === "(forced-colors: active)",
+      addEventListener: () => {},
+      removeEventListener: () => {}
+    }));
+    const hiddenDescriptor = Object.getOwnPropertyDescriptor(document, "hidden");
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+    try {
+      const { context, renderer } = stubCanvas();
+      const paints = recordPaints(context);
+      renderer.render(board({}));
+      const afterBoot = context.clearRect.mock.calls.length;
+
+      window.dispatchEvent(new Event("focus"));
+      expect(context.clearRect.mock.calls.length).toBe(afterBoot);
+
+      document.body.style.setProperty("--color-fog", "rgb(11, 22, 33)");
+      window.dispatchEvent(new Event("focus"));
+      expect(context.clearRect.mock.calls.length).toBe(afterBoot + 1);
+      expect(paintsOf(paints, "fill", "rgb(11, 22, 33)").length).toBeGreaterThan(0);
+
+      window.dispatchEvent(new Event("focus"));
+      expect(context.clearRect.mock.calls.length).toBe(afterBoot + 1);
+
+      document.body.style.setProperty("--color-passage", "rgb(44, 55, 66)");
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(context.clearRect.mock.calls.length).toBe(afterBoot + 2);
+      expect(paintsOf(paints, "fill", "rgb(44, 55, 66)").length).toBeGreaterThan(0);
+
+      renderer.destroy();
+      document.body.style.setProperty("--color-fog", "rgb(77, 88, 99)");
+      window.dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(context.clearRect.mock.calls.length).toBe(afterBoot + 2);
+    } finally {
+      if (hiddenDescriptor) {
+        Object.defineProperty(document, "hidden", hiddenDescriptor);
+      }
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("US-03.2 resolves CSS system-color keywords through a hidden probe and removes it on destroy", () => {
+    let resolvedCanvas = "rgb(240, 240, 240)";
+    const nativeCreateElement = document.createElement.bind(document);
+    const nativeGetComputedStyle = window.getComputedStyle.bind(window);
+    /** @type {WeakMap<Element, string>} */
+    const probeColors = new WeakMap();
+    const createSpy = vi
+      .spyOn(document, "createElement")
+      .mockImplementation((tagName, options) => {
+        const element = nativeCreateElement(tagName, options);
+        if (String(tagName).toLowerCase() === "span") {
+          let assigned = "";
+          Object.defineProperty(element.style, "color", {
+            configurable: true,
+            get: () => assigned,
+            set: (next) => {
+              assigned = String(next ?? "");
+              probeColors.set(element, assigned);
+            }
+          });
+        }
+        return element;
+      });
+    const computedSpy = vi
+      .spyOn(window, "getComputedStyle")
+      .mockImplementation((element, pseudo) => {
+        const styles = nativeGetComputedStyle(element, pseudo);
+        if (probeColors.has(element)) {
+          return new Proxy(styles, {
+            get(target, prop, receiver) {
+              if (prop === "color") {
+                return probeColors.get(element) === "Canvas"
+                  ? resolvedCanvas
+                  : target.color;
+              }
+              const value = Reflect.get(target, prop, receiver);
+              return typeof value === "function" ? value.bind(target) : value;
+            }
+          });
+        }
+        return styles;
+      });
+    try {
+      document.body.style.setProperty("--color-fog", "Canvas");
+      const { context, renderer } = stubCanvas();
+      renderer.render(board({}));
+      const afterBoot = context.clearRect.mock.calls.length;
+      expect(document.querySelectorAll('span[hidden][aria-hidden="true"]')).toHaveLength(1);
+
+      window.dispatchEvent(new Event("focus"));
+      expect(context.clearRect.mock.calls.length).toBe(afterBoot);
+
+      resolvedCanvas = "rgb(16, 16, 16)";
+      window.dispatchEvent(new Event("focus"));
+      expect(context.clearRect.mock.calls.length).toBe(afterBoot + 1);
+
+      resolvedCanvas = "rgb(32, 32, 32)";
+      window.dispatchEvent(new Event("focus"));
+      expect(context.clearRect.mock.calls.length).toBe(afterBoot + 2);
+
+      renderer.destroy();
+      expect(document.querySelectorAll('span[hidden][aria-hidden="true"]')).toHaveLength(0);
+    } finally {
+      computedSpy.mockRestore();
+      createSpy.mockRestore();
+    }
   });
 });

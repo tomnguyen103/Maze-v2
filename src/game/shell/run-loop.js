@@ -47,12 +47,25 @@ import {
   wardenModeLabel
 } from "./helpers.js";
 import {
+  addStory,
+  announce,
+  closeDialogs,
+  showEvent,
+  updateInterface
+} from "./hud.js";
+import {
   beginActiveRunRecovery,
   loadClassExpeditionPlay,
   loadRecoveredRun,
   openCampfireResume,
   reportActiveRunRecoveryUnavailable
 } from "./offline.js";
+import { playerController } from "./player.js";
+import {
+  applyPendingDeferredCloudQuest,
+  loadQuestContinuityController,
+  saveNextBoundaryLocator
+} from "./quest-sync-bridge.js";
 import { readRequired, shellState } from "./state.js";
 
 /** @typedef {"up" | "right" | "down" | "left"} Direction */
@@ -60,38 +73,20 @@ import { readRequired, shellState } from "./state.js";
 
 /**
  * @type {{
- *   playerController: ReturnType<typeof import("../../player/player-controller.js").createPlayerController>,
- *   addStory: (message: string, kind: string) => void,
- *   announce: (message: string) => void,
- *   applyPendingDeferredCloudQuest: () => Promise<void>,
  *   authorizeRunLocator: (locator: Parameters<typeof startRun>[0]) => Promise<boolean>,
- *   closeDialogs: (...dialogs: HTMLDialogElement[]) => void,
  *   hideSkipWarning: () => void,
- *   loadQuestContinuityController: (loadKind?: "initial" | "new-quest" | "terminal" | "online") => Promise<import("./state.js").QuestContinuityController | null>,
  *   loadRunFinishShell: () => Promise<RunFinishShell | null>,
- *   saveNextBoundaryLocator: () => void,
- *   showEvent: (message: string) => void,
  *   syncChallengeDialog: () => void,
  *   syncDemoAccountAction: (signedIn: boolean) => void,
- *   updateInterface: () => void,
  *   now: () => number
  * }}
  */
 const runLoopDeps = {
-  playerController: /** @type {any} */ (null),
-  addStory: () => {},
-  announce: () => {},
-  applyPendingDeferredCloudQuest: async () => {},
   authorizeRunLocator: async () => false,
-  closeDialogs: () => {},
   hideSkipWarning: () => {},
-  loadQuestContinuityController: async () => null,
   loadRunFinishShell: async () => null,
-  saveNextBoundaryLocator: () => {},
-  showEvent: () => {},
   syncChallengeDialog: () => {},
   syncDemoAccountAction: () => {},
-  updateInterface: () => {},
   now: () => 0
 };
 
@@ -175,7 +170,7 @@ async function startRun(locator, daily = null, recoveredRun = null) {
   shellState.terminalOutcomeRemoved = false;
   shellState.storyEntries = [];
   runLoopDeps.hideSkipWarning();
-  runLoopDeps.addStory(
+  addStory(
     recoveredRun
       ? `Campfire checkpoint found in Labyrinth ${shellState.currentLabyrinthNumber}. The Run is paused until you choose.`
       : daily
@@ -189,36 +184,36 @@ async function startRun(locator, daily = null, recoveredRun = null) {
       ? questIIStoryletFor(shellState.currentLabyrinthNumber)
       : null;
   if (questIIStorylet?.eventKind === "region-arrival") {
-    runLoopDeps.addStory(getQuestIIStoryletLogEntry(shellState.currentLabyrinthNumber), "region");
+    addStory(getQuestIIStoryletLogEntry(shellState.currentLabyrinthNumber), "region");
   }
-  runLoopDeps.closeDialogs(
+  closeDialogs(
     elements.resultDialog,
     elements.recordsDialog,
     elements.challengeDialog,
     elements.dailyDialog
   );
   shellState.loadedDailyShell?.clearDialogState();
-  runLoopDeps.updateInterface();
+  updateInterface();
   if (recoveredRun) {
-    runLoopDeps.announce("Campfire checkpoint found. Choose Continue Run or Restart Run.");
-    runLoopDeps.showEvent("Campfire checkpoint found. The Run remains paused.");
+    announce("Campfire checkpoint found. Choose Continue Run or Restart Run.");
+    showEvent("Campfire checkpoint found. The Run remains paused.");
     return;
   }
   canvas.focus({ preventScroll: true });
-  runLoopDeps.announce(
+  announce(
     daily
       ? `Today’s shared Labyrinth for ${daily.date} UTC. ${echoesRemain(shellState.run.echoes.length)}`
       : `${shellState.currentLevel.name}, Labyrinth ${shellState.currentLabyrinthNumber} of ${QUEST_LABYRINTH_COUNT}. ${echoesRemain(shellState.run.echoes.length)}`
   );
-  runLoopDeps.showEvent(
+  showEvent(
     daily
       ? "Today’s Daily is ready. Find the Echoes."
       : `Labyrinth ${shellState.currentLabyrinthNumber} ready. Find the Echoes.`
   );
   if (shellState.lifetimeReturnConfirmed) {
     shellState.lifetimeReturnConfirmed = false;
-    runLoopDeps.announce("Lifetime access unlocked. Your saved Run is ready.");
-    runLoopDeps.showEvent("Lifetime access unlocked. Your saved Run is ready.");
+    announce("Lifetime access unlocked. Your saved Run is ready.");
+    showEvent("Lifetime access unlocked. Your saved Run is ready.");
   }
   if (!daily && shellState.activeRunRecoveryUnavailableReported) {
     reportActiveRunRecoveryUnavailable(true);
@@ -227,7 +222,7 @@ async function startRun(locator, daily = null, recoveredRun = null) {
 
 /** @param {boolean} [replaceRunIdentity] */
 async function startFreshRun(replaceRunIdentity = false) {
-  await runLoopDeps.applyPendingDeferredCloudQuest();
+  await applyPendingDeferredCloudQuest();
   const levelId = shellState.questProgress.levelId;
   const labyrinthNumber = shellState.questProgress.labyrinthNumber;
   let locator;
@@ -340,8 +335,8 @@ async function startSharedRun(
       window.history.replaceState({}, "", "/play");
       const notice =
         "This saved Run used an older Windway layout that could trap the Explorer. A fresh Run started.";
-      runLoopDeps.announce(notice);
-      runLoopDeps.showEvent(notice);
+      announce(notice);
+      showEvent(notice);
       if (shellState.activeRunRecoveryUnavailableReported) {
         reportActiveRunRecoveryUnavailable(true);
       }
@@ -362,14 +357,14 @@ async function startSharedRun(
     await openCampfireResume();
   }
   if (showAdjustedNotice) {
-    runLoopDeps.announce("This share link was adjusted to a safe Labyrinth.");
-    runLoopDeps.showEvent("This share link was adjusted to a safe Labyrinth.");
+    announce("This share link was adjusted to a safe Labyrinth.");
+    showEvent("This share link was adjusted to a safe Labyrinth.");
   }
   if (shellState.echoPostcardRequest) {
-    runLoopDeps.announce(
+    announce(
       "Echo Postcard opened. This is normal play from a seed-only invitation."
     );
-    runLoopDeps.showEvent(
+    showEvent(
       "Echo Postcard opened. No Explorer identity, result, or route was shared."
     );
   }
@@ -459,7 +454,7 @@ function usePulse({ viaKeyboard = false } = {}) {
   // The engine holds a Pulse until pulseExpiresAt clears, so a second one only wastes a charge.
   if (shellState.run.pulseExpiresAt !== null) {
     if (viaKeyboard) {
-      runLoopDeps.announce("The Pulse is still active.");
+      announce("The Pulse is still active.");
     }
     return;
   }
@@ -547,7 +542,7 @@ function transition(action) {
   }
 
   if (eventChanged) {
-    runLoopDeps.showEvent(eventMessage);
+    showEvent(eventMessage);
     if (
       [
         "echo-collected",
@@ -564,7 +559,7 @@ function transition(action) {
         "defeated"
       ].includes(eventType)
     ) {
-      runLoopDeps.addStory(eventMessage, eventType);
+      addStory(eventMessage, eventType);
     }
     const questIIStorylet =
       !shellState.activeFirstLight &&
@@ -583,7 +578,7 @@ function transition(action) {
         shellState.run.event.message
       )
     ) {
-      runLoopDeps.addStory(getQuestIIStoryletLogEntry(shellState.currentLabyrinthNumber), "region");
+      addStory(getQuestIIStoryletLogEntry(shellState.currentLabyrinthNumber), "region");
     }
   }
   let actionAnnouncement = "";
@@ -603,7 +598,7 @@ function transition(action) {
   const recoveryWarning =
     recoveryResult?.status === "unavailable" && !shellState.activeRunRecoveryUnavailableReported;
   if (actionAnnouncement && !recoveryWarning) {
-    runLoopDeps.announce(actionAnnouncement);
+    announce(actionAnnouncement);
   }
   playEventSound(eventType);
   if (
@@ -616,7 +611,7 @@ function transition(action) {
     elements.canvasFrame.classList.add("is-hurt");
   }
 
-  runLoopDeps.updateInterface();
+  updateInterface();
   runLoopDeps.syncChallengeDialog();
   if (recoveryWarning) {
     reportActiveRunRecoveryUnavailable(false, actionAnnouncement);
@@ -690,7 +685,7 @@ function persistTerminalOutcome() {
     const echoesCollected = currentRun.echoes.filter(
       (echo) => echo.collected
     ).length;
-    const runReplayOwnerId = runLoopDeps.playerController.getAuthenticatedUserId();
+    const runReplayOwnerId = playerController.getAuthenticatedUserId();
     let classroom = false;
     const classPlayLoading = loadClassExpeditionPlay();
     if (classPlayLoading && locator) {
@@ -749,7 +744,7 @@ function persistTerminalOutcome() {
     shellState.bestEscapeRecord = bestEscape(shellState.runRecords);
     if (!wasOffline) {
       if (won) {
-        void runLoopDeps.playerController.submitEscapedRun(
+        void playerController.submitEscapedRun(
           {
             seed: currentRun.seed,
             moves: currentRun.moves,
@@ -769,10 +764,10 @@ function persistTerminalOutcome() {
         clearActiveRunLocator();
       }
     }
-    if (!runLoopDeps.playerController.hasAuthenticatedUser()) {
+    if (!playerController.hasAuthenticatedUser()) {
       markGuestDemoPendingAuthentication();
       shellState.demoAccessPending = true;
-      void runLoopDeps.playerController.isAuthenticated().then((authenticated) => {
+      void playerController.isAuthenticated().then((authenticated) => {
         if (authenticated) {
           clearPendingGuestDemo();
           shellState.demoAccessPending = false;
@@ -785,14 +780,14 @@ function persistTerminalOutcome() {
     }
     const finishedProgress = shellState.questProgress;
     if (!wasOffline) {
-      await runLoopDeps.applyPendingDeferredCloudQuest();
+      await applyPendingDeferredCloudQuest();
       if (won) {
-        runLoopDeps.saveNextBoundaryLocator();
+        saveNextBoundaryLocator();
       }
     }
     window.history.replaceState({}, "", "/play");
     const updatedProgress = shellState.questProgress;
-    void runLoopDeps.loadQuestContinuityController("terminal").then(
+    void loadQuestContinuityController("terminal").then(
       (controller) =>
         controller?.queueTerminal(
           updatedProgress,
@@ -829,7 +824,7 @@ function persistTerminalOutcome() {
 async function finishRun() {
   shellState.runFinished = true;
   setTerminalPresentationPending(true);
-  runLoopDeps.showEvent("Preparing Run summary…");
+  showEvent("Preparing Run summary…");
   try {
     const persisted = await persistTerminalOutcome();
     if (persisted.run !== shellState.run || !shellState.runFinished || persisted.kind === "removed") {
@@ -837,13 +832,13 @@ async function finishRun() {
     }
     const finishShell = await runLoopDeps.loadRunFinishShell();
     if (!finishShell) {
-      runLoopDeps.showEvent("Run summary is unavailable. Try again.");
+      showEvent("Run summary is unavailable. Try again.");
       return;
     }
     await finishShell.finishRun(persisted);
   } finally {
     setTerminalPresentationPending(false);
-    runLoopDeps.updateInterface();
+    updateInterface();
   }
 }
 

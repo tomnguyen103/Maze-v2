@@ -533,6 +533,18 @@ export function createDailyShell(deps) {
     }
   }
 
+  elements.dailyClose.addEventListener("click", closeDailyDialog);
+  elements.dailyDialog.addEventListener("cancel", (/** @type {Event} */ event) => {
+    event.preventDefault();
+    closeDailyDialog();
+  });
+  elements.dailyCopy.addEventListener("click", () => {
+    void copyDailyLink();
+  });
+  elements.dailyConstellationRetry.addEventListener("click", retryConstellation);
+  elements.dailyBoardRetry.addEventListener("click", retryVerifiedBoard);
+  elements.dailyReturn.addEventListener("click", returnToQuest);
+
   return {
     resolveDailyRequest,
     loadDailyRecord,

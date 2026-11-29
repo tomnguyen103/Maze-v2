@@ -44,8 +44,11 @@ import {
  *   ensureDailyShell: (trigger?: HTMLElement | null) => Promise<any>,
  *   setRunResultState: (state: "gate" | "defeat" | "sigil" | null) => void,
  *   setPlaySeedTarget: (target: any) => void,
+ *   getPlaySeedTarget: () => any,
+ *   runResultCardStart: (start: () => Promise<unknown>) => Promise<void>,
+ *   startSharedRun: (...args: any[]) => Promise<unknown>,
  *   setSimpleResultCard: (won: boolean) => void,
- *   showDemoAccountGate: () => void,
+ *   showDemoAccountGate: () => Promise<void> | void,
  *   updateInterface: () => void,
  *   formatTime: (elapsedMs: number) => string,
  *   announce: (message: string) => void,
@@ -71,6 +74,9 @@ export function createRunFinishShell(deps) {
     ensureDailyShell,
     setRunResultState,
     setPlaySeedTarget,
+    getPlaySeedTarget,
+    runResultCardStart,
+    startSharedRun,
     setSimpleResultCard,
     showDemoAccountGate,
     updateInterface,
@@ -323,7 +329,7 @@ export function createRunFinishShell(deps) {
     );
     elements.resultPlaySeed.hidden = !canPlaySeed;
     if (!playerController.hasAuthenticatedUser() && !sigilMilestone) {
-      showDemoAccountGate();
+      await showDemoAccountGate();
     }
     elements.resultTime.textContent = formatTime(terminal.run.elapsedMs);
     elements.resultMoves.textContent = String(terminal.run.moves).padStart(
@@ -340,6 +346,30 @@ export function createRunFinishShell(deps) {
       playMotion("ceremonyPopUp", elements.resultDialog);
     }
   }
+
+  elements.resultPlaySeed.addEventListener("click", async () => {
+    const target = getPlaySeedTarget();
+    if (!target) {
+      return;
+    }
+    await runResultCardStart(async () => {
+      try {
+        // startRun closes the card. A refused start keeps the card open, so the player can choose again.
+        await startSharedRun(
+          target.seed,
+          target.levelId,
+          target.labyrinthNumber,
+          false,
+          undefined,
+          target.ruleset
+        );
+      } catch {
+        const failed = "That seed could not start. Try Retry Labyrinth.";
+        announce(failed);
+        showEvent(failed);
+      }
+    });
+  });
 
   return { finishRun };
 }
