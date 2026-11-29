@@ -788,4 +788,98 @@ describe("Player Profile dialog", () => {
     expect(client.getProfile).toHaveBeenCalledTimes(2);
     expect(client.submitScore).toHaveBeenCalledTimes(1);
   });
+
+  it("rejects guest-tagged escape payload even if Clerk signs in concurrently during submitEscapedRun (4733483131)", async () => {
+    clerkBrowser.user = null;
+    client.getProfile.mockResolvedValue({ profile });
+    const controller = createPlayerController();
+    await expect(controller.isAuthenticated()).resolves.toBe(false);
+
+    clerkBrowser.initialize.mockImplementationOnce(async () => {
+      clerkBrowser.user = { id: "user_123" };
+      return true;
+    });
+
+    await controller.submitEscapedRun(
+      {
+        runId: "run_guest_escape_1234",
+        seed: "MOSS-WATCH-11",
+        moves: 1,
+        elapsedMs: 100,
+        score: 100,
+        wardensDefeated: 0,
+        echoesCollected: 1,
+        atlasRegionId: "foundation",
+        rulesetRevision: "classic-v1",
+        replayOwnerId: "guest-replay",
+        actionLog: { version: 2, actions: [{ type: "move", direction: "right", elapsedMs: 100 }] }
+      },
+      "trail-scout",
+      4
+    );
+
+    expect(client.submitScore).not.toHaveBeenCalled();
+  });
+
+  it("keeps saved profile intact when a slow getProfile resolves null after saveProfile (4733483136)", async () => {
+    /** @type {(value: { profile: typeof profile | null }) => void} */
+    let resolveProfile = () => {};
+    client.getProfile.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveProfile = resolve;
+        })
+    );
+    const controller = createPlayerController();
+    await vi.waitFor(() => expect(client.getProfile).toHaveBeenCalledTimes(1));
+
+    /** @type {HTMLInputElement} */
+    const usernameInput = /** @type {HTMLInputElement} */ (
+      document.getElementById("player-username")
+    );
+    usernameInput.value = "Moss Runner";
+    /** @type {HTMLFormElement} */
+    const form = /** @type {HTMLFormElement} */ (
+      document.getElementById("player-form")
+    );
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+
+    await vi.waitFor(() =>
+      expect(document.getElementById("player-form-status")?.textContent).toBe(
+        "Profile saved."
+      )
+    );
+    expect(document.getElementById("player-name")?.textContent).toBe("Moss Runner");
+
+    resolveProfile({ profile: null });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(document.getElementById("player-name")?.textContent).toBe("Moss Runner");
+    expect(document.getElementById("player-form-status")?.textContent).toBe(
+      "Profile saved."
+    );
+    const dialog = /** @type {HTMLDialogElement} */ (
+      document.getElementById("player-dialog")
+    );
+    expect(dialog.open).toBe(false);
+
+    await controller.submitEscapedRun(
+      {
+        runId: "access_01J1MOSSWATCH",
+        seed: "MOSS-WATCH-11",
+        moves: 1,
+        elapsedMs: 100,
+        score: 100,
+        wardensDefeated: 0,
+        echoesCollected: 1,
+        atlasRegionId: "foundation",
+        rulesetRevision: "classic-v1",
+        replayOwnerId: "user_123",
+        actionLog: { version: 2, actions: [{ type: "move", direction: "right", elapsedMs: 100 }] }
+      },
+      "trail-scout",
+      4
+    );
+    expect(client.submitScore).toHaveBeenCalledTimes(1);
+  });
 });

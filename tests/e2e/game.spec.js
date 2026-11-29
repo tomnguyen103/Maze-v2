@@ -7962,19 +7962,7 @@ test("persists sound preference across reload, guards Atlas backdrop clicks, sho
 
 /** @param {import("@playwright/test").Page} page */
 async function installActionLogScoreCapture(page) {
-  await installSignedInQuestPlayer(page);
-  await page.addInitScript(() => {
-    /** @type {unknown[]} */
-    const submitted = [];
-    Reflect.set(window, "__submittedScores", submitted);
-    const deps = Reflect.get(window, "__echoMazePlayerDependencies");
-    if (deps?.client) {
-      deps.client.submitScore = async (/** @type {unknown} */ payload) => {
-        submitted.push(payload);
-        return { entry: {}, duplicate: false, verification: "verified-replay-v2" };
-      };
-    }
-  });
+  await installSignedInQuestPlayer(page, { captureSubmittedScores: true });
 }
 
 test("captures v2 actionLog across Campfire Resume and submits runId and actionLog on escape (V1 PR 2)", async ({

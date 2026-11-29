@@ -1770,10 +1770,12 @@ tests/player-controller.test.js > Player Profile dialog does not render a stale 
 tests/player-controller.test.js > Player Profile dialog initializes Clerk before creating authenticated Checkout
 tests/player-controller.test.js > Player Profile dialog initializes Clerk before reading and saving Cloud Quest Progress
 tests/player-controller.test.js > Player Profile dialog keeps Guest Daily submissions casual without calling the verified route
+tests/player-controller.test.js > Player Profile dialog keeps saved profile intact when a slow getProfile resolves null after saveProfile (4733483136)
 tests/player-controller.test.js > Player Profile dialog loads the public Daily board and verifies an authenticated Profile result
 tests/player-controller.test.js > Player Profile dialog re-enables auth and syncs account state when a later cloud call succeeds after initial failure (4732976830)
 tests/player-controller.test.js > Player Profile dialog reads the authenticated allowance status
 tests/player-controller.test.js > Player Profile dialog reads the server-owned enforcement state
+tests/player-controller.test.js > Player Profile dialog rejects guest-tagged escape payload even if Clerk signs in concurrently during submitEscapedRun (4733483131)
 tests/player-controller.test.js > Player Profile dialog reports the initial identity and its explicit sign-out
 tests/player-controller.test.js > Player Profile dialog reports when Clerk removes the active account identity
 tests/player-controller.test.js > Player Profile dialog requires a Player Profile before submitting a verified Daily result
@@ -2414,6 +2416,7 @@ tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and ac
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts retries loading active-run-recovery after an import rejection (B-74) and surfaces limit reason warnings cleanly (B-75)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts rolls back !previousLocator on denied admission, avoids overwriting mid-await locator/auth changes, and gives feedback on freeRunsRemaining === 1 chunk failure (B-03)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts surfaces localStorage warnings when installCloudQuestProgress has startRecoveredRun === false, scopes resultStandingFor by questId, and survives throwing localStorage across boot modules (Round 1)
+tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts tags guest escaped runs with GUEST_REPLAY_OWNER_ID in submitEscapedRun payload (4733483131)
 tests/shell-p3-audio-copy-atlas.test.js > P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focus falls back to non-disabled controls or canvas when closing #records-dialog from a closed dialog opener (C1 watch item #1)
 tests/shell-p3-audio-copy-atlas.test.js > P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focus gates playEventSound inside eventChanged and strips First Light rewards on fieldNote and ribbon (B-61/A-34, B-63)
 tests/shell-p3-audio-copy-atlas.test.js > P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focus persists sound preference across boots, serializes #sound-toggle double clicks, and announces unavailable audio (B-65, B-66, B-68)

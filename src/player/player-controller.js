@@ -89,6 +89,7 @@ export function createPlayerController({
   let authenticationReported = false;
   let reportedUserId = "";
   let leaderboardRefreshId = 0;
+  let profileSaveGeneration = 0;
   const clerkBrowser =
     injectedDependencies?.clerkBrowser ??
     createClerkBrowser({
@@ -537,8 +538,13 @@ export function createPlayerController({
     }
     renderAuth(true);
     const profileWasRequired = playerState.profileRequired;
+    const startGen = profileSaveGeneration;
     try {
       const result = await client.getProfile();
+      if (profileSaveGeneration !== startGen) {
+        renderAuth();
+        return;
+      }
       playerState = reducePlayerState(playerState, {
         type: "profile-loaded",
         profile: result.profile
@@ -553,7 +559,9 @@ export function createPlayerController({
         }
       }
     } catch (error) {
-      setFormStatus(errorMessage(error), "error");
+      if (profileSaveGeneration === startGen) {
+        setFormStatus(errorMessage(error), "error");
+      }
     }
     renderAuth();
   }
@@ -592,6 +600,7 @@ export function createPlayerController({
       if (!result.profile) {
         throw new Error("Player service returned an empty profile.");
       }
+      profileSaveGeneration += 1;
       playerState = reducePlayerState(playerState, {
         type: "profile-saved",
         profile: result.profile

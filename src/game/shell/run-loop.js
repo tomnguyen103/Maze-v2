@@ -32,7 +32,7 @@ import {
   getQuestRunRuleset,
   normalizeRunRuleset
 } from "../run-ruleset.js";
-import { saveRunRecord } from "../storage.js";
+import { GUEST_REPLAY_OWNER_ID, saveRunRecord } from "../storage.js";
 import { summarizeWardenMode } from "../warden-mode.js";
 import { activeRegionTheme, loadRegionTheme, playEventSound } from "./audio.js";
 import { ensureDailyShell } from "./daily.js";
@@ -848,7 +848,7 @@ function persistTerminalOutcome() {
               atlasRegionId: currentRun.ruleset.atlasRegionId,
               rulesetRevision: currentRun.ruleset.revision,
               actionLog: actionLogToSubmit,
-              ...(runReplayOwnerId ? { replayOwnerId: runReplayOwnerId } : {})
+              replayOwnerId: runReplayOwnerId ?? GUEST_REPLAY_OWNER_ID
             },
             finishedLevel.id,
             finishedLabyrinthNumber

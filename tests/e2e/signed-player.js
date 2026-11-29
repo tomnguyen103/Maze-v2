@@ -1,8 +1,19 @@
-/** @param {import("@playwright/test").Page} page */
-export async function installSignedInQuestPlayer(page) {
-  await page.addInitScript(() => {
+/**
+ * @param {import("@playwright/test").Page} page
+ * @param {{ captureSubmittedScores?: boolean }} [options]
+ */
+export async function installSignedInQuestPlayer(
+  page,
+  { captureSubmittedScores = false } = {}
+) {
+  await page.addInitScript((/** @type {{ captureSubmittedScores: boolean }} */ config) => {
     /** @type {{ id: string } | null} */
     let currentUser = { id: "user_recovery_privacy" };
+    /** @type {unknown[]} */
+    const submittedScores = [];
+    if (config.captureSubmittedScores) {
+      Reflect.set(window, "__submittedScores", submittedScores);
+    }
     const profile = {
       username: "Moss Runner",
       explorerPalette: "teal",
@@ -65,8 +76,13 @@ export async function installSignedInQuestPlayer(page) {
           /** @type {Record<string, unknown>} */ journal
         ) => ({ journal }),
         clearLearningJournal: async () => {},
-        submitScore: async () => ({})
+        submitScore: config.captureSubmittedScores
+          ? async (/** @type {unknown} */ payload) => {
+              submittedScores.push(payload);
+              return { entry: {}, duplicate: false, verification: "verified-replay-v2" };
+            }
+          : async () => ({})
       }
     });
-  });
+  }, { captureSubmittedScores });
 }
