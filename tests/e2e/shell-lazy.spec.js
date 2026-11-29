@@ -101,21 +101,25 @@ async function mockConflictContinuityController(page) {
       contentType: "text/javascript",
       body: `
         export function createQuestContinuityController({ onConflict }) {
+          let emitted = false;
           return {
             setAuthenticated() {},
             queueBoundary() { return Promise.resolve(false); },
             queueTerminal() { return Promise.resolve(false); },
             retry() {
-              onConflict({
-                local: {
-                  ...${JSON.stringify(CLOUD_PROGRESS)},
-                  questId: "quest_local_sync_shell_456"
-                },
-                cloud: {
-                  progress: ${JSON.stringify(CLOUD_PROGRESS)},
-                  revision: 2
-                }
-              });
+              if (!emitted) {
+                emitted = true;
+                onConflict({
+                  local: {
+                    ...${JSON.stringify(CLOUD_PROGRESS)},
+                    questId: "quest_local_sync_shell_456"
+                  },
+                  cloud: {
+                    progress: ${JSON.stringify(CLOUD_PROGRESS)},
+                    revision: 2
+                  }
+                });
+              }
               return Promise.resolve(true);
             },
             resolveConflict() { return Promise.resolve(true); }
@@ -277,6 +281,11 @@ test("US-04.2 US-04.3 delayed and aborted run-finish-shell persists outcome and 
   await expect(page.locator("#event-ribbon")).toContainText(
     "Preparing Run summary…"
   );
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem("echo-maze:run-records:v1"))
+    )
+    .toContain(DEFEAT_SEED);
   gate.release();
 
   await expect(page.locator("#event-ribbon")).toContainText(
@@ -284,11 +293,6 @@ test("US-04.2 US-04.3 delayed and aborted run-finish-shell persists outcome and 
   );
   await expect(page.locator("#pause-run")).toHaveText("Retry summary");
   await expect(page.locator("#result-dialog")).not.toBeVisible();
-  await expect
-    .poll(() =>
-      page.evaluate(() => localStorage.getItem("echo-maze:run-records:v1"))
-    )
-    .toContain(DEFEAT_SEED);
 
   await page.locator("#pause-run").click();
   await expect(page.locator("#result-dialog")).toBeVisible();
@@ -341,6 +345,9 @@ test("US-04.3 sign-out mid quest-sync-shell load discards stale conflict", async
   await expectGameReady(page);
   await expect(page.locator("#player-name")).toHaveText("Moss Runner");
 
+  const syncChunkSettled = page.waitForResponse((response) =>
+    /\/assets\/quest-sync-shell-.*\.js/.test(response.url())
+  );
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await gate.requested;
   await page.evaluate(() => {
@@ -352,6 +359,10 @@ test("US-04.3 sign-out mid quest-sync-shell load discards stale conflict", async
   });
   await expect(page.locator("#player-name")).not.toHaveText("Moss Runner");
   gate.release();
+  await syncChunkSettled;
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)))
+  );
 
   await expect(page.locator("#quest-conflict-dialog")).toBeHidden();
   expect(gate.urls).toHaveLength(1);

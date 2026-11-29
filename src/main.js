@@ -622,7 +622,14 @@ const createLoadedQuestSyncShell = (
     isDailyActiveOrRequested: () =>
       dailyRequest.status !== "none" || activeDaily !== null,
     isTerminalPresentationPending: () =>
-      terminalPresentationPending || (runFinished && !elements.resultDialog.open),
+      terminalPresentationPending ||
+      (runFinished && !terminalOutcomeRemoved && !elements.resultDialog.open),
+    isSyncSessionCurrent: (
+      /** @type {number} */ authEpoch,
+      /** @type {string | null} */ ownerId
+    ) =>
+      authEpoch === questSyncAuthEpoch &&
+      playerController.getAuthenticatedUserId() === ownerId,
     hasActiveRun: () => activeRunLocator !== null,
     togglePause,
     updateInterface,
@@ -653,24 +660,16 @@ const createLoadedRunFinishShell = (
     getRun: () => run,
     isRunFinished: () => runFinished,
     markFirstLightSeen,
-    clearPendingGuestDemo,
-    markGuestDemoComplete,
-    markGuestDemoPendingAuthentication,
     getRunRecords: () => runRecords,
     ensureDailyShell,
-    setTerminalPresentationPending,
     setRunResultState: (state) => {
       runResultState = state;
     },
     setPlaySeedTarget: (target) => {
       playSeedTarget = target;
     },
-    setDemoAccessPending: (pending) => {
-      demoAccessPending = pending;
-    },
     setSimpleResultCard,
     showDemoAccountGate,
-    syncDemoAccountAction,
     updateInterface,
     formatTime,
     announce,
@@ -808,6 +807,7 @@ const createLoadedLevelPickerShell = (
     clearFirstLightHandoff: () => {
       firstLightHandoff = false;
     },
+    applyDeferredCloudQuest: applyPendingDeferredCloudQuest,
     clearDeferredCloudQuest: () => {
       deferredCloudQuest = null;
     },
@@ -936,10 +936,12 @@ let levelPickerOpenPending = false;
 let dailyActionPending = false;
 let runRecordReplayPending = false;
 let questSyncAuthEpoch = 0;
+let previousAuthUserId = playerController.getAuthenticatedUserId();
 /** @type {{ kind: "conflict" | "progress", ownerId: string | null, authEpoch: number, conflict?: any, progress?: any, source?: "cloud" | "merged" } | null} */
 let pendingQuestSyncEvent = null;
 /** @type {Promise<import("./game/shell/run-finish-shell.js").PersistedTerminalOutcome> | null} */
 let terminalOutcomePromise = null;
+let terminalOutcomeRemoved = false;
 /** @type {{ progress: typeof questProgress, source: "cloud" | "merged" } | null} */
 let deferredCloudQuest = null;
 let questionRequestKey = "";
@@ -1651,13 +1653,17 @@ elements.runRecords.addEventListener("click", async (event) => {
     }
     runRecordReplayPending = true;
     try {
+      const ownerId = playerController.getAuthenticatedUserId();
       const record = runRecords[Number(button.dataset.recordIndex)];
       const shell = await loadShellWithFeedback(
         button,
         () => loadLevelPickerShell(),
         "Quest Level Picker"
       );
-      await shell?.startRecordedLabyrinth(
+      if (!shell || playerController.getAuthenticatedUserId() !== ownerId) {
+        return;
+      }
+      await shell.startRecordedLabyrinth(
         button.dataset.level ?? "trail-scout",
         Number(button.dataset.labyrinth ?? 1),
         button.dataset.seed ?? "",
@@ -2144,6 +2150,7 @@ async function startRun(locator, daily = null, recoveredRun = null) {
   questionRequestKey = "";
   runFinished = false;
   terminalOutcomePromise = null;
+  terminalOutcomeRemoved = false;
   storyEntries = [];
   hideSkipWarning();
   addStory(
@@ -2216,6 +2223,7 @@ function startFirstLight() {
   questionRequestKey = "";
   runFinished = false;
   terminalOutcomePromise = null;
+  terminalOutcomeRemoved = false;
   hintVisible = false;
   storyEntries = [];
   hideSkipWarning();
@@ -2427,6 +2435,7 @@ function returnToQuest() {
 
 /** @param {boolean} [replaceRunIdentity] */
 async function startFreshRun(replaceRunIdentity = false) {
+  await applyPendingDeferredCloudQuest();
   const levelId = questProgress.levelId;
   const labyrinthNumber = questProgress.labyrinthNumber;
   let locator;
@@ -3194,6 +3203,12 @@ function handleAuthenticationChange(signedIn) {
     loadedDailyShell?.renderDailyBoardNote();
   }
   const userId = signedIn ? playerController.getAuthenticatedUserId() : null;
+  if (!signedIn || userId !== previousAuthUserId) {
+    deferredCloudQuest = null;
+    questSyncAuthEpoch += 1;
+    pendingQuestSyncEvent = null;
+  }
+  previousAuthUserId = userId;
   if (playerController.auth() && hasRunReplayOwnerMismatch(userId)) {
     void clearActiveRunRecoveryForIdentityChange().catch(() => {});
   }
@@ -3202,8 +3217,6 @@ function handleAuthenticationChange(signedIn) {
   if (elements.recordsDialog.open) {
     void renderRunRecords();
   }
-  questSyncAuthEpoch += 1;
-  pendingQuestSyncEvent = null;
   const authEpoch = ++accessSettingsAuthEpoch;
   if (signedIn || loadedAccessSettingsContinuity) {
     void loadAccessSettingsContinuity().then((continuity) => {
@@ -3252,6 +3265,14 @@ function clearActiveRunRecoveryForIdentityChange() {
   );
 }
 
+async function applyPendingDeferredCloudQuest() {
+  if (!deferredCloudQuest) {
+    return;
+  }
+  const syncShell = await loadQuestSyncShell();
+  syncShell?.applyDeferredCloudQuest();
+}
+
 /**
  * @param {{ kind: "conflict" | "progress", ownerId: string | null, authEpoch: number, conflict?: any, progress?: any, source?: "cloud" | "merged" }} event
  */
@@ -3273,7 +3294,10 @@ async function dispatchQuestSyncEvent(event) {
     pendingQuestSyncEvent = null;
   }
   if (event.kind === "conflict") {
-    syncShell.showQuestConflict(event.conflict);
+    syncShell.showQuestConflict(event.conflict, {
+      authEpoch: event.authEpoch,
+      ownerId: event.ownerId
+    });
     return;
   }
   syncShell.receiveCloudQuestProgress(event.progress, event.source ?? "cloud");
@@ -3288,6 +3312,7 @@ async function replayPendingQuestSyncEvent() {
   ) {
     return;
   }
+  pendingQuestSyncEvent = null;
   await dispatchQuestSyncEvent(event);
 }
 
@@ -4147,7 +4172,7 @@ function updateInterface() {
       : "New Quest";
   elements.pause.textContent = completedQuestIdle
     ? "Quest complete"
-    : runFinished && !elements.resultDialog.open
+    : runFinished && !terminalOutcomeRemoved && !elements.resultDialog.open
       ? "Retry summary"
       : run.status === "paused"
         ? "Resume"
@@ -4242,11 +4267,15 @@ function persistTerminalOutcome() {
       });
     }
     if (activeDaily) {
+      const dailyShell = loadedDailyShell ?? (await ensureDailyShell());
+      const dailyOutcome =
+        dailyShell?.persistDailyOutcome(activeDaily, won) ?? null;
       return /** @type {const} */ ({
         kind: "daily",
         run: currentRun,
         activeDaily,
-        won
+        won,
+        dailyOutcome
       });
     }
 
@@ -4271,12 +4300,14 @@ function persistTerminalOutcome() {
         )) ?? "skipped";
       classroom = verdict !== "skipped";
       if (currentRun !== run) {
+        terminalOutcomeRemoved = true;
         return /** @type {const} */ ({ kind: "removed", run: currentRun, won });
       }
       if (verdict === "removed") {
         // Authoritative Membership removal: stop here and persist no Class
         // result. Personal Play remains untouched.
         pendingRunReplay = null;
+        terminalOutcomeRemoved = true;
         return /** @type {const} */ ({ kind: "removed", run: currentRun, won });
       }
     }
@@ -4285,6 +4316,7 @@ function persistTerminalOutcome() {
       ?.then((bridge) => bridge.terminal(wasOffline ? undefined : runId))
       .catch(() => null);
     if (currentRun !== run) {
+      terminalOutcomeRemoved = true;
       return /** @type {const} */ ({ kind: "removed", run: currentRun, won });
     }
     const replayToSave = pendingRunReplay;
@@ -4335,10 +4367,23 @@ function persistTerminalOutcome() {
         activeRunLocator = null;
         clearActiveRunLocator();
       }
-      if (deferredCloudQuest) {
-        const syncShell = await loadQuestSyncShell();
-        syncShell?.applyDeferredCloudQuest();
-      }
+    }
+    if (!playerController.hasAuthenticatedUser()) {
+      markGuestDemoPendingAuthentication();
+      demoAccessPending = true;
+      void playerController.isAuthenticated().then((authenticated) => {
+        if (authenticated) {
+          clearPendingGuestDemo();
+          syncDemoAccountAction(true);
+          return;
+        }
+        markGuestDemoComplete();
+        demoAccessPending = true;
+      });
+    }
+    const finishedProgress = questProgress;
+    if (!wasOffline) {
+      await applyPendingDeferredCloudQuest();
       if (won) {
         saveNextBoundaryLocator();
       }
@@ -4358,6 +4403,7 @@ function persistTerminalOutcome() {
       kind: "quest",
       run: currentRun,
       won,
+      finishedProgress,
       progress: updatedProgress,
       levelId: finishedLevel.id,
       levelName: finishedLevel.name,

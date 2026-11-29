@@ -13,7 +13,8 @@ import {
  *   kind: "daily",
  *   run: any,
  *   activeDaily: any,
- *   won: boolean
+ *   won: boolean,
+ *   dailyOutcome: any
  * } | {
  *   kind: "removed",
  *   run: any,
@@ -22,6 +23,7 @@ import {
  *   kind: "quest",
  *   run: any,
  *   won: boolean,
+ *   finishedProgress: any,
  *   progress: any,
  *   levelId: import("../quest-progress.js").QuestLevelId,
  *   levelName: string,
@@ -33,24 +35,17 @@ import {
  * @typedef {{
  *   elements: Record<string, any>,
  *   playerController: {
- *     hasAuthenticatedUser: () => boolean,
- *     isAuthenticated: () => Promise<boolean>
+ *     hasAuthenticatedUser: () => boolean
  *   },
  *   getRun: () => any,
  *   isRunFinished: () => boolean,
  *   markFirstLightSeen: () => void,
- *   clearPendingGuestDemo: () => void,
- *   markGuestDemoComplete: () => void,
- *   markGuestDemoPendingAuthentication: () => void,
  *   getRunRecords: () => any[],
  *   ensureDailyShell: (trigger?: HTMLElement | null) => Promise<any>,
- *   setTerminalPresentationPending: (pending: boolean) => void,
  *   setRunResultState: (state: "gate" | "defeat" | "sigil" | null) => void,
  *   setPlaySeedTarget: (target: any) => void,
- *   setDemoAccessPending: (pending: boolean) => void,
  *   setSimpleResultCard: (won: boolean) => void,
  *   showDemoAccountGate: () => void,
- *   syncDemoAccountAction: (signedIn: boolean) => void,
  *   updateInterface: () => void,
  *   formatTime: (elapsedMs: number) => string,
  *   announce: (message: string) => void,
@@ -72,18 +67,12 @@ export function createRunFinishShell(deps) {
     getRun,
     isRunFinished,
     markFirstLightSeen,
-    clearPendingGuestDemo,
-    markGuestDemoComplete,
-    markGuestDemoPendingAuthentication,
     getRunRecords,
     ensureDailyShell,
-    setTerminalPresentationPending,
     setRunResultState,
     setPlaySeedTarget,
-    setDemoAccessPending,
     setSimpleResultCard,
     showDemoAccountGate,
-    syncDemoAccountAction,
     updateInterface,
     formatTime,
     announce,
@@ -187,14 +176,21 @@ export function createRunFinishShell(deps) {
         showEvent("Run summary is unavailable. Try again.");
         return;
       }
-      dailyShell.finishDailyRun(persisted.activeDaily, persisted.won);
+      dailyShell.finishDailyRun(
+        persisted.activeDaily,
+        persisted.won,
+        persisted.dailyOutcome
+      );
       return;
     }
 
     const won = persisted.won;
+    const finishedProgress = persisted.finishedProgress;
+    const nextProgress = persisted.progress;
     const terminal = {
       run: persisted.run,
-      progress: persisted.progress,
+      finishedProgress,
+      progress: nextProgress,
       levelId: persisted.levelId,
       levelName: persisted.levelName,
       labyrinthNumber: persisted.labyrinthNumber,
@@ -212,153 +208,131 @@ export function createRunFinishShell(deps) {
       won &&
       isGateWardenMilestone(terminal.labyrinthNumber) &&
       terminal.regionTheme !== null;
-    setTerminalPresentationPending(true);
 
-    /** @type {boolean | undefined} */
-    let playCeremony;
+    let atlasModule = null;
+    let atlasSummaryModule = null;
     try {
-      let atlasModule = null;
-      let atlasSummaryModule = null;
-      try {
-        [atlasModule, atlasSummaryModule] = await Promise.all([
-          import("../quest-atlas.js"),
-          import("../quest-atlas-summary.js")
-        ]);
-      } catch {
-        // The terminal record is already saved; presentation falls back below.
-      }
-      if (getRun() !== terminal.run || !isRunFinished()) {
-        return;
-      }
-
-      let ceremonyModule = null;
-      if (sigilMilestone) {
-        try {
-          ceremonyModule = await import("../region-ceremony.js");
-        } catch {
-          // A ceremony is presentation only; the compact milestone remains usable.
-        }
-      }
-      if (getRun() !== terminal.run || !isRunFinished()) {
-        return;
-      }
-      let sigilCeremony = false;
-      try {
-        sigilCeremony =
-          ceremonyModule?.claimRegionCeremony(
-            terminal.progress.questId,
-            terminal.run.ruleset.atlasRegionId
-          ) === "full";
-      } catch {
-        // Storage access cannot strand the saved terminal result.
-      }
-      playCeremony = sigilCeremony;
-      const resultState = sigilMilestone ? "sigil" : won ? "gate" : "defeat";
-      setRunResultState(resultState);
-      elements.resultDialog.dataset.resultState = resultState;
-      elements.resultKicker.textContent = questComplete
-        ? "Quest complete"
-        : sigilCeremony
-          ? `${terminal.regionTheme?.name ?? "Region"} Sigil ceremony`
-          : sigilMilestone
-            ? `${terminal.regionTheme?.name ?? "Region"} milestone`
-            : won
-              ? `Labyrinth ${terminal.labyrinthNumber} of ${QUEST_LABYRINTH_COUNT} complete`
-              : `Labyrinth ${terminal.labyrinthNumber} ended`;
-      elements.resultTitle.textContent = questComplete
-        ? "You mastered all twenty Labyrinths."
-        : sigilCeremony
-          ? `The ${terminal.regionTheme?.sigilName ?? "Sigil"} returns.`
-          : sigilMilestone
-            ? `The ${terminal.regionTheme?.sigilName ?? "Sigil"} remains restored.`
-            : won
-              ? "You brought these Echoes home."
-              : "The maze light needs a rest.";
-      elements.resultSummary.textContent = questComplete
-        ? `${terminal.levelName} is complete. Every Warden Question in this Quest stayed unique.`
-        : sigilCeremony
-          ? "The restored Atlas landmark is the only lasting result. No currency, inventory, or gameplay reward is created."
-          : sigilMilestone
-            ? "Compact result: the Atlas landmark is already restored. No additional gameplay reward is created."
-            : won
-              ? `Next: Labyrinth ${terminal.progress.labyrinthNumber} · ${getDifficultyBand(terminal.progress.labyrinthNumber).label}. Its paths and Questions will be harder.`
-              : `You found ${terminal.echoesCollected} of ${terminal.run.echoes.length} Echoes. Try Labyrinth ${terminal.labyrinthNumber} again with a fresh path and full Vitality.`;
-      if (atlasModule && atlasSummaryModule) {
-        atlasSummaryModule.renderQuestAtlasSummary(
-          elements.resultAtlas,
-          atlasModule.projectQuestAtlas(terminal.progress),
-          { finishedLabyrinthNumber: terminal.labyrinthNumber, won }
-        );
-      } else {
-        elements.resultAtlas.textContent =
-          "Atlas summary unavailable. Quest progress is saved.";
-      }
-      elements.resultAccessNote.hidden = !terminal.oneFreeRunRemaining;
-      elements.resultAccessNote.textContent = elements.resultAccessNote.hidden
-        ? ""
-        : "One free Run remains.";
-      elements.replay.dataset.resultAction = questComplete
-        ? "new-quest"
-        : won
-          ? "continue"
-          : "retry";
-      elements.replay.textContent = questComplete
-        ? "New Quest"
-        : sigilCeremony
-          ? "Skip ceremony · Continue Quest"
-          : won
-            ? "Continue Quest"
-            : "Retry Labyrinth";
-      elements.freshRun.hidden = questComplete;
-      const canPlaySeed =
-        elements.replay.dataset.resultAction === "retry" &&
-        playerController.hasAuthenticatedUser();
-      setPlaySeedTarget(
-        canPlaySeed
-          ? {
-              seed: terminal.run.seed,
-              levelId: terminal.levelId,
-              labyrinthNumber: terminal.labyrinthNumber,
-              ruleset: {
-                atlasRegionId: terminal.run.ruleset.atlasRegionId,
-                revision: terminal.run.ruleset.revision
-              }
-            }
-          : null
-      );
-      elements.resultPlaySeed.hidden = !canPlaySeed;
-      if (!playerController.hasAuthenticatedUser()) {
-        markGuestDemoPendingAuthentication();
-        setDemoAccessPending(true);
-        if (!sigilMilestone) {
-          showDemoAccountGate();
-        }
-        void playerController.isAuthenticated().then((authenticated) => {
-          if (authenticated) {
-            clearPendingGuestDemo();
-            syncDemoAccountAction(true);
-            return;
-          }
-          markGuestDemoComplete();
-          setDemoAccessPending(true);
-        });
-      }
-      elements.resultTime.textContent = formatTime(terminal.run.elapsedMs);
-      elements.resultMoves.textContent = String(terminal.run.moves).padStart(
-        3,
-        "0"
-      );
-      elements.resultEchoes.textContent = `${terminal.echoesCollected} of ${terminal.run.echoes.length}`;
-      elements.resultSeed.textContent = terminal.run.seed;
-      elements.resultRank.textContent = terminal.standing;
-    } finally {
-      setTerminalPresentationPending(false);
-      updateInterface();
+      [atlasModule, atlasSummaryModule] = await Promise.all([
+        import("../quest-atlas.js"),
+        import("../quest-atlas-summary.js")
+      ]);
+    } catch {
+      // The terminal record is already saved; presentation falls back below.
     }
+    if (getRun() !== terminal.run || !isRunFinished()) {
+      return;
+    }
+
+    let ceremonyModule = null;
+    if (sigilMilestone) {
+      try {
+        ceremonyModule = await import("../region-ceremony.js");
+      } catch {
+        // A ceremony is presentation only; the compact milestone remains usable.
+      }
+    }
+    if (getRun() !== terminal.run || !isRunFinished()) {
+      return;
+    }
+    let sigilCeremony = false;
+    try {
+      sigilCeremony =
+        ceremonyModule?.claimRegionCeremony(
+          terminal.finishedProgress.questId,
+          terminal.run.ruleset.atlasRegionId
+        ) === "full";
+    } catch {
+      // Storage access cannot strand the saved terminal result.
+    }
+    const resultState = sigilMilestone ? "sigil" : won ? "gate" : "defeat";
+    setRunResultState(resultState);
+    elements.resultDialog.dataset.resultState = resultState;
+    elements.resultKicker.textContent = questComplete
+      ? "Quest complete"
+      : sigilCeremony
+        ? `${terminal.regionTheme?.name ?? "Region"} Sigil ceremony`
+        : sigilMilestone
+          ? `${terminal.regionTheme?.name ?? "Region"} milestone`
+          : won
+            ? `Labyrinth ${terminal.labyrinthNumber} of ${QUEST_LABYRINTH_COUNT} complete`
+            : `Labyrinth ${terminal.labyrinthNumber} ended`;
+    elements.resultTitle.textContent = questComplete
+      ? "You mastered all twenty Labyrinths."
+      : sigilCeremony
+        ? `The ${terminal.regionTheme?.sigilName ?? "Sigil"} returns.`
+        : sigilMilestone
+          ? `The ${terminal.regionTheme?.sigilName ?? "Sigil"} remains restored.`
+          : won
+            ? "You brought these Echoes home."
+            : "The maze light needs a rest.";
+    elements.resultSummary.textContent = questComplete
+      ? `${terminal.levelName} is complete. Every Warden Question in this Quest stayed unique.`
+      : sigilCeremony
+        ? "The restored Atlas landmark is the only lasting result. No currency, inventory, or gameplay reward is created."
+        : sigilMilestone
+          ? "Compact result: the Atlas landmark is already restored. No additional gameplay reward is created."
+          : won
+            ? `Next: Labyrinth ${terminal.progress.labyrinthNumber} · ${getDifficultyBand(terminal.progress.labyrinthNumber).label}. Its paths and Questions will be harder.`
+            : `You found ${terminal.echoesCollected} of ${terminal.run.echoes.length} Echoes. Try Labyrinth ${terminal.labyrinthNumber} again with a fresh path and full Vitality.`;
+    if (atlasModule && atlasSummaryModule) {
+      atlasSummaryModule.renderQuestAtlasSummary(
+        elements.resultAtlas,
+        atlasModule.projectQuestAtlas(terminal.finishedProgress),
+        { finishedLabyrinthNumber: terminal.labyrinthNumber, won }
+      );
+    } else {
+      elements.resultAtlas.textContent =
+        "Atlas summary unavailable. Quest progress is saved.";
+    }
+    elements.resultAccessNote.hidden = !terminal.oneFreeRunRemaining;
+    elements.resultAccessNote.textContent = elements.resultAccessNote.hidden
+      ? ""
+      : "One free Run remains.";
+    elements.replay.dataset.resultAction = questComplete
+      ? "new-quest"
+      : won
+        ? "continue"
+        : "retry";
+    elements.replay.textContent = questComplete
+      ? "New Quest"
+      : sigilCeremony
+        ? "Skip ceremony · Continue Quest"
+        : won
+          ? "Continue Quest"
+          : "Retry Labyrinth";
+    elements.freshRun.hidden = questComplete;
+    const canPlaySeed =
+      elements.replay.dataset.resultAction === "retry" &&
+      playerController.hasAuthenticatedUser();
+    setPlaySeedTarget(
+      canPlaySeed
+        ? {
+            seed: terminal.run.seed,
+            levelId: terminal.levelId,
+            labyrinthNumber: terminal.labyrinthNumber,
+            ruleset: {
+              atlasRegionId: terminal.run.ruleset.atlasRegionId,
+              revision: terminal.run.ruleset.revision
+            }
+          }
+        : null
+    );
+    elements.resultPlaySeed.hidden = !canPlaySeed;
+    if (!playerController.hasAuthenticatedUser() && !sigilMilestone) {
+      showDemoAccountGate();
+    }
+    elements.resultTime.textContent = formatTime(terminal.run.elapsedMs);
+    elements.resultMoves.textContent = String(terminal.run.moves).padStart(
+      3,
+      "0"
+    );
+    elements.resultEchoes.textContent = `${terminal.echoesCollected} of ${terminal.run.echoes.length}`;
+    elements.resultSeed.textContent = terminal.run.seed;
+    elements.resultRank.textContent = terminal.standing;
     if (!elements.resultDialog.open) {
       elements.resultDialog.showModal();
     }
-    if (playCeremony) {
+    if (sigilCeremony) {
       playMotion("ceremonyPopUp", elements.resultDialog);
     }
   }

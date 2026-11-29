@@ -36,6 +36,7 @@ const DEFAULT_PRACTICE_INTENTION = "explore";
  *   isFirstLightHandoff: () => boolean,
  *   startFirstLightHandoff: () => void,
  *   clearFirstLightHandoff: () => void,
+ *   applyDeferredCloudQuest: () => Promise<void>,
  *   clearDeferredCloudQuest: () => void,
  *   getRun: () => any,
  *   setRun: (nextRun: any) => void,
@@ -76,6 +77,7 @@ export function createLevelPickerShell(deps) {
     isFirstLightHandoff,
     startFirstLightHandoff,
     clearFirstLightHandoff,
+    applyDeferredCloudQuest,
     clearDeferredCloudQuest,
     getRun,
     setRun,
@@ -123,15 +125,38 @@ export function createLevelPickerShell(deps) {
     });
   }
 
+  let deckOptionsReady = false;
+  let deckOptionsLoading = false;
+
   function renderLearningDeckOptions() {
+    deckOptionsReady = false;
+    deckOptionsLoading = true;
+    elements.levelDialogNext2.disabled = true;
     void import("../../player/deck-picker.js")
-      .then((module) =>
+      .then((module) => {
         module.renderLearningDeckOptions(
           elements.learningDeckOptions,
           getQuestProgress()?.learningDeckId
-        )
-      )
-      .catch(() => {});
+        );
+        deckOptionsReady = true;
+        deckOptionsLoading = false;
+        elements.levelDialogNext2.disabled = false;
+      })
+      .catch(() => {
+        deckOptionsReady = false;
+        deckOptionsLoading = false;
+        elements.levelDialogNext2.disabled = true;
+        const message = document.createElement("p");
+        message.setAttribute("role", "status");
+        message.textContent = "Learning Decks are unavailable. Try again.";
+        const retryButton = document.createElement("button");
+        retryButton.type = "button";
+        retryButton.className = "secondary-button";
+        retryButton.textContent = "Retry Learning Decks";
+        retryButton.addEventListener("click", () => renderLearningDeckOptions());
+        elements.learningDeckOptions.replaceChildren(message, retryButton);
+        announce("Learning Decks are unavailable. Try again.");
+      });
   }
 
   function selectedPracticeIntention() {
@@ -207,6 +232,9 @@ export function createLevelPickerShell(deps) {
     learningDeck = getDefaultLearningDeckOption(),
     practiceIntention = DEFAULT_PRACTICE_INTENTION
   ) {
+    if (!isFirstLightHandoff()) {
+      await applyDeferredCloudQuest();
+    }
     const questProgress = getQuestProgress();
     const { validatePracticeIntention } = await import(
       "../../player/practice-intention.js"
@@ -289,6 +317,7 @@ export function createLevelPickerShell(deps) {
     rulesetIdentity,
     recordQuestId
   ) {
+    await applyDeferredCloudQuest();
     const questProgress = getQuestProgress();
     const ruleset = normalizeRunRuleset(rulesetIdentity, labyrinthNumber);
     if (!ruleset) {
@@ -345,6 +374,8 @@ export function createLevelPickerShell(deps) {
       if (run.status === "active") {
         setRun(applyAction(run, { type: "pause" }));
       }
+    } else if (!isFirstLightHandoff()) {
+      await applyDeferredCloudQuest();
     }
     setMustChooseLevel(requireChoice);
     renderLearningDeckOptions();
@@ -369,6 +400,12 @@ export function createLevelPickerShell(deps) {
     setLevelDialogStep(1);
   });
   elements.levelDialogNext2.addEventListener("click", () => {
+    if (!deckOptionsReady) {
+      if (!deckOptionsLoading) {
+        renderLearningDeckOptions();
+      }
+      return;
+    }
     setLevelDialogStep(3);
   });
   elements.levelDialogBack3.addEventListener("click", () => {

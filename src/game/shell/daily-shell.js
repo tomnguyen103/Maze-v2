@@ -381,13 +381,24 @@ export function createDailyShell(deps) {
     }
     const { createVerifiedDailySubmission, describeVerifiedDailyOutcome } =
       await import("../../player/daily-submission.js");
+    if (
+      getRun() !== run ||
+      getActiveDaily()?.date !== daily.date ||
+      getRunActionLog() !== submittedLog
+    ) {
+      return;
+    }
     const submission = createVerifiedDailySubmission(daily, submittedLog, run);
     if (playerController.hasAuthenticatedUser()) {
       elements.resultKicker.textContent = "Checking Daily replay";
       elements.resultRank.textContent = "Checking";
     }
     const result = await playerController.submitVerifiedDaily(submission);
-    if (getActiveDaily()?.date !== daily.date || getRunActionLog() !== submittedLog) {
+    if (
+      getRun() !== run ||
+      getActiveDaily()?.date !== daily.date ||
+      getRunActionLog() !== submittedLog
+    ) {
       return;
     }
     const outcome = describeVerifiedDailyOutcome(result);
@@ -405,9 +416,35 @@ export function createDailyShell(deps) {
    * @param {DailyContract} daily
    * @param {boolean} won
    */
-  function finishDailyRun(daily, won) {
+  function persistDailyOutcome(daily, won) {
     const run = getRun();
-    if (!isDailyCurrent(daily)) {
+    const wasCurrent = isDailyCurrent(daily);
+    if (!wasCurrent) {
+      return {
+        daily,
+        won,
+        wasCurrent: false,
+        previous: null,
+        savedResult: null
+      };
+    }
+    const previous = loadDailyRecord(daily.date);
+    const savedResult = saveDailyResult(daily, {
+      outcome: won ? "escaped" : "defeated",
+      elapsedMs: run.elapsedMs,
+      moves: run.moves
+    });
+    return { daily, won, wasCurrent: true, previous, savedResult };
+  }
+
+  /**
+   * @param {DailyContract} daily
+   * @param {boolean} won
+   * @param {ReturnType<typeof persistDailyOutcome>} [persistedOutcome]
+   */
+  function finishDailyRun(daily, won, persistedOutcome = persistDailyOutcome(daily, won)) {
+    const run = getRun();
+    if (!persistedOutcome.wasCurrent || !persistedOutcome.savedResult) {
       elements.resultKicker.textContent = "UTC date changed";
       elements.resultTitle.textContent = "This Daily has expired.";
       elements.resultSummary.textContent =
@@ -428,12 +465,8 @@ export function createDailyShell(deps) {
       openDialog(elements.resultDialog);
       return;
     }
-    const previous = loadDailyRecord(daily.date);
-    const { record, persisted } = saveDailyResult(daily, {
-      outcome: won ? "escaped" : "defeated",
-      elapsedMs: run.elapsedMs,
-      moves: run.moves
-    });
+    const { previous, savedResult } = persistedOutcome;
+    const { record, persisted } = savedResult;
     const newBest =
       won &&
       (!previous?.completed ||
@@ -475,7 +508,27 @@ export function createDailyShell(deps) {
     updateInterface();
     openDialog(elements.resultDialog);
     if (won) {
-      void submitVerifiedDailyRun(daily);
+      const localKicker = elements.resultKicker.textContent ?? "";
+      const localSummary = elements.resultSummary.textContent ?? "";
+      const localRank = elements.resultRank.textContent ?? "";
+      const submittedLog = getRunActionLog();
+      void submitVerifiedDailyRun(daily).catch(() => {
+        if (
+          getRun() !== run ||
+          getActiveDaily()?.date !== daily.date ||
+          getRunActionLog() !== submittedLog
+        ) {
+          return;
+        }
+        elements.resultKicker.textContent =
+          `${localKicker} · verification unavailable`;
+        elements.resultSummary.textContent =
+          `${localSummary} Verified board check could not complete; your local Daily result stays saved.`;
+        elements.resultRank.textContent = localRank;
+        announce(
+          "Daily verification could not complete. Your local result stays saved."
+        );
+      });
     }
   }
 
@@ -493,6 +546,7 @@ export function createDailyShell(deps) {
     copyDailyLink,
     retryConstellation,
     retryVerifiedBoard,
+    persistDailyOutcome,
     finishDailyRun
   };
 }

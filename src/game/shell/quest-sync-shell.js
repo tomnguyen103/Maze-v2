@@ -24,6 +24,7 @@ import { getQuestLevel } from "../../questions/quest-levels.js";
  *   isFirstLightActiveOrPending: () => boolean,
  *   isDailyActiveOrRequested: () => boolean,
  *   isTerminalPresentationPending: () => boolean,
+ *   isSyncSessionCurrent: (authEpoch: number, ownerId: string | null) => boolean,
  *   hasActiveRun: () => boolean,
  *   togglePause: () => void,
  *   updateInterface: () => void,
@@ -58,6 +59,7 @@ export function createQuestSyncShell(deps) {
     isFirstLightActiveOrPending,
     isDailyActiveOrRequested,
     isTerminalPresentationPending,
+    isSyncSessionCurrent,
     hasActiveRun,
     togglePause,
     updateInterface,
@@ -75,8 +77,9 @@ export function createQuestSyncShell(deps) {
 
   /**
    * @param {{ local: QuestProgress, cloud: { progress: QuestProgress, revision: number, updatedAt?: string } }} conflict
+   * @param {{ authEpoch: number, ownerId: string | null } | null} [session]
    */
-  function showQuestConflict(conflict) {
+  function showQuestConflict(conflict, session = null) {
     if (isFirstLightActiveOrPending()) {
       return;
     }
@@ -107,7 +110,19 @@ export function createQuestSyncShell(deps) {
     }
     const loading = questConflictViewPromise;
     void loading
-      .then((questConflictView) => questConflictView.show(conflict, trigger))
+      .then((questConflictView) => {
+        if (
+          session &&
+          !isSyncSessionCurrent(session.authEpoch, session.ownerId)
+        ) {
+          if (resumeAfterQuestConflict && getRun().status === "paused") {
+            togglePause();
+          }
+          resumeAfterQuestConflict = false;
+          return;
+        }
+        return questConflictView.show(conflict, trigger);
+      })
       .catch(() => {
         if (questConflictViewPromise === loading) {
           questConflictViewPromise = null;
