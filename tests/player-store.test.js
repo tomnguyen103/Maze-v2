@@ -30,6 +30,36 @@ function tenantPool(query) {
 }
 
 describe("player store", () => {
+  it("V1b reads a Classroom Run Grant by Run id inside the tenant context", async () => {
+    const query = vi.fn().mockResolvedValue({
+      rows: [{ run_id: "class_run_01J1MOSS", labyrinth_number: 3, status: "escaped" }]
+    });
+    const pool = tenantPool(query);
+    const store = createPlayerStore(pool);
+
+    await expect(
+      store.getClassroomRunGrant("user_123", "org_morning_123", "class_run_01J1MOSS")
+    ).resolves.toEqual({
+      runId: "class_run_01J1MOSS",
+      labyrinthNumber: 3,
+      status: "escaped"
+    });
+    expect(pool.clientQuery).toHaveBeenCalledWith(
+      expect.stringContaining("set_config"),
+      ["user_123", "org_morning_123"]
+    );
+    const [sql, values] = query.mock.calls[0];
+    expect(sql).toContain("FROM classroom_run_grants");
+    expect(sql).toContain("clerk_user_id = $1");
+    expect(sql).toContain("classroom_id = $2");
+    expect(sql).toContain("run_id = $3");
+    expect(values).toEqual(["user_123", "org_morning_123", "class_run_01J1MOSS"]);
+
+    query.mockResolvedValueOnce({ rows: [] });
+    await expect(
+      store.getClassroomRunGrant("user_123", "org_morning_123", "class_run_none_01")
+    ).resolves.toBeNull();
+  });
   it("maps a stored Player Profile without leaking the Clerk id", async () => {
     const pool = tenantPool(
       vi.fn().mockResolvedValue({

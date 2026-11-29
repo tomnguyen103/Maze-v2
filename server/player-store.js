@@ -227,6 +227,49 @@ export function createPlayerStore(pool) {
     },
 
     /**
+     * V1b: the Classroom Run Grant of one Run, read by Run id inside the
+     * Explorer's Classroom tenant context so forced RLS decides visibility.
+     * The predicate leads with the `classroom_run_grants_user_classroom_idx`
+     * columns.
+     *
+     * @param {string} userId
+     * @param {string} classroomId
+     * @param {string} runId
+     */
+    async getClassroomRunGrant(userId, classroomId, runId) {
+      if (!pool.connect) {
+        throw new Error("Classroom Run Grant reads require a transactional pool.");
+      }
+      const transactionalPool =
+        /** @type {typeof pool & { connect: NonNullable<typeof pool.connect> }} */ (
+          pool
+        );
+      return withTenantContext(
+        transactionalPool,
+        { explorerId: userId, classroomId },
+        async (database) => {
+          const result = await database.query(
+            `SELECT run_id, labyrinth_number, status
+             FROM classroom_run_grants
+             WHERE clerk_user_id = $1
+               AND classroom_id = $2
+               AND run_id = $3
+             LIMIT 1`,
+            [userId, classroomId, runId]
+          );
+          const row = result.rows[0];
+          return row
+            ? {
+                runId: String(row.run_id),
+                labyrinthNumber: Number(row.labyrinth_number),
+                status: String(row.status)
+              }
+            : null;
+        }
+      );
+    },
+
+    /**
      * @param {string} userId
      * @param {{
      *   idempotencyKey: string,

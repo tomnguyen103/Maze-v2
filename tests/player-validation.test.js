@@ -1,7 +1,8 @@
 import {
   computeRunScore,
   validateProfileInput,
-  validateScoreInput
+  validateScoreInput,
+  validateScoreSubmission
 } from "../server/player-validation.js";
 import { describe, expect, it } from "vitest";
 
@@ -138,5 +139,84 @@ describe("player validation", () => {
         escaped: true
       })
     ).toBe(850);
+  });
+
+  it("US-01.2 caps legacy elapsed time at exactly 4 hours", () => {
+    const base = {
+      idempotencyKey: "run_01J1MOSSWATCH",
+      levelId: "trail-scout",
+      labyrinthNumber: 4,
+      seed: "MOSS-WATCH-11",
+      wardensDefeated: 2,
+      echoesCollected: 3,
+      moves: 81,
+      escaped: true,
+      atlasRegionId: "foundation",
+      rulesetRevision: "echo-hush-v1"
+    };
+
+    expect(
+      validateScoreInput({ ...base, elapsedMs: 14_400_000 }).elapsedMs
+    ).toBe(14_400_000);
+    expect(() =>
+      validateScoreInput({ ...base, elapsedMs: 14_400_001 })
+    ).toThrow("Elapsed time must be a whole number from 0 to 14400000.");
+  });
+
+  it("US-01.1 reads the Run Action Log shape without trusting client counts", () => {
+    const actionLog = { version: 2, actions: [] };
+    expect(
+      validateScoreSubmission({
+        idempotencyKey: "run_01J1MOSSWATCH",
+        runId: "access_01J1MOSSWATCH",
+        levelId: "bright-start",
+        labyrinthNumber: 1,
+        seed: "GOLDEN-ECHO-HUSH-V1-1",
+        atlasRegionId: "foundation",
+        rulesetRevision: "echo-hush-v1",
+        score: 999999,
+        wardensDefeated: 20,
+        actionLog
+      })
+    ).toEqual({
+      kind: "replay",
+      idempotencyKey: "run_01J1MOSSWATCH",
+      runId: "access_01J1MOSSWATCH",
+      levelId: "bright-start",
+      labyrinthNumber: 1,
+      seed: "GOLDEN-ECHO-HUSH-V1-1",
+      atlasRegionId: "foundation",
+      rulesetRevision: "echo-hush-v1",
+      replayOwnerId: null,
+      actionLog
+    });
+    expect(() =>
+      validateScoreSubmission({
+        idempotencyKey: "run_01J1MOSSWATCH",
+        runId: "bad id",
+        levelId: "bright-start",
+        labyrinthNumber: 1,
+        seed: "GOLDEN-ECHO-HUSH-V1-1",
+        actionLog
+      })
+    ).toThrow("Run id is not valid.");
+  });
+
+  it("keeps the legacy score shape in PR 1 with no Run id", () => {
+    expect(
+      validateScoreSubmission({
+        idempotencyKey: "run_01J1MOSSWATCH",
+        levelId: "trail-scout",
+        labyrinthNumber: 4,
+        seed: "MOSS-WATCH-11",
+        wardensDefeated: 2,
+        echoesCollected: 3,
+        moves: 81,
+        elapsedMs: 92000,
+        escaped: true,
+        atlasRegionId: "foundation",
+        rulesetRevision: "echo-hush-v1"
+      })
+    ).toMatchObject({ kind: "legacy", runId: null, run: { score: 850 } });
   });
 });
