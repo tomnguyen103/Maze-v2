@@ -634,6 +634,7 @@ tests/classroom-context.test.js > Classroom request context rejects crafted cont
 tests/classroom-context.test.js > Classroom request context rejects crafted context "org_bad space"
 tests/classroom-context.test.js > Classroom request context rejects crafted context "org_one"
 tests/classroom-context.test.js > Classroom request context rejects crafted context "org_x"
+tests/classroom-controller.test.js > Classroom workspace blocks Class Expedition launch and shows storage notice when saveQuestProgress fails (CodeRabbit #345)
 tests/classroom-controller.test.js > Classroom workspace does not let an older progress request overwrite fresh counts
 tests/classroom-controller.test.js > Classroom workspace does not render a completed Classroom request after sign-out
 tests/classroom-controller.test.js > Classroom workspace does not reuse another account's cached Classroom view

@@ -791,6 +791,71 @@ describe("Classroom workspace", () => {
     expect(root.textContent).toContain("Comet Crew");
     expect(root.textContent).toContain("Showing the last loaded view");
   });
+
+  it("blocks Class Expedition launch and shows storage notice when saveQuestProgress fails (CodeRabbit #345)", async () => {
+    const client = workspaceClient();
+    const navigate = vi.fn();
+    client.listClassrooms.mockResolvedValue({
+      classrooms: [
+        { id: "org_class_1", name: "Comet Crew", role: "student" }
+      ]
+    });
+    client.listClassExpeditions.mockResolvedValue({
+      expeditions: [
+        {
+          id: "exped_live_1",
+          classroomId: "org_class_1",
+          atlasRegion: 1,
+          levelId: "bright-start",
+          learningDeckId: "mixed-trail",
+          learningDeckRevision:
+            "deck:mixed-trail:v1:d0647e88de6cbe1dea606b07e468ab92",
+          status: "open",
+          completionDate: null
+        }
+      ]
+    });
+    const baseStorage = new MapStorage();
+    const storage = {
+      /** @param {string} key */
+      getItem: (key) => baseStorage.getItem(key),
+      /** @param {string} key @param {string} value */
+      setItem: (key, value) => {
+        if (key === "echo-maze:quest-progress:v1") {
+          throw Object.assign(new Error("QuotaExceededError"), {
+            name: "QuotaExceededError"
+          });
+        }
+        baseStorage.setItem(key, value);
+      },
+      /** @param {string} key */
+      removeItem: (key) => baseStorage.removeItem(key)
+    };
+    await renderClassroom(root, {
+      clerk: signedInClerk(),
+      client,
+      navigate,
+      storage
+    });
+
+    await vi.waitFor(() => {
+      expect(
+        root.querySelector("[data-action='start-class-expedition']")
+      ).toBeInstanceOf(HTMLButtonElement);
+    });
+
+    root
+      .querySelector("[data-action='start-class-expedition']")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+    expect(navigate).not.toHaveBeenCalled();
+    expect(
+      baseStorage.getItem("echo-maze:class-expedition:v1:user_test_1")
+    ).toBeNull();
+    expect(root.textContent).toContain(
+      "This browser could not save the Class Expedition. Personal Play remains active."
+    );
+  });
 });
 
 class MapStorage {

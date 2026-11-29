@@ -519,8 +519,10 @@ export async function renderClassroom(root, dependencies = {}) {
       }
       const atlasRegion = Number(record.atlasRegion);
       if (grantsKnown && grants.length === 0) {
+        /** @type {ReturnType<typeof saveQuestProgress>} */
+        let questSave;
         try {
-          saveQuestProgress(
+          questSave = saveQuestProgress(
             createQuestProgress(
               String(record.levelId),
               (atlasRegion - 1) * 4 + 1,
@@ -539,6 +541,11 @@ export async function renderClassroom(root, dependencies = {}) {
           // that silently does nothing.
           status.textContent =
             "This Class Expedition needs a fresh assignment from your Teacher before it can start.";
+          return;
+        }
+        if (!questSave.saved) {
+          status.textContent =
+            "This browser could not save the Class Expedition. Personal Play remains active.";
           return;
         }
       }
