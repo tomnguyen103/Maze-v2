@@ -182,18 +182,38 @@ describe("P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focu
     transition({ type: "ring-bell" });
     expect(playEventSound).not.toHaveBeenCalled();
 
-    // Changing event or moves triggers playEventSound once and keeps First Light reward text stripped everywhere.
+    // Collecting an Echo in First Light strips Quest reward text across all HUD outputs.
+    const nextCol = baseRun.explorer.col + 1;
+    const labyrinth = baseRun.labyrinth.map((row) => [...row]);
+    labyrinth[baseRun.explorer.row][nextCol] = 1;
     shellState.run = {
-      ...shellState.run,
+      ...baseRun,
+      labyrinth,
+      wardens: [],
+      echoes: [
+        {
+          ...baseRun.echoes[0],
+          row: baseRun.explorer.row,
+          col: nextCol,
+          collected: false
+        }
+      ],
       event: {
         type: "warden-defeated",
         message: "Warden outsmarted! You earned +120 points."
       }
     };
-    transition({ type: "pulse" });
-    expect(elements.fieldNote.textContent).not.toContain("You earned");
-    expect(elements.eventRibbon.textContent).not.toContain("You earned");
+    transition({ type: "move", direction: "right" });
+    const expectedMessage = "Final Echo recovered. The Gate is open.";
+    expect(elements.fieldNote.textContent).toBe(expectedMessage);
+    expect(elements.eventRibbon.textContent).toBe(expectedMessage);
+    expect(elements.storyLog.textContent).toContain(expectedMessage);
+    expect(elements.storyLog.textContent).not.toContain("You earned");
+    await vi.waitFor(() => {
+      expect(elements.liveRegion.textContent).toBe(expectedMessage);
+    });
     expect(playEventSound).toHaveBeenCalledTimes(1);
+    expect(playEventSound).toHaveBeenCalledWith("echo-collected");
   });
 
   it("persists sound preference across boots, serializes #sound-toggle double clicks, and announces unavailable audio (B-65, B-66, B-68)", async () => {
@@ -233,13 +253,15 @@ describe("P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focu
       expect(enable).toHaveBeenCalledTimes(1);
     });
 
-    // Double-click while toggle is in flight only toggles once.
+    // Double-click while enable(true) is in flight only toggles once via enable(true).
     vi.resetModules();
     localStorage.clear();
     const secondSetup = setupP3Dom();
     /** @type {(value: boolean) => void} */
-    let releaseToggle = () => {};
-    let toggleCalls = 0;
+    let releaseEnable = () => {};
+    let enableCalls = 0;
+    /** @type {boolean[]} */
+    const enableConfirmations = [];
     vi.doMock("../src/game/shell/audio.js", async (importOriginal) => {
       const actual = /** @type {any} */ (await importOriginal());
       return {
@@ -247,12 +269,16 @@ describe("P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focu
         loadAudio: async () => ({
           available: true,
           enabled: false,
-          enable: async () => true,
-          toggle: () => {
-            toggleCalls += 1;
+          enable: (/** @type {boolean} */ playConfirmation = false) => {
+            enableCalls += 1;
+            enableConfirmations.push(playConfirmation);
             return new Promise((resolve) => {
-              releaseToggle = resolve;
+              releaseEnable = resolve;
             });
+          },
+          disable: async () => false,
+          toggle: async () => {
+            throw new Error("Expected enable(true) instead of toggle() when wantEnable is true");
           }
         })
       };
@@ -265,11 +291,12 @@ describe("P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focu
     secondSetup.elements.sound.click();
     secondSetup.elements.sound.click();
     await Promise.resolve();
-    releaseToggle(true);
+    releaseEnable(true);
     await vi.waitFor(() => {
       expect(secondSetup.elements.sound.textContent).toBe("Sound on");
     });
-    expect(toggleCalls).toBe(1);
+    expect(enableCalls).toBe(1);
+    expect(enableConfirmations).toEqual([true]);
     expect(localStorage.getItem("echo-maze:sound-enabled:v1")).toBe("true");
 
     // Unavailable Web Audio announces clearly and keeps Sound off.

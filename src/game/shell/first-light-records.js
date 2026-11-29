@@ -466,7 +466,7 @@ function initFirstLightAndRecordsListeners() {
       if (wantEnable || shellState.audio) {
         const loadedAudio = await loadAudio();
         enabled = wantEnable
-          ? await loadedAudio.toggle()
+          ? await loadedAudio.enable(true)
           : await (loadedAudio.disable
               ? loadedAudio.disable()
               : loadedAudio.toggle());

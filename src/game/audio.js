@@ -65,8 +65,9 @@ export class EchoAudio {
     return wrapped;
   }
 
-  enable() {
-    return this.#runTransition(true, false);
+  /** @param {boolean} [playConfirmation] */
+  enable(playConfirmation = false) {
+    return this.#runTransition(true, playConfirmation);
   }
 
   disable() {
@@ -104,6 +105,7 @@ export class EchoAudio {
       const result = await this.#setEnabled(target, playConfirmation && target);
       const queued = this.#readQueuedTransition();
       if (!queued && target === this.#desiredEnabled) {
+        this.#activeTransition = null;
         return result;
       }
       playConfirmation = Boolean(queued?.playConfirmation);
@@ -114,6 +116,21 @@ export class EchoAudio {
     return this.#queuedTransition;
   }
 
+  /** @param {boolean} hadAmbient */
+  async #suspendAfterFade(hadAmbient) {
+    if (hadAmbient) {
+      await new Promise((resolve) => setTimeout(resolve, 45));
+    }
+    if (this.#desiredEnabled) {
+      return;
+    }
+    try {
+      await this.#context?.suspend?.();
+    } catch {
+      // Ignore suspend errors when audio hardware is already inactive.
+    }
+  }
+
   /**
    * @param {boolean} nextEnabled
    * @param {boolean} playConfirmation
@@ -121,12 +138,8 @@ export class EchoAudio {
   async #setEnabled(nextEnabled, playConfirmation) {
     if (!nextEnabled) {
       this.#enabled = false;
-      this.#stopAmbient();
-      try {
-        await this.#context?.suspend?.();
-      } catch {
-        // Ignore suspend errors when audio hardware is already inactive.
-      }
+      const hadAmbient = this.#stopAmbient();
+      await this.#suspendAfterFade(hadAmbient);
       return false;
     }
     if (!this.#context) {
@@ -155,12 +168,8 @@ export class EchoAudio {
     }
     if (!this.#desiredEnabled) {
       this.#enabled = false;
-      this.#stopAmbient();
-      try {
-        await this.#context?.suspend?.();
-      } catch {
-        // Ignore suspend errors when audio hardware is already inactive.
-      }
+      const hadAmbient = this.#stopAmbient();
+      await this.#suspendAfterFade(hadAmbient);
       return false;
     }
     this.#enabled = true;
@@ -274,13 +283,14 @@ export class EchoAudio {
     this.#ambientGain = gain;
   }
 
+  /** @returns {boolean} True when an active ambient layer was faded out. */
   #stopAmbient() {
     const oscillator = this.#ambientOscillator;
     const gain = this.#ambientGain;
     this.#ambientOscillator = null;
     this.#ambientGain = null;
     if (!oscillator && !gain) {
-      return;
+      return false;
     }
     const now = this.#context?.currentTime ?? 0;
     const stopAt = now + 0.04;
@@ -308,5 +318,6 @@ export class EchoAudio {
     } else {
       gain?.disconnect();
     }
+    return true;
   }
 }

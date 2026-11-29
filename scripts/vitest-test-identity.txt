@@ -230,6 +230,7 @@ tests/audio.test.js > EchoAudio reliability and fallbacks coalesces concurrent t
 tests/audio.test.js > EchoAudio reliability and fallbacks falls back to webkitAudioContext and reports unavailable when neither exists (B-68)
 tests/audio.test.js > EchoAudio reliability and fallbacks ramps ambient gain down and suspends AudioContext when toggled off (B-67)
 tests/audio.test.js > EchoAudio reliability and fallbacks resumes a suspended AudioContext inside play() (B-64)
+tests/audio.test.js > EchoAudio reliability and fallbacks waits for ambient fade before suspending AudioContext and skips suspend if re-enabled mid-fade (4732976821)
 tests/audit-accessibility.test.js > A11Y-01 — Trail Compass is discoverable before Settings is opened gives keyboard and screen-reader players a skip-link to Settings
 tests/audit-accessibility.test.js > A11Y-01 — Trail Compass is discoverable before Settings is opened wires the skip-link to the same flow as the Settings button
 tests/audit-accessibility.test.js > A11Y-02 — a held key is one action ignores OS key repeat
@@ -1765,6 +1766,7 @@ tests/player-controller.test.js > Player Profile dialog initializes Clerk before
 tests/player-controller.test.js > Player Profile dialog initializes Clerk before reading and saving Cloud Quest Progress
 tests/player-controller.test.js > Player Profile dialog keeps Guest Daily submissions casual without calling the verified route
 tests/player-controller.test.js > Player Profile dialog loads the public Daily board and verifies an authenticated Profile result
+tests/player-controller.test.js > Player Profile dialog re-enables auth and syncs account state when a later cloud call succeeds after initial failure (4732976830)
 tests/player-controller.test.js > Player Profile dialog reads the authenticated allowance status
 tests/player-controller.test.js > Player Profile dialog reads the server-owned enforcement state
 tests/player-controller.test.js > Player Profile dialog reports the initial identity and its explicit sign-out
@@ -2546,6 +2548,7 @@ tests/visit-beacon.test.js > Landing visit beacon US-09.3 skips an automated bro
 tests/visit-beacon.test.js > Landing visit beacon US-09.4 sends one beacon per tab session
 tests/visit-beacon.test.js > Landing visit beacon US-09.5 swallows a failed request
 tests/visit-beacon.test.js > Landing visit beacon US-09.5 swallows blocked storage and sends nothing
+tests/visit-beacon.test.js > Landing visit beacon persists an in-flight marker across simulated reloads and clears it on failure (4732976827)
 tests/visit-beacon.test.js > Landing visit beacon retries visit beacon when fetch fails or returns non-ok (B-79)
 tests/visit-route.test.js > Adult offer visit route US-09.1 counts an allowlisted Campaign Code and answers 204 without sign-in
 tests/visit-route.test.js > Adult offer visit route US-09.1 increments through the definer function with the Campaign Code only

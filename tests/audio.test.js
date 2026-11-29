@@ -391,4 +391,67 @@ describe("EchoAudio reliability and fallbacks", () => {
     expect(audio.enabled).toBe(false);
     expect(suspended).toBe(true);
   });
+
+  it("waits for ambient fade before suspending AudioContext and skips suspend if re-enabled mid-fade (4732976821)", async () => {
+    vi.useFakeTimers();
+    let suspendCalls = 0;
+    class TimedFadeAudioContext {
+      state = "running";
+      currentTime = 1;
+      destination = {};
+      createOscillator() {
+        return {
+          type: "sine",
+          frequency: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn()
+        };
+      }
+      createGain() {
+        return {
+          gain: {
+            value: 0.012,
+            setValueAtTime: vi.fn(),
+            exponentialRampToValueAtTime: vi.fn()
+          },
+          connect: vi.fn(),
+          disconnect: vi.fn()
+        };
+      }
+      resume = vi.fn(async () => {});
+      suspend = vi.fn(async () => {
+        suspendCalls += 1;
+      });
+    }
+    vi.stubGlobal("AudioContext", TimedFadeAudioContext);
+
+    try {
+      const audio = new EchoAudio();
+      audio.setAmbient("foundation", true);
+      await audio.toggle();
+
+      const offPromise = audio.toggle();
+      await Promise.resolve();
+      expect(suspendCalls).toBe(0);
+
+      await vi.advanceTimersByTimeAsync(50);
+      await expect(offPromise).resolves.toBe(false);
+      expect(suspendCalls).toBe(1);
+
+      // Re-enabling mid-fade cancels the scheduled suspend.
+      await audio.toggle();
+      const cancelPromise = audio.disable();
+      const reenablePromise = audio.enable();
+      await vi.advanceTimersByTimeAsync(50);
+      await expect(Promise.all([cancelPromise, reenablePromise])).resolves.toEqual([
+        true,
+        true
+      ]);
+      expect(suspendCalls).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
