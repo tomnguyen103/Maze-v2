@@ -1,5 +1,5 @@
 // Dialog rules first: the First Light and Constellation sheets override them.
-import { shellState } from "./game/shell/state.js";
+import { readRequired, shellState } from "./game/shell/state.js";
 import {
   bestEscape,
   createSeed,
@@ -141,7 +141,7 @@ const HIGHEST_PUBLISHED_QUEST_LEVEL_NUMBER = Math.max(
 
 const canvas = requiredElement("maze-canvas", HTMLCanvasElement);
 const renderer = createCanvasRenderer(canvas, undefined, () =>
-  isBrightStartQuestRun(shellState.currentLevel.id, { daily: shellState.activeDaily !== null, firstLight: shellState.activeFirstLight })
+  isBrightStartQuestRun(readRequired("currentLevel").id, { daily: shellState.activeDaily !== null, firstLight: shellState.activeFirstLight })
 );
 
 /** @param {{ id: string, topicId: string, learningObjectiveId: string, difficultyBand: string }} question @param {"correct" | "wrong" | "hint" | "skip"} outcome */
@@ -476,13 +476,16 @@ shellState.run.status = "paused";
 shellState.lanternJournal = createLanternJournal();
 const failedQuestContinuityLoads = new Set();
 const playerController = createPlayerController({
-  getScorePartition: () => ({
-    atlasRegionId: shellState.run.ruleset.atlasRegionId,
-    rulesetRevision: shellState.run.ruleset.revision,
-    regionLabel: getDifficultyBand(shellState.currentLabyrinthNumber).label,
-    rulesetLabel: shellState.run.ruleset.label
-  }),
-  onPaletteChange: () => renderer.render(shellState.run),
+  getScorePartition: () => {
+    const activeRun = readRequired("run");
+    return {
+      atlasRegionId: activeRun.ruleset.atlasRegionId,
+      rulesetRevision: activeRun.ruleset.revision,
+      regionLabel: getDifficultyBand(shellState.currentLabyrinthNumber).label,
+      rulesetLabel: activeRun.ruleset.label
+    };
+  },
+  onPaletteChange: () => renderer.render(readRequired("run")),
   onAuthenticationChange: handleAuthenticationChange,
   onIdentityEnd: clearActiveRunRecoveryForIdentityChange,
   onJournalChange: (journal) => {
@@ -570,9 +573,9 @@ const createLoadedQuestSyncShell = (
 ) =>
   createQuestSyncShell({
     elements,
-    getRun: () => shellState.run,
+    getRun: () => readRequired("run"),
     isRunFinished: () => shellState.runFinished,
-    getQuestProgress: () => shellState.questProgress,
+    getQuestProgress: () => readRequired("questProgress"),
     setQuestProgress: (progress) => {
       shellState.questProgress = progress;
     },
@@ -636,7 +639,7 @@ const createLoadedRunFinishShell = (
   createRunFinishShell({
     elements,
     playerController,
-    getRun: () => shellState.run,
+    getRun: () => readRequired("run"),
     isRunFinished: () => shellState.runFinished,
     markFirstLightSeen,
     getRunRecords: () => shellState.runRecords,
@@ -733,10 +736,10 @@ const createLoadedDailyShell = (
     formatTime,
     errorStatus,
     setSimpleResultCard,
-    getRun: () => shellState.run,
+    getRun: () => readRequired("run"),
     getActiveDaily: () => shellState.activeDaily,
     getDailyRequest: () => shellState.dailyRequest,
-    getRunActionLog: () => shellState.runActionLog,
+    getRunActionLog: () => readRequired("runActionLog"),
     isRunActionLogOverflowed: () => shellState.runActionLogOverflowed
   });
 const loadDailyShell = lazyShellView(
@@ -758,7 +761,7 @@ const createLoadedLevelPickerShell = (
     getDefaultLearningDeckOption,
     getPublishedLearningDeckOption,
     learningDeckForNewQuest,
-    getQuestProgress: () => shellState.questProgress,
+    getQuestProgress: () => readRequired("questProgress"),
     setQuestProgress: (progress) => {
       shellState.questProgress = progress;
     },
@@ -783,7 +786,7 @@ const createLoadedLevelPickerShell = (
     clearDeferredCloudQuest: () => {
       shellState.deferredCloudQuest = null;
     },
-    getRun: () => shellState.run,
+    getRun: () => readRequired("run"),
     setRun: (nextRun) => {
       shellState.run = nextRun;
     },
@@ -1197,9 +1200,9 @@ async function showQuestAtlas(trigger, options) {
   if (!opener) return resumePausedRun(options?.resumePausedRun);
   await opener.showQuestAtlas(
     {
-      getRun: () => shellState.run,
+      getRun: () => readRequired("run"),
       getRunRecords: () => shellState.runRecords,
-      getQuestProgress: () => shellState.questProgress,
+      getQuestProgress: () => readRequired("questProgress"),
       togglePause,
       announce,
       openRunReplay,
@@ -1226,7 +1229,7 @@ async function openRunReplay(record, trigger, resumeRun) {
   const opener = await loadRunReplayOpener();
   if (!opener) return resumePausedRun(resumeRun);
   await opener.openRunReplay(
-    { getRun: () => shellState.run, togglePause, announce },
+    { getRun: () => readRequired("run"), togglePause, announce },
     record,
     trigger,
     resumeRun
@@ -1284,7 +1287,7 @@ elements.settingsButton.addEventListener("click", async () => {
   shellState.loadedAccessSettingsOpener = opener ?? shellState.loadedAccessSettingsOpener;
   await opener?.openAccessSettings(
     {
-      getRun: () => shellState.run,
+      getRun: () => readRequired("run"),
       togglePause,
       announce,
       onApply: renderAccessSettings,
@@ -1456,7 +1459,7 @@ async function openWorkshop(selection) {
   }
   await opener.openWorkshop(
     {
-      getRun: () => shellState.run,
+      getRun: () => readRequired("run"),
       togglePause,
       announce,
       journalDialog: elements.journalDialog,
@@ -1840,7 +1843,7 @@ function syncTrailCompass() {
         return null;
       }
       shellState.trailCompassController = module.createTrailCompass({
-        getRun: () => shellState.run,
+        getRun: () => readRequired("run"),
         announce,
         playCue: playAudio
       });
@@ -2265,9 +2268,9 @@ function loadOfflineContinuityBridge() {
         elements.challengeSource,
         () =>
           shellState.activeRunLocator
-            ? { ...shellState.activeRunLocator, questId: shellState.questProgress.questId }
+            ? { ...shellState.activeRunLocator, questId: readRequired("questProgress").questId }
             : null,
-        () => shellState.run,
+        () => readRequired("run"),
         () => shellState.activeFirstLight,
         () => shellState.activeDaily !== null,
         () => navigator.onLine,
@@ -2384,12 +2387,12 @@ async function startFreshRun(replaceRunIdentity = false) {
             }
           : shellState.activeRunLocator
       ),
-      questId: shellState.questProgress.questId
+      questId: readRequired("questProgress").questId
     };
   } else {
     locator = {
       ...createFreshLocator(levelId, labyrinthNumber),
-      questId: shellState.questProgress.questId
+      questId: readRequired("questProgress").questId
     };
   }
   if (!(await authorizeRunLocator(locator))) {
@@ -2436,7 +2439,7 @@ async function startSharedRun(
       atlasRegionId: ruleset.atlasRegionId,
       rulesetRevision: ruleset.revision
     }),
-    questId: shellState.questProgress.questId
+    questId: readRequired("questProgress").questId
   };
   // A share link without the player's own run ID keeps its legacy revision.
   const ownRun =
@@ -2529,7 +2532,7 @@ function createFreshLocator(levelId, labyrinthNumber) {
         labyrinthNumber,
         atlasRegionId: ruleset.atlasRegionId,
         rulesetRevision: ruleset.revision,
-        questId: shellState.questProgress.questId
+        questId: readRequired("questProgress").questId
       });
     }
   }
@@ -2547,7 +2550,7 @@ function createFreshLocator(levelId, labyrinthNumber) {
         labyrinthNumber,
         atlasRegionId: ruleset.atlasRegionId,
         rulesetRevision: ruleset.revision,
-        questId: shellState.questProgress.questId
+        questId: readRequired("questProgress").questId
       });
     }
   }
@@ -3810,7 +3813,7 @@ async function loadChallengeQuestion() {
     return;
   }
   const challengeSnapshot = {
-    questId: shellState.questProgress.questId,
+    questId: readRequired("questProgress").questId,
     levelId: shellState.currentLevel.id,
     seed: shellState.run.seed,
     wardenId: shellState.run.challenge.wardenId,
@@ -3882,7 +3885,7 @@ async function loadChallengeQuestion() {
           labyrinthNumber: request.labyrinthNumber,
           questionOrdinal: request.questionOrdinal,
           challengeKind: request.challengeKind,
-          questId: shellState.questProgress.questId,
+          questId: readRequired("questProgress").questId,
           learningDeckId: shellState.questProgress.learningDeckId,
           learningDeckRevision: shellState.questProgress.learningDeckRevision,
           usedQuestionIds: shellState.questProgress.usedQuestionIds

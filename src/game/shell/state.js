@@ -135,9 +135,7 @@ export const shellState = {
   ),
   offlineContinuityBridgePromise:
     /** @type {Promise<OfflineContinuityBridge> | null} */ (null),
-  offlineContinuityActive: /** @type {boolean} */ (
-    /** @type {unknown} */ (undefined)
-  ),
+  offlineContinuityActive: false,
   demoAccessPending: false,
   playSeedTarget:
     /** @type {{ seed: string, levelId: string, labyrinthNumber: number, ruleset: { atlasRegionId: string, revision: string } } | null} */ (

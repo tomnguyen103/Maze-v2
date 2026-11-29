@@ -2334,7 +2334,7 @@ tests/shell-opener-review-fixes.test.js > S0 Access Settings continuity lazy sav
 tests/shell-opener-review-fixes.test.js > S0 Access Settings continuity lazy save and retry shows the saving wait state while the continuity chunk import is pending
 tests/shell-opener-review-fixes.test.js > Workshop opener does nothing when the Journal closed before a Journal request starts
 tests/shell-state.test.js > shellState US-01.1 keeps zero top-level let bindings in src/main.js
-tests/shell-state.test.js > shellState US-01.2 readRequired throws on null or undefined and returns set values
+tests/shell-state.test.js > shellState US-01.2 readRequired throws on null or undefined and returns set or falsy valid values
 tests/storage.test.js > best run storage ignores malformed stored data
 tests/storage.test.js > best run storage keeps the faster completed passage
 tests/storage.test.js > run record storage ignores malformed record data

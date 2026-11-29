@@ -18,7 +18,10 @@ import {
   seedFromLocation,
   wardenModeLabel
 } from "../src/game/shell/helpers.js";
-import { CLASSIC_RULESET_REVISION } from "../src/game/run-ruleset.js";
+import {
+  CLASSIC_RULESET_REVISION,
+  getQuestRunRuleset
+} from "../src/game/run-ruleset.js";
 
 describe("shell helpers", () => {
   it("US-01.3 extracts errorStatus and formats time and Echo counts", () => {
@@ -44,10 +47,14 @@ describe("shell helpers", () => {
   it("US-01.3 parses location parameters and validates shared run links", () => {
     const validHref =
       "https://example.test/play?seed=ASH-HOLLOW-01&level=trail-scout&labyrinth=1";
+    const questRuleset = getQuestRunRuleset(9);
+    const twistHref = `https://example.test/play?seed=ASH-HOLLOW-01&level=trail-scout&labyrinth=9&region=${questRuleset.atlasRegionId}&rules=${questRuleset.revision}`;
     expect(seedFromLocation(validHref)).toBe("ASH-HOLLOW-01");
     expect(levelFromLocation(validHref)).toBe("trail-scout");
     expect(levelFromLocation("https://example.test/play")).toBe("trail-scout");
     expect(labyrinthFromLocation(validHref)).toBe(1);
+    expect(labyrinthFromLocation("https://example.test/play?labyrinth=0")).toBeNull();
+    expect(labyrinthFromLocation("https://example.test/play?labyrinth=1.5")).toBeNull();
     expect(labyrinthFromLocation("https://example.test/play?labyrinth=99")).toBeNull();
     expect(hasInvalidSharedParameters(validHref)).toBe(false);
     expect(
@@ -63,6 +70,10 @@ describe("shell helpers", () => {
     expect(rulesetFromLocation(1, validHref)?.revision).toBe(
       CLASSIC_RULESET_REVISION
     );
+    expect(rulesetFromLocation(9, twistHref)).toMatchObject({
+      atlasRegionId: questRuleset.atlasRegionId,
+      revision: questRuleset.revision
+    });
     expect(rulesetFromLocation(0, validHref)).toBeNull();
   });
 
@@ -83,6 +94,9 @@ describe("shell helpers", () => {
         1
       )
     ).toContain("Classic Rules");
+    expect(
+      formatRunRulesetLabel({ revision: "tidal-v1", label: "Shifting Tides" }, 9)
+    ).toContain("Trail Twist: Shifting Tides");
     expect(wardenModeLabel("lured")).toBe("Lured to Bell");
     expect(
       bestEscape([{ outcome: "defeated" }, { outcome: "escaped", seed: "A" }])
@@ -93,6 +107,9 @@ describe("shell helpers", () => {
     const button = requiredElement("btn", HTMLButtonElement);
     expect(isNativeControl(button)).toBe(true);
     expect(isNativeControl(document.getElementById("box"))).toBe(false);
+    expect(() => requiredElement("box", HTMLButtonElement)).toThrow(
+      /Missing required element #box/
+    );
     expect(() => requiredElement("missing", HTMLDivElement)).toThrow(
       /Missing required element #missing/
     );

@@ -15,15 +15,21 @@ describe("shellState", () => {
       sourceType: "module"
     });
     const topLevelLets = ast.body.filter(
-      (node) => node.type === "VariableDeclaration" && node.kind === "let"
+      (node) =>
+        (node.type === "VariableDeclaration" && node.kind === "let") ||
+        (node.type === "ExportNamedDeclaration" &&
+          node.declaration?.type === "VariableDeclaration" &&
+          node.declaration.kind === "let")
     );
     expect(topLevelLets).toEqual([]);
   });
 
-  it("US-01.2 readRequired throws on null or undefined and returns set values", () => {
-    const prevRun = shellState.run;
+  it("US-01.2 readRequired throws on null or undefined and returns set or falsy valid values", () => {
     const prevLocator = shellState.activeRunLocator;
     const prevTrailPromise = shellState.trailCompassPromise;
+    const prevLabyrinth = shellState.currentLabyrinthNumber;
+    const prevFinished = shellState.runFinished;
+    const prevStatus = shellState.lanternJournalStatus;
     try {
       shellState.activeRunLocator = null;
       expect(() => readRequired("activeRunLocator")).toThrow(
@@ -34,6 +40,13 @@ describe("shellState", () => {
       expect(() => readRequired("trailCompassPromise")).toThrow(
         /trailCompassPromise.*not initialized/
       );
+
+      shellState.currentLabyrinthNumber = 0;
+      shellState.runFinished = false;
+      shellState.lanternJournalStatus = "";
+      expect(readRequired("currentLabyrinthNumber")).toBe(0);
+      expect(readRequired("runFinished")).toBe(false);
+      expect(readRequired("lanternJournalStatus")).toBe("");
 
       const stubLocator = /** @type {typeof prevLocator} */ ({
         version: 3,
@@ -48,9 +61,11 @@ describe("shellState", () => {
       shellState.activeRunLocator = stubLocator;
       expect(readRequired("activeRunLocator")).toBe(stubLocator);
     } finally {
-      shellState.run = prevRun;
       shellState.activeRunLocator = prevLocator;
       shellState.trailCompassPromise = prevTrailPromise;
+      shellState.currentLabyrinthNumber = prevLabyrinth;
+      shellState.runFinished = prevFinished;
+      shellState.lanternJournalStatus = prevStatus;
     }
   });
 });
