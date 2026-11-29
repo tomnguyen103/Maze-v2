@@ -4,7 +4,12 @@ import { getQuestContentPackLabel } from "../quest-content.js";
 import { summarizeWardenMode } from "../warden-mode.js";
 import { activeRegionTheme, setAmbientAudio } from "./audio.js";
 import { canvas, elements, renderer } from "./elements.js";
-import { formatRunRulesetLabel, formatTime, wardenModeLabel } from "./helpers.js";
+import {
+  formatRunRulesetLabel,
+  formatShellEventMessage,
+  formatTime,
+  wardenModeLabel
+} from "./helpers.js";
 import { currentLearningDeckOption, playerController } from "./player.js";
 import { shellState } from "./state.js";
 
@@ -297,7 +302,10 @@ function updateInterface() {
   elements.tideDoorLegend.hidden = shellState.run.tideDoors.length === 0;
   elements.signalBellLegend.hidden = shellState.run.signalBells.length === 0;
   elements.windwayLegend.hidden = shellState.run.windways.length === 0;
-  elements.fieldNote.textContent = shellState.run.event.message;
+  elements.fieldNote.textContent = formatShellEventMessage(
+    shellState.run.event.message,
+    shellState.activeFirstLight
+  );
   renderPips(elements.echoMeter, shellState.run.echoes.length, collected, "echo-pip");
   renderPips(
     elements.vitalityMeter,

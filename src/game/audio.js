@@ -11,10 +11,25 @@ const AMBIENT_FREQUENCIES = Object.freeze({
   mastery: 247
 });
 
+/**
+ * Resolves the browser Web Audio constructor, including Safari's prefixed fallback.
+ * @returns {typeof AudioContext | null}
+ */
+function resolveAudioContextConstructor() {
+  const ctor =
+    globalThis.AudioContext ??
+    /** @type {{ webkitAudioContext?: typeof AudioContext }} */ (globalThis)
+      .webkitAudioContext;
+  return typeof ctor === "function" ? ctor : null;
+}
+
 export class EchoAudio {
   /** @type {AudioContext | null} */
   #context = null;
   #enabled = false;
+  #available = true;
+  /** @type {Promise<boolean> | null} */
+  #togglePromise = null;
   /** @type {OscillatorNode | null} */
   #ambientOscillator = null;
   /** @type {GainNode | null} */
@@ -26,21 +41,79 @@ export class EchoAudio {
     return this.#enabled;
   }
 
-  async toggle() {
-    if (!this.#context) {
-      this.#context = new AudioContext();
+  get available() {
+    return this.#available;
+  }
+
+  toggle() {
+    if (this.#togglePromise) {
+      return this.#togglePromise;
     }
-    if (this.#context.state === "suspended") {
-      await this.#context.resume();
+    this.#togglePromise = this.#setEnabled(!this.#enabled, true).finally(() => {
+      this.#togglePromise = null;
+    });
+    return this.#togglePromise;
+  }
+
+  enable() {
+    if (this.#togglePromise) {
+      return this.#togglePromise;
     }
-    this.#enabled = !this.#enabled;
     if (this.#enabled) {
-      this.play("enabled");
+      if (this.#context?.state === "suspended") {
+        void Promise.resolve(this.#context.resume?.()).catch(() => {});
+      }
       this.#syncAmbient();
-    } else {
-      this.#stopAmbient();
+      return Promise.resolve(true);
     }
-    return this.#enabled;
+    this.#togglePromise = this.#setEnabled(true, false).finally(() => {
+      this.#togglePromise = null;
+    });
+    return this.#togglePromise;
+  }
+
+  /**
+   * @param {boolean} nextEnabled
+   * @param {boolean} playConfirmation
+   */
+  async #setEnabled(nextEnabled, playConfirmation) {
+    if (!nextEnabled) {
+      this.#enabled = false;
+      this.#stopAmbient();
+      try {
+        await this.#context?.suspend?.();
+      } catch {
+        // Ignore suspend errors when audio hardware is already inactive.
+      }
+      return false;
+    }
+    if (!this.#context) {
+      const AudioCtor = resolveAudioContextConstructor();
+      if (!AudioCtor) {
+        this.#available = false;
+        return false;
+      }
+      try {
+        this.#context = new AudioCtor();
+      } catch {
+        this.#available = false;
+        return false;
+      }
+    }
+    this.#available = true;
+    if (this.#context.state === "suspended") {
+      try {
+        await this.#context.resume?.();
+      } catch {
+        return false;
+      }
+    }
+    this.#enabled = true;
+    if (playConfirmation) {
+      this.play("enabled");
+    }
+    this.#syncAmbient();
+    return true;
   }
 
   /** @param {string} regionId @param {boolean} active */
@@ -61,6 +134,9 @@ export class EchoAudio {
   play(cue, voice) {
     if (!this.#enabled || !this.#context) {
       return;
+    }
+    if (this.#context.state === "suspended") {
+      void Promise.resolve(this.#context.resume?.()).catch(() => {});
     }
 
     /** @type {Record<typeof cue, [number, number, OscillatorType]>} */
@@ -144,14 +220,38 @@ export class EchoAudio {
   }
 
   #stopAmbient() {
-    try {
-      this.#ambientOscillator?.stop();
-    } catch {
-      // A stopped oscillator cannot be restarted; cleanup is still complete.
-    }
-    this.#ambientOscillator?.disconnect();
-    this.#ambientGain?.disconnect();
+    const oscillator = this.#ambientOscillator;
+    const gain = this.#ambientGain;
     this.#ambientOscillator = null;
     this.#ambientGain = null;
+    if (!oscillator && !gain) {
+      return;
+    }
+    const now = this.#context?.currentTime ?? 0;
+    const stopAt = now + 0.04;
+    try {
+      if (gain && this.#context) {
+        gain.gain.setValueAtTime(
+          Math.max(gain.gain.value ?? 0.012, 0.0001),
+          now
+        );
+        gain.gain.exponentialRampToValueAtTime(0.0001, stopAt);
+      }
+      oscillator?.stop(stopAt);
+    } catch {
+      try {
+        oscillator?.stop();
+      } catch {
+        // A stopped oscillator cannot be restarted; cleanup is still complete.
+      }
+    }
+    if (oscillator) {
+      oscillator.onended = () => {
+        oscillator.disconnect();
+        gain?.disconnect();
+      };
+    } else {
+      gain?.disconnect();
+    }
   }
 }

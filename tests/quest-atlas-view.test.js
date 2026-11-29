@@ -467,4 +467,32 @@ describe("Echo Atlas view", () => {
     expect(container.querySelector("[data-atlas-summary-state]")
       ?.textContent).toContain("Gate Warden milestone completed");
   });
+
+  it("uses singular Labyrinth copy when one Labyrinth remains and guards backdrop clicks (B-69, B-73)", () => {
+    const onClose = vi.fn();
+    const view = createQuestAtlasView({ onClose });
+    const trigger = /** @type {HTMLButtonElement} */ (
+      document.getElementById("atlas-trigger")
+    );
+    const dialog = /** @type {HTMLDialogElement} */ (
+      document.getElementById("atlas-dialog")
+    );
+
+    view.show(
+      projectQuestAtlas(advanceQuest(advanceQuest(createQuestProgress("trail-scout")))),
+      trigger
+    );
+
+    expect(document.getElementById("atlas-progress")?.textContent).toContain(
+      "Gate Warden in 1 Labyrinth at Labyrinth 4."
+    );
+
+    dialog.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(dialog.open).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
+
+    document.getElementById("atlas-close")?.click();
+    expect(dialog.open).toBe(false);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
 });

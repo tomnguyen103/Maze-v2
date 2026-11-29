@@ -41,6 +41,7 @@ import {
   bestEscape,
   createSeed,
   echoesRemain,
+  formatShellEventMessage,
   formatTime,
   labyrinthFingerprint,
   rulesetIdentityFromLocator,
@@ -587,9 +588,10 @@ function transition(action) {
   )
     .catch(() => {});
   const eventType = shellState.run.event.type;
-  const eventMessage = shellState.activeFirstLight
-    ? shellState.run.event.message.replace(/\s+You earned [^.]+\.$/, "")
-    : shellState.run.event.message;
+  const eventMessage = formatShellEventMessage(
+    shellState.run.event.message,
+    shellState.activeFirstLight
+  );
   const wardenMode = summarizeWardenMode(shellState.run);
   const eventChanged =
     eventType !== previous.event.type || shellState.run.moves !== previous.moves;
@@ -643,6 +645,7 @@ function transition(action) {
     ) {
       addStory(getQuestIIStoryletLogEntry(shellState.currentLabyrinthNumber), "region");
     }
+    playEventSound(eventType);
   }
   let actionAnnouncement = "";
   if (shellState.trailCompassActive && shellState.trailCompassController) {
@@ -663,7 +666,6 @@ function transition(action) {
   if (actionAnnouncement && !recoveryWarning) {
     announce(actionAnnouncement);
   }
-  playEventSound(eventType);
   if (
     eventType === "wrong-answer" ||
     eventType === "question-skipped-paid" ||

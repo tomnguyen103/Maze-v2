@@ -235,4 +235,43 @@ describe("Clerk browser initializer", () => {
       globalThis.getComputedStyle = originalGetComputedStyle;
     }
   });
+
+  it("clears failed initialization so a retry can recover (B-78)", async () => {
+    const originalDocument = globalThis.document;
+    const originalGetComputedStyle = globalThis.getComputedStyle;
+    let shouldFail = true;
+    class RecoverableClerk {
+      constructor() {
+        this.user = { id: "user_retry" };
+      }
+      async load() {
+        if (shouldFail) {
+          throw new Error("temporary network error");
+        }
+      }
+      addListener() {}
+    }
+    globalThis.document = /** @type {Document} */ ({ documentElement: {} });
+    globalThis.getComputedStyle = /** @type {typeof getComputedStyle} */ (
+      () => /** @type {CSSStyleDeclaration} */ (/** @type {unknown} */ ({
+        getPropertyValue: () => "token"
+      }))
+    );
+
+    try {
+      const clerkBrowser = createClerkBrowser({
+        env: { VITE_CLERK_PUBLISHABLE_KEY: "pk_test_example" },
+        loadClerkModule: async () => ({ Clerk: RecoverableClerk }),
+        loadClerkUi: async () => ({ component: "ClerkUI" })
+      });
+
+      await expect(clerkBrowser.initialize()).resolves.toBe(false);
+      shouldFail = false;
+      await expect(clerkBrowser.initialize()).resolves.toBe(true);
+      expect(clerkBrowser.user).toEqual({ id: "user_retry" });
+    } finally {
+      globalThis.document = originalDocument;
+      globalThis.getComputedStyle = originalGetComputedStyle;
+    }
+  });
 });

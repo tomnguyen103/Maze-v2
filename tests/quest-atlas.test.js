@@ -306,4 +306,31 @@ describe("Echo Atlas projection", () => {
         .some((node) => node.state === "current")
     ).toBe(false);
   });
+
+  it("counts fossilCount from completed landmarks only (B-70)", () => {
+    const progress = createQuestProgress("trail-scout", 4, "quest_fossil_scope");
+    let collection = createFossilCollection("quest_fossil_scope");
+    collection = addEchoFossil(collection, createEchoFossil({
+      questId: "quest_fossil_scope",
+      labyrinthNumber: 3,
+      atlasRegionId: "foundation",
+      outcome: "escaped",
+      fossilId: "fossil_00000000-0000-4000-8000-000000000201"
+    }));
+    collection = addEchoFossil(collection, createEchoFossil({
+      questId: "quest_fossil_scope",
+      labyrinthNumber: 4,
+      atlasRegionId: "foundation",
+      outcome: "defeated",
+      fossilId: "fossil_00000000-0000-4000-8000-000000000202"
+    }));
+
+    const atlas = projectQuestAtlas(progress, { fossilCollection: collection });
+    const projectedNodeCount = atlas.regions
+      .flatMap((region) => region.nodes)
+      .reduce((sum, node) => sum + node.fossilCount, 0);
+
+    expect(projectedNodeCount).toBe(1);
+    expect(atlas.fossilCount).toBe(projectedNodeCount);
+  });
 });

@@ -77,8 +77,19 @@ export function createClerkBrowser({
     if (initialization) {
       return initialization;
     }
-    initialization = initializeClerk();
-    return initialization;
+    const attempt = initializeClerk()
+      .then((available) => {
+        if (!available) {
+          initialization = null;
+        }
+        return available;
+      })
+      .catch((error) => {
+        initialization = null;
+        throw error;
+      });
+    initialization = attempt;
+    return attempt;
   }
 
   async function initializeClerk() {

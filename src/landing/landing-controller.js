@@ -92,10 +92,12 @@ export function renderLanding(root) {
     "landing-primary-action",
     HTMLAnchorElement
   );
-  // Set once Clerk has been asked to initialize, so the first sign-in click
-  // loads it and later ones do not wait on the check again.
+  // Set once Clerk initialization resolves cleanly, so repeated or concurrent
+  // sign-in clicks share the in-flight check and retries recover from failure.
   let clerkReady = false;
   let clerkAvailable = true;
+  /** @type {Promise<void> | null} */
+  let accountSyncPromise = null;
   const clerkBrowser = createClerkBrowser({ onChange: syncAccount });
   const playerClient = createPlayerApiClient({
     getToken: clerkBrowser.getToken
@@ -124,7 +126,8 @@ export function renderLanding(root) {
   // Maze", which still reaches the game route and resumes the stored Quest.
   void import("../game/quest-progress.js")
     .then(({ loadQuestProgress }) => {
-      if (loadQuestProgress()) {
+      const progress = loadQuestProgress();
+      if (progress && !progress.complete) {
         primaryAction.textContent = "Continue Quest";
       }
     })
@@ -167,34 +170,44 @@ export function renderLanding(root) {
   }
 
   async function syncAccount() {
-    clerkReady = true;
-    const available = await clerkBrowser.initialize();
-    clerkAvailable = available;
-    const user = clerkBrowser.user;
-    headerSignIn.removeAttribute("aria-busy");
-    heroSignIn.removeAttribute("aria-busy");
-    if (!available) {
-      headerSignIn.disabled = true;
-      heroSignIn.disabled = true;
-      headerSignIn.textContent = "Sign-in unavailable";
-      heroSignIn.textContent = "Sign-in unavailable";
-      return;
+    if (accountSyncPromise) {
+      return accountSyncPromise;
     }
-    headerSignIn.disabled = false;
-    heroSignIn.disabled = false;
-    if (!user) {
-      headerSignIn.textContent = "Sign in";
-      heroSignIn.textContent = "Sign in";
-      return;
-    }
-    let explorerName = "Explorer";
-    try {
-      explorerName = (await playerClient.getProfile()).profile?.username ?? explorerName;
-    } catch {
-      // Account presentation stays available when the profile service is down.
-    }
-    headerSignIn.textContent = explorerName;
-    heroSignIn.textContent = "Manage Explorer";
+    accountSyncPromise = (async () => {
+      const available = await clerkBrowser.initialize();
+      if (available) {
+        clerkReady = true;
+      }
+      clerkAvailable = available;
+      const user = clerkBrowser.user;
+      headerSignIn.removeAttribute("aria-busy");
+      heroSignIn.removeAttribute("aria-busy");
+      if (!available) {
+        headerSignIn.disabled = true;
+        heroSignIn.disabled = true;
+        headerSignIn.textContent = "Sign-in unavailable";
+        heroSignIn.textContent = "Sign-in unavailable";
+        return;
+      }
+      headerSignIn.disabled = false;
+      heroSignIn.disabled = false;
+      if (!user) {
+        headerSignIn.textContent = "Sign in";
+        heroSignIn.textContent = "Sign in";
+        return;
+      }
+      let explorerName = "Explorer";
+      try {
+        explorerName = (await playerClient.getProfile()).profile?.username ?? explorerName;
+      } catch {
+        // Account presentation stays available when the profile service is down.
+      }
+      headerSignIn.textContent = explorerName;
+      heroSignIn.textContent = "Manage Explorer";
+    })().finally(() => {
+      accountSyncPromise = null;
+    });
+    return accountSyncPromise;
   }
 }
 

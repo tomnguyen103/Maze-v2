@@ -37,11 +37,6 @@ export function createQuestAtlasView({
   let returnFocus = null;
 
   elements.close.addEventListener("click", () => elements.dialog.close());
-  elements.dialog.addEventListener("click", (event) => {
-    if (event.target === elements.dialog) {
-      elements.dialog.close();
-    }
-  });
   elements.dialog.addEventListener("close", () => {
     const target = returnFocus;
     returnFocus = null;
@@ -105,8 +100,9 @@ function renderAtlas(
     ? "All five Sigils restored. Quest complete."
     : atlas.labyrinthsToNextMilestone === 0
       ? `Gate Warden here at Labyrinth ${atlas.nextMilestoneNumber}.`
-      : `Gate Warden in ${atlas.labyrinthsToNextMilestone} Labyrinths at ` +
-        `Labyrinth ${atlas.nextMilestoneNumber}.`;
+      : `Gate Warden in ${atlas.labyrinthsToNextMilestone} ${
+          atlas.labyrinthsToNextMilestone === 1 ? "Labyrinth" : "Labyrinths"
+        } at Labyrinth ${atlas.nextMilestoneNumber}.`;
   const fossilGuidance = atlas.fossilStatus === "unavailable"
     ? "Fossil memory sync unavailable; local play continues."
     : atlas.fossilStatus === "syncing"

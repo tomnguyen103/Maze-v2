@@ -119,4 +119,28 @@ describe("Landing visit beacon", () => {
       process.off("unhandledRejection", unhandled);
     }
   });
+
+  it("retries visit beacon when fetch fails or returns non-ok (B-79)", async () => {
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const environment = browser({ search: "?c=reddit", fetch });
+
+    send(environment);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(environment.sessionStorage.getItem("echo-maze-visit-sent")).toBeNull();
+
+    send(environment);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(environment.sessionStorage.getItem("echo-maze-visit-sent")).toBeNull();
+
+    send(environment);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(environment.sessionStorage.getItem("echo-maze-visit-sent")).toBe("1");
+
+    send(environment);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
 });
