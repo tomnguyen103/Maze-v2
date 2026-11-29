@@ -1,5 +1,6 @@
 /**
  * @typedef {{
+ *   canvas?: HTMLCanvasElement,
  *   elements: typeof import("./elements.js").elements,
  *   shellState: typeof import("./state.js").shellState,
  *   playerController: typeof import("./player.js").playerController,
@@ -17,6 +18,7 @@
 /** @param {RecordsShellDeps} deps */
 export function createRecordsShell(deps) {
   const {
+    canvas,
     elements,
     shellState,
     playerController,
@@ -160,13 +162,23 @@ export function createRecordsShell(deps) {
     restoreFocusOnClose = false;
     const opener = recordsOpener;
     recordsOpener = null;
-    if (
-      shouldRestoreFocus &&
-      opener instanceof HTMLElement &&
-      opener.isConnected &&
-      !document.querySelector("dialog[open]")
-    ) {
-      opener.focus({ preventScroll: true });
+    if (shouldRestoreFocus && !document.querySelector("dialog[open]")) {
+      if (
+        opener instanceof HTMLElement &&
+        opener.isConnected &&
+        !opener.closest("dialog:not([open])") &&
+        !("disabled" in opener && opener.disabled)
+      ) {
+        opener.focus({ preventScroll: true });
+      } else if (!elements.pause.disabled) {
+        elements.pause.focus({ preventScroll: true });
+      } else if (!elements.newRun.disabled) {
+        elements.newRun.focus({ preventScroll: true });
+      } else {
+        (canvas ?? elements.canvasFrame?.querySelector("canvas"))?.focus({
+          preventScroll: true
+        });
+      }
     }
   });
 

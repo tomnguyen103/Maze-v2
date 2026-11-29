@@ -587,4 +587,32 @@ describe("Player Profile dialog", () => {
       client.createLifetimeCheckout.mock.invocationCallOrder[0]
     );
   });
+
+  it("re-enables auth and syncs account state when a later cloud call succeeds after initial failure (4732976830)", async () => {
+    clerkBrowser.initialize
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    clerkBrowser.user = { id: "user_recovered" };
+    const onAuthenticationChange = vi.fn();
+    const controller = createPlayerController({ onAuthenticationChange });
+
+    await vi.waitFor(() => {
+      const authBtn = /** @type {HTMLButtonElement} */ (
+        document.getElementById("player-auth-button")
+      );
+      expect(authBtn.disabled).toBe(true);
+      expect(authBtn.textContent).toBe("Sign-in unavailable");
+    });
+    expect(controller.auth()).toBe(false);
+
+    await controller.getCloudQuestProgress();
+
+    const authBtn = /** @type {HTMLButtonElement} */ (
+      document.getElementById("player-auth-button")
+    );
+    expect(controller.auth()).toBe(true);
+    expect(authBtn.hidden).toBe(true);
+    expect(authBtn.disabled).toBe(false);
+    expect(onAuthenticationChange).toHaveBeenCalledWith(true);
+  });
 });

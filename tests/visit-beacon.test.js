@@ -119,4 +119,69 @@ describe("Landing visit beacon", () => {
       process.off("unhandledRejection", unhandled);
     }
   });
+
+  it("retries visit beacon when fetch fails or returns non-ok (B-79)", async () => {
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const environment = browser({ search: "?c=reddit", fetch });
+
+    send(environment);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(environment.sessionStorage.getItem("echo-maze-visit-sent")).toBeNull();
+
+    send(environment);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(environment.sessionStorage.getItem("echo-maze-visit-sent")).toBeNull();
+
+    send(environment);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(environment.sessionStorage.getItem("echo-maze-visit-sent")).toBe("1");
+
+    send(environment);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("persists an in-flight marker across simulated reloads and clears it on failure (4732976827)", async () => {
+    /** @type {(res: Response) => void} */
+    let resolveBeacon = () => {};
+    const fetch = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveBeacon = resolve;
+          })
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const storage = memoryStorage();
+    const firstEnv = browser({ search: "?c=youtube", sessionStorage: storage, fetch });
+
+    send(firstEnv);
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    // Simulate reload (fresh module import) while request is still pending.
+    vi.resetModules();
+    const { sendVisitBeacon: sendAfterReload } = await import(
+      "../src/landing/visit-beacon.js"
+    );
+    sendAfterReload(
+      /** @type {any} */ (browser({ search: "?c=youtube", sessionStorage: storage, fetch }))
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    // Failure clears the pending marker so a reload retry succeeds.
+    resolveBeacon(new Response(null, { status: 500 }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(storage.getItem("echo-maze-visit-sent")).toBeNull();
+
+    sendAfterReload(
+      /** @type {any} */ (browser({ search: "?c=youtube", sessionStorage: storage, fetch }))
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(storage.getItem("echo-maze-visit-sent")).toBe("1");
+  });
 });

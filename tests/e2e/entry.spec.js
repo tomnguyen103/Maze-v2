@@ -52,6 +52,33 @@ test("offers Continue Quest once stored progress validates", async ({
   await expect(page.locator("#maze-canvas")).toHaveCount(0);
 });
 
+test("keeps Enter the Maze when stored Quest progress is already complete (B-77)", async ({
+  page
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("echo-maze:quest-progress:v1", JSON.stringify({
+      version: 1,
+      questId: "quest_landing_complete",
+      levelId: "trail-scout",
+      labyrinthNumber: 20,
+      completedLabyrinths: 20,
+      usedMapFingerprints: ["map-a"],
+      usedQuestionIds: ["question-a"],
+      nextQuestionOrdinal: 1,
+      complete: true
+    }));
+  });
+
+  await page.goto("/");
+
+  await expect(
+    page.getByRole("link", { name: "Enter the Maze" })
+  ).toBeEnabled();
+  await expect(
+    page.getByRole("link", { name: "Continue Quest" })
+  ).toHaveCount(0);
+});
+
 test("keeps guest entry available beside sign in", async ({ page }) => {
   await page.goto("/");
 

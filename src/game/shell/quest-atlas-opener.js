@@ -19,6 +19,8 @@ let atlasOpening = false;
 let atlasViewRetry = false;
 let atlasProjectionRetry = false;
 let resumeAfterAtlas = false;
+/** @type {HTMLElement | null} */
+let lastAtlasTrigger = null;
 /** @type {typeof import("../run-replay.js").buildRunReplayTimeline | null} */
 let buildRunReplayTimeline = null;
 
@@ -38,6 +40,7 @@ export async function showQuestAtlas(
     return;
   }
   atlasOpening = true;
+  lastAtlasTrigger = trigger;
   const pauseForAtlas = getRun().status === "active";
   resumeAfterAtlas = pauseForAtlas || resumePausedRun;
   if (pauseForAtlas) {
@@ -85,7 +88,7 @@ export async function showQuestAtlas(
               void deps.openWorkshop({
                 ...selection,
                 origin: "atlas",
-                trigger: returnTarget,
+                trigger: lastAtlasTrigger ?? returnTarget,
                 resumePausedRun
               });
             },

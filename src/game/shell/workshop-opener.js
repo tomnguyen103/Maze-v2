@@ -21,6 +21,8 @@ let lanternTrailViewRetry = false;
 let lanternTrailViewFailedTwice = false;
 let resumeAfterWorkshop = false;
 let workshopOpenPending = false;
+/** @type {HTMLElement | null} */
+let workshopReturnTrigger = null;
 
 /**
  * Opens the Lantern Trail Workshop. Loaded when the Explorer first opens it.
@@ -40,6 +42,7 @@ export async function openWorkshop(deps, selection) {
   // The Journal closed while this chunk loaded, so the Explorer moved on.
   if (selection.origin === "journal" && !journalDialog.open) return;
   workshopOpenPending = true;
+  workshopReturnTrigger = selection.trigger;
   try {
     if (selection.origin === "journal") {
       resumeAfterWorkshop = journalDialog.dataset.resumeRun === "true";
@@ -116,13 +119,15 @@ function loadLanternTrailView(deps) {
 async function navigateAfterWorkshop(deps, destination, returnTarget) {
   const resumeRun = resumeAfterWorkshop;
   resumeAfterWorkshop = false;
+  const savedTrigger = workshopReturnTrigger;
+  workshopReturnTrigger = null;
   deps.setReopenJournal(false);
   if (destination === "journal") {
     await deps.openLanternJournal({ resumePausedRun: resumeRun });
     return;
   }
   if (destination === "atlas") {
-    await deps.showQuestAtlas(deps.workshopButton, {
+    await deps.showQuestAtlas(savedTrigger ?? deps.workshopButton, {
       resumePausedRun: resumeRun
     });
     return;

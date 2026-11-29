@@ -19,6 +19,9 @@ export function createClerkBrowser({
 
   return {
     initialize,
+    get configured() {
+      return Boolean(env.VITE_CLERK_PUBLISHABLE_KEY);
+    },
     getToken: async () => clerk?.session?.getToken() ?? null,
     get user() {
       return clerk?.user ?? null;
@@ -77,8 +80,19 @@ export function createClerkBrowser({
     if (initialization) {
       return initialization;
     }
-    initialization = initializeClerk();
-    return initialization;
+    const attempt = initializeClerk()
+      .then((available) => {
+        if (!available) {
+          initialization = null;
+        }
+        return available;
+      })
+      .catch((error) => {
+        initialization = null;
+        throw error;
+      });
+    initialization = attempt;
+    return attempt;
   }
 
   async function initializeClerk() {

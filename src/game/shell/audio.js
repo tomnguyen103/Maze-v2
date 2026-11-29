@@ -1,5 +1,35 @@
 import { CLASSIC_RULESET_REVISION } from "../run-ruleset.js";
+import { resolveStorage } from "../storage-safe.js";
 import { shellState } from "./state.js";
+
+const SOUND_PREFERENCE_KEY = "echo-maze:sound-enabled:v1";
+
+/**
+ * Reads the persisted sound toggle preference without throwing on blocked storage.
+ * @param {Storage | null} [storage]
+ */
+function readSoundPreference(storage) {
+  const resolved = resolveStorage(storage);
+  try {
+    return resolved?.getItem(SOUND_PREFERENCE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Persists the Explorer's sound toggle preference without throwing on blocked storage.
+ * @param {boolean} enabled
+ * @param {Storage | null} [storage]
+ */
+function writeSoundPreference(enabled, storage) {
+  const resolved = resolveStorage(storage);
+  try {
+    resolved?.setItem?.(SOUND_PREFERENCE_KEY, String(enabled));
+  } catch {
+    // Blocked or full storage leaves the session sound state intact.
+  }
+}
 
 /** @typedef {"move" | "blocked" | "echo" | "pulse" | "bell" | "challenge" | "correct" | "wrong" | "won" | "lost" | "enabled" | "compass-echo" | "compass-gate" | "compass-warden"} AudioCue */
 
@@ -100,5 +130,7 @@ export {
   loadRegionTheme,
   playAudio,
   playEventSound,
-  setAmbientAudio
+  readSoundPreference,
+  setAmbientAudio,
+  writeSoundPreference
 };

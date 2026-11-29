@@ -8,7 +8,11 @@ import { getQuestLevel } from "../../questions/quest-levels.js";
 import { createFirstLightRun, markFirstLightSeen } from "../first-light.js";
 import { createRunActionLog } from "../run-action-log.js";
 import { requestDemoAccount, showDemoAccountGate } from "./access-auth.js";
-import { loadAudio } from "./audio.js";
+import {
+  loadAudio,
+  readSoundPreference,
+  writeSoundPreference
+} from "./audio.js";
 import { clearPostAnswerEchoLens, hideSkipWarning } from "./challenge.js";
 import { announceCopyResult } from "./copy-result.js";
 import { ensureDailyShell, rawDailyParam } from "./daily.js";
@@ -97,6 +101,7 @@ const createLoadedRecordsShell = (
   /** @type {typeof import("./records-shell.js")} */ { createRecordsShell }
 ) =>
   createRecordsShell({
+    canvas,
     elements,
     shellState,
     playerController,
@@ -406,12 +411,80 @@ function initFirstLightAndRecordsListeners() {
     await openLevelPicker();
   });
 
-  elements.sound.addEventListener("click", async () => {
-    const enabled = await loadAudio()
-      .then((loadedAudio) => loadedAudio.toggle())
-      .catch(() => false);
+  shellState.soundPreference = readSoundPreference();
+  let soundTogglePending = false;
+  /** @param {boolean} enabled */
+  const syncSoundToggle = (enabled) => {
     elements.sound.textContent = enabled ? "Sound on" : "Sound off";
     elements.sound.setAttribute("aria-pressed", String(enabled));
+  };
+  syncSoundToggle(shellState.soundPreference);
+  if (shellState.soundPreference) {
+    /** @param {Event} event */
+    const unlockSavedAudio = (event) => {
+      if (
+        event.target instanceof Node &&
+        elements.sound.contains(event.target)
+      ) {
+        return;
+      }
+      document.removeEventListener("pointerdown", unlockSavedAudio, true);
+      document.removeEventListener("keydown", unlockSavedAudio, true);
+      if (!shellState.soundPreference) {
+        return;
+      }
+      void loadAudio()
+        .then(async (loadedAudio) => {
+          if (!shellState.soundPreference) {
+            return true;
+          }
+          return loadedAudio.enable();
+        })
+        .then((enabled) => {
+          if (shellState.soundPreference && !enabled) {
+            shellState.soundPreference = false;
+            writeSoundPreference(false);
+            syncSoundToggle(false);
+          }
+        })
+        .catch(() => {});
+    };
+    document.addEventListener("pointerdown", unlockSavedAudio, true);
+    document.addEventListener("keydown", unlockSavedAudio, true);
+  }
+  elements.sound.addEventListener("click", async () => {
+    if (soundTogglePending) {
+      return;
+    }
+    soundTogglePending = true;
+    elements.sound.setAttribute("aria-busy", "true");
+    const wantEnable = elements.sound.getAttribute("aria-pressed") !== "true";
+    shellState.soundPreference = wantEnable;
+    let enabled = false;
+    let unavailable = false;
+    try {
+      if (wantEnable || shellState.audio) {
+        const loadedAudio = await loadAudio();
+        enabled = wantEnable
+          ? await loadedAudio.enable(true)
+          : await (loadedAudio.disable
+              ? loadedAudio.disable()
+              : loadedAudio.toggle());
+        unavailable = wantEnable && !enabled && !loadedAudio.available;
+      }
+    } catch {
+      enabled = false;
+      unavailable = wantEnable;
+    } finally {
+      soundTogglePending = false;
+      elements.sound.removeAttribute("aria-busy");
+    }
+    shellState.soundPreference = enabled;
+    writeSoundPreference(enabled);
+    syncSoundToggle(enabled);
+    if (unavailable) {
+      announce("Sound is unavailable in this browser.");
+    }
   });
   elements.seedCopy.addEventListener("click", async () => {
     if (shellState.activeFirstLight) {

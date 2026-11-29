@@ -184,3 +184,14 @@ export function requiredElement(id, type, doc = document) {
 export function echoesRemain(count) {
   return `${count} ${count === 1 ? "Echo remains" : "Echoes remain"}.`;
 }
+
+/**
+ * Removes Quest point reward copy when showing an event inside First Light.
+ * @param {string} message
+ * @param {boolean} activeFirstLight
+ */
+export function formatShellEventMessage(message, activeFirstLight) {
+  return activeFirstLight
+    ? message.replace(/\s+You earned [^.]+\.$/, "")
+    : message;
+}

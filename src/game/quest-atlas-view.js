@@ -37,11 +37,6 @@ export function createQuestAtlasView({
   let returnFocus = null;
 
   elements.close.addEventListener("click", () => elements.dialog.close());
-  elements.dialog.addEventListener("click", (event) => {
-    if (event.target === elements.dialog) {
-      elements.dialog.close();
-    }
-  });
   elements.dialog.addEventListener("close", () => {
     const target = returnFocus;
     returnFocus = null;
@@ -49,7 +44,27 @@ export function createQuestAtlasView({
     url.searchParams.delete("atlas");
     window.history.replaceState(window.history.state, "", url);
     onClose();
-    target?.focus();
+    if (document.querySelector("dialog[open]")) {
+      return;
+    }
+    const candidates = [
+      target,
+      document.getElementById("atlas-button"),
+      document.getElementById("pause-run"),
+      document.getElementById("new-run"),
+      document.getElementById("maze-canvas")
+    ];
+    for (const candidate of candidates) {
+      if (
+        candidate instanceof HTMLElement &&
+        candidate.isConnected &&
+        !candidate.closest("dialog:not([open])") &&
+        !("disabled" in candidate && candidate.disabled)
+      ) {
+        candidate.focus({ preventScroll: true });
+        break;
+      }
+    }
   });
 
   return {
@@ -105,8 +120,9 @@ function renderAtlas(
     ? "All five Sigils restored. Quest complete."
     : atlas.labyrinthsToNextMilestone === 0
       ? `Gate Warden here at Labyrinth ${atlas.nextMilestoneNumber}.`
-      : `Gate Warden in ${atlas.labyrinthsToNextMilestone} Labyrinths at ` +
-        `Labyrinth ${atlas.nextMilestoneNumber}.`;
+      : `Gate Warden in ${atlas.labyrinthsToNextMilestone} ${
+          atlas.labyrinthsToNextMilestone === 1 ? "Labyrinth" : "Labyrinths"
+        } at Labyrinth ${atlas.nextMilestoneNumber}.`;
   const fossilGuidance = atlas.fossilStatus === "unavailable"
     ? "Fossil memory sync unavailable; local play continues."
     : atlas.fossilStatus === "syncing"

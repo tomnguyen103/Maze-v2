@@ -41,6 +41,7 @@ import {
   bestEscape,
   createSeed,
   echoesRemain,
+  formatShellEventMessage,
   formatTime,
   labyrinthFingerprint,
   rulesetIdentityFromLocator,
@@ -587,12 +588,15 @@ function transition(action) {
   )
     .catch(() => {});
   const eventType = shellState.run.event.type;
-  const eventMessage = shellState.activeFirstLight
-    ? shellState.run.event.message.replace(/\s+You earned [^.]+\.$/, "")
-    : shellState.run.event.message;
+  const eventMessage = formatShellEventMessage(
+    shellState.run.event.message,
+    shellState.activeFirstLight
+  );
   const wardenMode = summarizeWardenMode(shellState.run);
   const eventChanged =
     eventType !== previous.event.type || shellState.run.moves !== previous.moves;
+  const eventEmitted =
+    shellState.run !== previous && shellState.run.event !== previous.event;
 
   if (eventChanged && eventType === "pulse") {
     playMotion("flapRipple", elements.canvasFrame, shellState.run);
@@ -644,6 +648,9 @@ function transition(action) {
       addStory(getQuestIIStoryletLogEntry(shellState.currentLabyrinthNumber), "region");
     }
   }
+  if (eventEmitted) {
+    playEventSound(eventType);
+  }
   let actionAnnouncement = "";
   if (shellState.trailCompassActive && shellState.trailCompassController) {
     // Trail Compass owns the one polite status per player action, and derives
@@ -663,7 +670,6 @@ function transition(action) {
   if (actionAnnouncement && !recoveryWarning) {
     announce(actionAnnouncement);
   }
-  playEventSound(eventType);
   if (
     eventType === "wrong-answer" ||
     eventType === "question-skipped-paid" ||

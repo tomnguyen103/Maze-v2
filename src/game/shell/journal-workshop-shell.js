@@ -187,7 +187,7 @@ export function createJournalWorkshopShell(deps) {
     const opener = await loadWorkshopOpener();
     if (!opener) {
       if (selection.origin === "atlas") {
-        return showQuestAtlas(elements.workshopButton, selection);
+        return showQuestAtlas(selection.trigger ?? elements.atlasButton, selection);
       }
       return;
     }

@@ -90,10 +90,10 @@ export function createPlayerController({
   const clerkBrowser =
     injectedDependencies?.clerkBrowser ??
     createClerkBrowser({
-      onChange: () =>
-        clerkAvailable
-          ? syncAuthenticatedPlayer().then(reportAuthenticationChange)
-          : undefined
+      onChange: () => {
+        clerkAvailable = true;
+        return syncAuthenticatedPlayer().then(reportAuthenticationChange);
+      }
     });
   let clerkAvailable = false;
   /** @type {Parameters<typeof reducePlayerState>[0]} */
@@ -142,30 +142,30 @@ export function createPlayerController({
       return client.getDailyConstellation();
     },
     async getCloudQuestProgress() {
-      await clerkBrowser.initialize();
+      await ensureClerkAvailable();
       return client.getQuestProgress();
     },
     async getCloudAccessSettings() {
-      await clerkBrowser.initialize();
+      await ensureClerkAvailable();
       return client.getAccessSettings();
     },
     /** @param {Record<string, unknown>} settings @param {number} expectedRevision */
     async saveCloudAccessSettings(settings, expectedRevision) {
-      await clerkBrowser.initialize();
+      await ensureClerkAvailable();
       return client.saveAccessSettings(settings, expectedRevision);
     },
     /** @param {Record<string, unknown>} progress @param {number} expectedRevision */
     async saveCloudQuestProgress(progress, expectedRevision) {
-      await clerkBrowser.initialize();
+      await ensureClerkAvailable();
       return client.saveQuestProgress(progress, expectedRevision);
     },
     async createLifetimeCheckout() {
-      await clerkBrowser.initialize();
+      await ensureClerkAvailable();
       return client.createLifetimeCheckout();
     },
     /** @param {string} sessionId */
     async confirmLifetimeCheckout(sessionId) {
-      await clerkBrowser.initialize();
+      await ensureClerkAvailable();
       return client.confirmLifetimeCheckout(sessionId);
     },
     hasAuthenticatedUser() {
@@ -203,7 +203,7 @@ export function createPlayerController({
       );
     },
     async isAuthenticated() {
-      await clerkBrowser.initialize();
+      await ensureClerkAvailable();
       return Boolean(clerkBrowser.user);
     },
     async openAccountCreation() {
@@ -235,7 +235,7 @@ export function createPlayerController({
      * @returns {Promise<{ status: "accepted" | "rejected" | "expired" | "invalid", duplicate?: boolean }>}
      */
     async submitOfflineRun(submission) {
-      await clerkBrowser.initialize();
+      await ensureClerkAvailable();
       if (!clerkBrowser.user) {
         throw new Error("Sign in again to reconcile this Offline Run.");
       }
@@ -296,7 +296,7 @@ export function createPlayerController({
     },
     /** @param {Record<string, unknown>} submission */
     async submitVerifiedDaily(submission) {
-      await clerkBrowser.initialize();
+      await ensureClerkAvailable();
       if (!clerkBrowser.user) {
         return { state: "signed-out" };
       }
@@ -389,6 +389,16 @@ export function createPlayerController({
     elements.scoreboardClose.addEventListener("click", () =>
       elements.scoreboardDialog.close()
     );
+  }
+
+  async function ensureClerkAvailable() {
+    const available = await clerkBrowser.initialize();
+    if (available && !clerkAvailable) {
+      clerkAvailable = true;
+      await syncAuthenticatedPlayer();
+      reportAuthenticationChange();
+    }
+    return available;
   }
 
   async function initializeClerk() {

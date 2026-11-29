@@ -5083,6 +5083,7 @@ test("opens Workshop catalog and transfers paused play to Journal or Atlas", asy
   await expect(page.locator("#pause-run")).toHaveAttribute("aria-pressed", "true");
   await atlas.getByRole("button", { name: "Close" }).click();
   await expect(page.locator("#pause-run")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("button", { name: "Atlas", exact: true })).toBeFocused();
 });
 
 test("opens the unscored Warden Tactics Lab from Workshop", async ({ page }) => {
@@ -7896,4 +7897,65 @@ test("P2 Challenge Escape during recovery & New Quest denied admission rollback 
   await expect(page.locator("#pause-run")).toBeEnabled();
   await expect(page.locator("#pause-run")).toBeFocused();
   allowQuestionFetch = true;
+});
+
+test("persists sound preference across reload, guards Atlas backdrop clicks, shows singular milestone copy, and restores Atlas opener from Workshop (B-65, B-69, B-71, B-73)", async ({
+  page
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    localStorage.setItem("echo-maze:quest-progress:v1", JSON.stringify({
+      version: 1,
+      questId: "quest_p3_e2e_checks",
+      levelId: "trail-scout",
+      labyrinthNumber: 3,
+      completedLabyrinths: 2,
+      usedMapFingerprints: [],
+      usedQuestionIds: [],
+      nextQuestionOrdinal: 0,
+      complete: false
+    }));
+  });
+
+  await page.goto("/play");
+  await expectGameReady(page);
+
+  const hasWebAudio = await page.evaluate(
+    () => typeof AudioContext === "function" || typeof /** @type {any} */ (window).webkitAudioContext === "function"
+  );
+  await page.locator("#sound-toggle").click();
+  await expect(page.locator("#sound-toggle")).toHaveAttribute(
+    "aria-pressed",
+    String(hasWebAudio)
+  );
+  if (hasWebAudio) {
+    await expect(page.locator("#sound-toggle")).toHaveText("Sound on");
+    await page.reload();
+    await expectGameReady(page);
+    await expect(page.locator("#sound-toggle")).toHaveText("Sound on");
+    await expect(page.locator("#sound-toggle")).toHaveAttribute("aria-pressed", "true");
+    await page.locator("#sound-toggle").click();
+    await expect(page.locator("#sound-toggle")).toHaveText("Sound off");
+  }
+
+  const atlasButton = page.getByRole("button", { name: "Atlas", exact: true });
+  await atlasButton.click();
+  const atlas = page.getByRole("dialog", { name: "Echo Atlas" });
+  await expect(atlas).toBeVisible();
+  await expect(page.locator("#atlas-progress")).toContainText(
+    "Gate Warden in 1 Labyrinth at Labyrinth 4."
+  );
+
+  // Clicking the backdrop corner of #atlas-dialog must not close Atlas or unpause an active Run.
+  await atlas.dispatchEvent("click");
+  await expect(atlas).toBeVisible();
+
+  await atlas.getByRole("button", { name: "Open Workshop" }).click();
+  const workshop = page.getByRole("dialog", { name: "Lantern Trail Workshop" });
+  await expect(workshop).toBeVisible();
+  await workshop.getByRole("button", { name: "Back to Atlas" }).click();
+  await expect(atlas).toBeVisible();
+  await atlas.getByRole("button", { name: "Close" }).click();
+  await expect(atlas).not.toBeVisible();
+  await expect(atlasButton).toBeFocused();
 });

@@ -182,7 +182,12 @@ export function projectQuestAtlas(
     completedLabyrinths: progress.completedLabyrinths,
     restoredSigils: regions.filter((region) => region.sigilRestored).length,
     fossilStatus: fossilStatus ?? "unavailable",
-    fossilCount: fossilCollection?.fossils.length ?? 0,
+    fossilCount: regions.reduce(
+      (total, region) =>
+        total +
+        region.nodes.reduce((nodeSum, node) => nodeSum + node.fossilCount, 0),
+      0
+    ),
     nextMilestoneNumber,
     labyrinthsToNextMilestone: nextMilestoneNumber === null
       ? null
