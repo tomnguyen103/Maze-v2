@@ -738,4 +738,302 @@ describe("P2 shell storage, recovery, and access contracts", () => {
     expect(shellState.run.challenge?.question).toBeNull();
     expect(shellState.questProgress.usedQuestionIds).toEqual([]);
   });
+
+  it("ignores settled earlier Challenge fetches after Escape -> Retry challenge with the same key and guards activeDaily post-await (Round 1)", async () => {
+    vi.resetModules();
+    setupP2Dom();
+
+    const resolvers = /** @type {Array<(value: any) => void>} */ ([]);
+    vi.doMock("../src/game/shell/player.js", () => ({
+      currentLearningDeckOption: () => ({ deckId: "mixed", revision: "1", label: "Mixed Trail" }),
+      playerController: {
+        updateScore: vi.fn(),
+        getAuthenticatedUserId: () => null,
+        hasAuthenticatedUser: () => false,
+        isAuthenticated: async () => false
+      },
+      recordCurrentSkip: vi.fn(),
+      recordLearningOutcome: vi.fn()
+    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Promise((resolve) => {
+            resolvers.push(resolve);
+          })
+      )
+    );
+
+    const { elements } = await import("../src/game/shell/elements.js");
+    const { shellState } = await import("../src/game/shell/state.js");
+    const { createQuestProgress } = await import("../src/game/quest-progress.js");
+    const { getQuestLevel } = await import("../src/questions/quest-levels.js");
+    const challenge = await import("../src/game/shell/challenge.js");
+
+    shellState.currentLevel = getQuestLevel("bright-start");
+    shellState.questProgress = createQuestProgress("bright-start", 1, "quest_seq_guard");
+    shellState.currentLabyrinthNumber = 1;
+    const baseRun = createRun("CHAL-SEQ-1", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 });
+    shellState.run = /** @type {any} */ ({
+      ...baseRun,
+      status: "challenge",
+      challenge: {
+        kind: "warden",
+        wardenId: 0,
+        attempt: 1,
+        question: null,
+        hintRevealed: false,
+        feedback: null
+      }
+    });
+
+    challenge.initChallengeListeners();
+    elements.challengeDialog.showModal();
+    const firstPromise = challenge.loadChallengeQuestion();
+
+    // Press Escape, then immediately reopen Retry challenge before firstPromise resolves (same key!).
+    elements.challengeDialog.dispatchEvent(new Event("cancel", { cancelable: true }));
+    elements.challengeDialog.showModal();
+    const secondPromise = challenge.loadChallengeQuestion();
+    await vi.waitFor(() => {
+      expect(resolvers.length).toBe(2);
+    });
+
+    // Stale first fetch arrives first with a wrong-card id -> must be dropped by monotonic questionRequestSeq.
+    const makeCard = (/** @type {string} */ id, /** @type {string} */ prompt) => ({
+      ok: true,
+      json: async () => ({
+        question: {
+          id,
+          prompt,
+          choices: [
+            { id: "a", label: "1" },
+            { id: "b", label: "2" },
+            { id: "c", label: "3" }
+          ],
+          answerId: "b",
+          hint: "Hint",
+          explanation: "Explanation",
+          difficultyBand: "foundation",
+          difficultyRank: 1,
+          topicId: "arithmetic",
+          learningObjectiveId: "scout-equal-groups"
+        },
+        source: "bundled"
+      })
+    });
+    resolvers[0](makeCard("stale-first-card", "Old prompt?"));
+    await firstPromise;
+    expect(shellState.run.challenge?.question).toBeNull();
+
+    resolvers[1](makeCard("fresh-second-card", "New prompt?"));
+    await secondPromise;
+    expect(shellState.questProgress.usedQuestionIds).toEqual(["fresh-second-card"]);
+
+    // Verify activeDaily guards elements.challengeDialog.open post-await as well.
+    let resolveDailyShell = /** @type {((value: any) => void) | undefined} */ (undefined);
+    vi.doMock("../src/game/shell/daily.js", () => ({
+      ensureDailyShell: () =>
+        new Promise((resolve) => {
+          resolveDailyShell = resolve;
+        })
+    }));
+    vi.resetModules();
+    setupP2Dom();
+    const dailyModuleElements = (await import("../src/game/shell/elements.js")).elements;
+    const dailyShellState = (await import("../src/game/shell/state.js")).shellState;
+    const dailyChallenge = await import("../src/game/shell/challenge.js");
+    dailyShellState.currentLevel = getQuestLevel("bright-start");
+    dailyShellState.questProgress = createQuestProgress("bright-start", 1, "quest_daily_guard");
+    dailyShellState.activeDaily = /** @type {any} */ ({ date: "2026-07-26" });
+    dailyShellState.run = /** @type {any} */ ({
+      ...baseRun,
+      status: "challenge",
+      challenge: {
+        kind: "warden",
+        wardenId: 0,
+        attempt: 1,
+        question: null,
+        hintRevealed: false,
+        feedback: null
+      }
+    });
+    dailyChallenge.initChallengeListeners();
+    dailyModuleElements.challengeDialog.showModal();
+    const dailyReq = dailyChallenge.loadChallengeQuestion();
+    dailyModuleElements.challengeDialog.dispatchEvent(new Event("cancel", { cancelable: true }));
+    const nextQuestionSpy = vi.fn();
+    resolveDailyShell?.({ nextQuestion: nextQuestionSpy });
+    await dailyReq;
+    expect(nextQuestionSpy).not.toHaveBeenCalled();
+    expect(dailyModuleElements.challengeDialog.open).toBe(false);
+  });
+
+  it("surfaces localStorage warnings when installCloudQuestProgress has startRecoveredRun === false, scopes resultStandingFor by questId, and survives throwing localStorage across boot modules (Round 1)", async () => {
+    vi.resetModules();
+    setupP2Dom();
+
+    // 1. active-run-locator, demo-access, daily-labyrinth, region-ceremony survive throwing globalStorage getter.
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      get() {
+        throw Object.assign(new Error("Access denied"), { name: "SecurityError" });
+      }
+    });
+    try {
+      const locatorMod = await import("../src/game/active-run-locator.js");
+      const demoMod = await import("../src/game/demo-access.js");
+      const dailyMod = await import("../src/game/daily-labyrinth.js");
+      const ceremonyMod = await import("../src/game/region-ceremony.js");
+
+      expect(locatorMod.loadActiveRunLocator()).toBeNull();
+      expect(() =>
+        locatorMod.saveActiveRunLocator({
+          version: 3,
+          runId: "run_boot_safe_1234",
+          pending: false,
+          seed: "SAFE-BOOT",
+          levelId: "bright-start",
+          labyrinthNumber: 1,
+          atlasRegionId: "foundation",
+          rulesetRevision: "classic-v1"
+        })
+      ).not.toThrow();
+      expect(() => locatorMod.clearActiveRunLocator()).not.toThrow();
+      expect(demoMod.hasCompletedGuestDemo()).toBe(false);
+      expect(demoMod.requiresDemoAccount(false)).toBe(false);
+      expect(() => demoMod.markGuestDemoComplete()).not.toThrow();
+      expect(() => demoMod.markGuestDemoPendingAuthentication()).not.toThrow();
+      expect(() => demoMod.clearPendingGuestDemo()).not.toThrow();
+      expect(dailyMod.loadDailyRecord("2026-07-26")).toBeNull();
+      expect(ceremonyMod.claimRegionCeremony("quest_safe_1234", "foundation")).toBe("full");
+    } finally {
+      if (descriptor) {
+        Object.defineProperty(globalThis, "localStorage", descriptor);
+      } else {
+        Reflect.deleteProperty(globalThis, "localStorage");
+      }
+    }
+
+    // 2. installCloudQuestProgress warns even when startRecoveredRun === false.
+    vi.resetModules();
+    setupP2Dom();
+    const { elements: el2 } = await import("../src/game/shell/elements.js");
+    const { createQuestProgress } = await import("../src/game/quest-progress.js");
+    const { getQuestLevel } = await import("../src/questions/quest-levels.js");
+    const { createQuestSyncShell } = await import("../src/game/shell/quest-sync-shell.js");
+    const { warnStorageSaveFailed } = await import("../src/game/shell/hud.js");
+
+    const origSetItem = localStorage.setItem.bind(localStorage);
+    vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+      if (key === "echo-maze:quest-progress:v1") {
+        throw Object.assign(new Error("QuotaExceededError"), { name: "QuotaExceededError" });
+      }
+      return origSetItem(key, value);
+    });
+
+    let activeProgress = createQuestProgress("bright-start", 1, "quest_cloud_warn");
+    const deferredProgress = createQuestProgress("trail-scout", 2, "quest_cloud_warn");
+    let deferredQuest = /** @type {{ progress: typeof activeProgress, source: "cloud" } | null} */ ({
+      progress: deferredProgress,
+      source: "cloud"
+    });
+    const syncShell = createQuestSyncShell(/** @type {any} */ ({
+      elements: el2,
+      getRun: () => createRun("SYNC-1", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 }),
+      isRunFinished: () => false,
+      getQuestProgress: () => activeProgress,
+      setQuestProgress: (/** @type {any} */ p) => {
+        activeProgress = p;
+      },
+      setCurrentLevel: vi.fn(),
+      setCurrentLabyrinthNumber: vi.fn(),
+      setMustChooseLevel: vi.fn(),
+      clearActiveRunLocatorRef: vi.fn(),
+      clearActiveRunLocator: vi.fn(),
+      setCompletedQuestIdle: vi.fn(),
+      getDeferredCloudQuest: () => deferredQuest,
+      setDeferredCloudQuest: (/** @type {any} */ next) => {
+        deferredQuest = next;
+      },
+      isFirstLightActiveOrPending: () => false,
+      isDailyActiveOrRequested: () => false,
+      isTerminalPresentationPending: () => false,
+      isSyncSessionCurrent: () => true,
+      hasActiveRun: () => false,
+      togglePause: vi.fn(),
+      updateInterface: vi.fn(),
+      announce: (/** @type {string} */ msg) => {
+        el2.liveRegion.textContent = msg;
+      },
+      showEvent: (/** @type {string} */ msg) => {
+        el2.eventRibbon.textContent = msg;
+      },
+      warnStorageSaveFailed,
+      startFreshRun: vi.fn(async () => true),
+      saveNextBoundaryLocator: vi.fn(),
+      loadQuestContinuityController: async () => null
+    }));
+
+    syncShell.applyDeferredCloudQuest();
+    expect(el2.eventRibbon.textContent).toMatch(/storage is full/i);
+
+    // 3. resultStandingFor scopes by questId and uses accurate unranked label when unmatched.
+    const { createRunFinishShell } = await import("../src/game/shell/run-finish-shell.js");
+    const otherQuestRecord = {
+      elapsedMs: 1000,
+      moves: 5,
+      seed: "SHARED-QUEST-SEED",
+      outcome: "escaped",
+      echoesCollected: 1,
+      questId: "quest_other_abc",
+      questLevelId: "bright-start",
+      labyrinthNumber: 1,
+      atlasRegionId: "foundation",
+      rulesetRevision: "classic-v1"
+    };
+    const currentProgress = createQuestProgress("bright-start", 1, "quest_active_xyz");
+    const run = {
+      ...createRun("SHARED-QUEST-SEED", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 }),
+      status: /** @type {const} */ ("won"),
+      elapsedMs: 1000,
+      moves: 5
+    };
+    const finishShell = createRunFinishShell(/** @type {any} */ ({
+      elements: el2,
+      playerController: { hasAuthenticatedUser: () => true },
+      getRun: () => run,
+      getRunRecords: () => [otherQuestRecord],
+      isRunFinished: () => true,
+      activeRegionTheme: () => null,
+      setRunResultState: vi.fn(),
+      setPlaySeedTarget: vi.fn(),
+      showDemoAccountGate: async () => {},
+      runResultCardStart: async () => {},
+      startSharedRun: async () => true,
+      loadDailyShell: async () => null,
+      updateInterface: vi.fn(),
+      formatTime: () => "00:01",
+      announce: vi.fn(),
+      showEvent: vi.fn(),
+      playMotion: vi.fn()
+    }));
+    await finishShell.finishRun({
+      kind: "quest",
+      run,
+      won: true,
+      finishedProgress: currentProgress,
+      progress: currentProgress,
+      levelId: "bright-start",
+      levelName: getQuestLevel("bright-start").name,
+      labyrinthNumber: 1,
+      echoesCollected: 1,
+      regionTheme: null,
+      oneFreeRunRemaining: false
+    });
+    expect(el2.resultRank.textContent).not.toBe("Personal #1");
+    expect(el2.resultRank.textContent).toBe("Not in saved records");
+  });
 });

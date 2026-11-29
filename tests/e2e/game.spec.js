@@ -7766,7 +7766,8 @@ test("P2 storage quota warning & guest replay isolation across terminal wins (B-
   ).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.locator("#records-dialog")).not.toBeVisible();
-  await page.locator("#maze-canvas").focus();
+  await page.locator("#maze-canvas").click();
+  await expect(page.locator("#maze-canvas")).toBeFocused();
 
   await page.evaluate(() => {
     const origSetItem = Storage.prototype.setItem;
@@ -7866,7 +7867,8 @@ test("P2 Challenge Escape during recovery & New Quest denied admission rollback 
   }
   await page.locator("#pause-run").click();
   await expect(page.locator("#run-state")).not.toHaveText("Paused");
-  await page.locator("#maze-canvas").focus();
+  await page.locator("#maze-canvas").click();
+  await expect(page.locator("#maze-canvas")).toBeFocused();
 
   // Hold /api/question open until after Escape cancels cleanly, avoiding unfulfilled promises at teardown.
   let releaseStalledQuestion = /** @type {((value?: unknown) => void) | undefined} */ (

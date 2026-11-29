@@ -5,7 +5,8 @@ import {
   lazyShellView,
   renderQuestSyncStatus,
   showEvent,
-  updateInterface
+  updateInterface,
+  warnStorageSaveFailed
 } from "./hud.js";
 import { playerController } from "./player.js";
 import { readRequired, shellState } from "./state.js";
@@ -83,6 +84,7 @@ const createLoadedQuestSyncShell = (
     updateInterface,
     announce,
     showEvent,
+    warnStorageSaveFailed,
     startFreshRun: () => questSyncHandlers.startFreshRun(),
     saveNextBoundaryLocator,
     loadQuestContinuityController: () => loadQuestContinuityController()

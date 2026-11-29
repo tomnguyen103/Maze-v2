@@ -53,7 +53,8 @@ const DEFAULT_PRACTICE_INTENTION = "explore";
  *   openDialog: (dialog: HTMLDialogElement) => void,
  *   closeDialogs: (...dialogs: HTMLDialogElement[]) => void,
  *   announce: (message: string) => void,
- *   showEvent?: (message: string) => void
+ *   showEvent?: (message: string) => void,
+ *   warnStorageSaveFailed?: (reason: "quota" | "storage" | "invalid" | undefined, subject?: string) => void
  * }} LevelPickerShellDependencies
  */
 
@@ -97,21 +98,8 @@ export function createLevelPickerShell(deps) {
     openDialog,
     closeDialogs,
     announce,
-    showEvent
+    warnStorageSaveFailed
   } = deps;
-
-  /** @param {{ saved: boolean, reason?: "quota" | "storage" }} questSave */
-  function warnQuestSaveFailed(questSave) {
-    if (questSave.saved) {
-      return;
-    }
-    const warning =
-      questSave.reason === "quota"
-        ? "Quest progress could not be saved because browser storage is full."
-        : "Quest progress could not be saved to this browser's storage.";
-    announce(warning);
-    showEvent?.(warning);
-  }
 
   /**
    * The level dialog is one decision per step (HM-01): Practice Intention,
@@ -333,7 +321,9 @@ export function createLevelPickerShell(deps) {
     window.history.replaceState({}, "", "/play");
     await beginActiveRunRecovery(locator);
     await startRun(locator);
-    warnQuestSaveFailed(questSave);
+    if (!questSave.saved) {
+      warnStorageSaveFailed?.(questSave.reason, "Quest progress");
+    }
     return true;
   }
 
@@ -392,7 +382,9 @@ export function createLevelPickerShell(deps) {
     window.history.replaceState({}, "", "/play");
     await beginActiveRunRecovery(locator);
     await startRun(locator);
-    warnQuestSaveFailed(questSave);
+    if (!questSave.saved) {
+      warnStorageSaveFailed?.(questSave.reason, "Quest progress");
+    }
     return true;
   }
 

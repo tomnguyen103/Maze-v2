@@ -30,6 +30,7 @@ import { getQuestLevel } from "../../questions/quest-levels.js";
  *   updateInterface: () => void,
  *   announce: (message: string) => void,
  *   showEvent: (message: string) => void,
+ *   warnStorageSaveFailed?: (reason: "quota" | "storage" | "invalid" | undefined, subject?: string) => void,
  *   startFreshRun: () => Promise<unknown>,
  *   saveNextBoundaryLocator: () => void,
  *   loadQuestContinuityController: () => Promise<any>
@@ -65,6 +66,7 @@ export function createQuestSyncShell(deps) {
     updateInterface,
     announce,
     showEvent,
+    warnStorageSaveFailed,
     startFreshRun,
     saveNextBoundaryLocator,
     loadQuestContinuityController
@@ -175,6 +177,9 @@ export function createQuestSyncShell(deps) {
     setMustChooseLevel(false);
 
     if (!startRecoveredRun) {
+      if (!questSave.saved) {
+        warnStorageSaveFailed?.(questSave.reason, "Cloud Quest local copy");
+      }
       return;
     }
     clearActiveRunLocatorRef();
@@ -182,22 +187,21 @@ export function createQuestSyncShell(deps) {
     if (elements.levelDialog.open) {
       elements.levelDialog.close();
     }
-    if (!questSave.saved) {
-      const warning =
-        questSave.reason === "quota"
-          ? "Cloud Quest could not be saved locally because browser storage is full."
-          : "Cloud Quest could not be saved to this browser's storage.";
-      announce(warning);
-      showEvent(warning);
-    }
     if (saved.complete) {
       setCompletedQuestIdle(true);
       updateInterface();
       announce("Cloud Quest restored. Your Echo Atlas is complete.");
       showEvent("Cloud Quest restored. Start a New Quest when ready.");
+      if (!questSave.saved) {
+        warnStorageSaveFailed?.(questSave.reason, "Cloud Quest local copy");
+      }
       return;
     }
-    void startFreshRun();
+    void startFreshRun().finally(() => {
+      if (!questSave.saved) {
+        warnStorageSaveFailed?.(questSave.reason, "Cloud Quest local copy");
+      }
+    });
   }
 
   /**

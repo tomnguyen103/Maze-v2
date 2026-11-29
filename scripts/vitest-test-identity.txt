@@ -84,6 +84,7 @@ tests/active-run-recovery-storage.test.js > active Run recovery storage scrub ov
 tests/active-run-recovery-storage.test.js > active Run recovery storage scrub removes recovery without loading the optional recovery controller
 tests/active-run-recovery-storage.test.js > active Run recovery storage scrub reports failure only when neither deletion nor overwrite can scrub
 tests/active-run-recovery.test.js > Active Run Recovery accepts a legacy Quest I envelope without an identity but not Quest II
+tests/active-run-recovery.test.js > Active Run Recovery allows in-place challenge-outcome replacement at the 2,048-action ceiling when storage is disabled (Round 1)
 tests/active-run-recovery.test.js > Active Run Recovery clears invalid JSON safely
 tests/active-run-recovery.test.js > Active Run Recovery clears invalid identity safely
 tests/active-run-recovery.test.js > Active Run Recovery clears malformed action safely
@@ -2359,9 +2360,11 @@ tests/shell-p1-input-timers.test.js > P1a timer & announcements (B-90, B-101, B-
 tests/shell-p1-input-timers.test.js > P1a timer & announcements (B-90, B-101, B-103, B-105) updates time only when visible second changes, stops rAF while paused, and preserves full active deltaMs (B-90, B-103)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts displays quota warning inside #result-dialog when local storage rejects record/quest saves (B-18, B-19)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts does not resume paused Run from #level-dialog when another modal dialog stays open and falls back to canvas focus (C1 follow-up)
+tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts ignores settled earlier Challenge fetches after Escape -> Retry challenge with the same key and guards activeDaily post-await (Round 1)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts lets Escape cancel an unanswered Challenge during Retry question and ignores late post-await fetch resolutions (C1 follow-up)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts retries loading active-run-recovery after an import rejection (B-74) and surfaces limit reason warnings cleanly (B-75)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts rolls back !previousLocator on denied admission, avoids overwriting mid-await locator/auth changes, and gives feedback on freeRunsRemaining === 1 chunk failure (B-03)
+tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts surfaces localStorage warnings when installCloudQuestProgress has startRecoveredRun === false, scopes resultStandingFor by questId, and survives throwing localStorage across boot modules (Round 1)
 tests/shell-state.test.js > shellState US-01.1 keeps zero top-level let bindings in src/main.js
 tests/shell-state.test.js > shellState US-01.2 readRequired throws on null or undefined and returns set or falsy valid values
 tests/storage.test.js > best run storage ignores malformed stored data
@@ -2385,6 +2388,7 @@ tests/storage.test.js > run record storage rejects a Record with an impossible R
 tests/storage.test.js > run record storage replaces a defeated seed with its later escape
 tests/storage.test.js > run record storage retains a bounded Replay atomically with its Run Record
 tests/storage.test.js > run record storage retains late-Labyrinth Quest Records and Trails beyond top 5 for Watch Trail (B-16)
+tests/storage.test.js > run record storage retains the two most recently saved Quests and five most recently saved defeats regardless of ranked display order (Round 1)
 tests/storage.test.js > run record storage returns the ranked records and quota failure reason when browser storage rejects a write
 tests/storage.test.js > run record storage scrubs account-context Replay details without deleting old Records
 tests/storage.test.js > run record storage stamps guest Replays and hides them from signed-in Explorers (B-76)

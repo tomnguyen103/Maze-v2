@@ -8,6 +8,7 @@ import {
   scrubActiveRunRecovery
 } from "./local-recovery-scrub.js";
 import { questIdentityMatches } from "../../shared/quest-identity.js";
+import { storageFailureReason } from "./storage-safe.js";
 
 export { ACTIVE_RUN_RECOVERY_KEY };
 export const ACTIVE_RUN_RECOVERY_MAX_ACTIONS = 2048;
@@ -87,18 +88,25 @@ export function createActiveRunRecoveryController(options = {}) {
    * @param {ReturnType<typeof createRun>} next
    */
   function appendInMemoryAction(previous, action, next) {
-    if (!envelope || envelope.actions.length >= ACTIVE_RUN_RECOVERY_MAX_ACTIONS) {
+    if (!envelope) {
       return;
     }
     try {
       const entry = recoveryEntry(previous, action, next);
-      if (entry) {
-        envelope = {
-          ...envelope,
-          actions: appendRecoveryEntry(envelope.actions, entry),
-          checkpoint: null
-        };
+      if (!entry) {
+        return;
       }
+      if (
+        entry.type !== "challenge-outcome" &&
+        envelope.actions.length >= ACTIVE_RUN_RECOVERY_MAX_ACTIONS
+      ) {
+        return;
+      }
+      envelope = {
+        ...envelope,
+        actions: appendRecoveryEntry(envelope.actions, entry),
+        checkpoint: null
+      };
     } catch {
       // Malformed/non-normalizable actions cannot disable in-tab play.
     }
@@ -201,16 +209,7 @@ export function createActiveRunRecoveryController(options = {}) {
         scrubActiveRunRecovery(storage);
         storageDisabled = true;
         envelope = { ...candidate, checkpoint: null };
-        const reason =
-          error &&
-          typeof error === "object" &&
-          (("name" in error &&
-            (error.name === "QuotaExceededError" ||
-              error.name === "NS_ERROR_DOM_QUOTA_REACHED")) ||
-            ("code" in error && (error.code === 22 || error.code === 1014)))
-            ? "quota"
-            : "storage";
-        return { status: "unavailable", reason };
+        return { status: "unavailable", reason: storageFailureReason(error) };
       }
       envelope = candidate;
       return { status: "saved" };

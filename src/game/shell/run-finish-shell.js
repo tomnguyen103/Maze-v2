@@ -97,8 +97,9 @@ export function createRunFinishShell(deps) {
    * @param {any} run
    * @param {string} levelId
    * @param {number} labyrinthNumber
+   * @param {string} [questId]
    */
-  function resultStandingFor(run, levelId, labyrinthNumber) {
+  function resultStandingFor(run, levelId, labyrinthNumber, questId) {
     const runRecords = getRunRecords();
     const index = runRecords.findIndex(
       (record) =>
@@ -107,10 +108,11 @@ export function createRunFinishShell(deps) {
         (record.labyrinthNumber ?? 1) === labyrinthNumber &&
         (record.atlasRegionId ?? run.ruleset.atlasRegionId) ===
           run.ruleset.atlasRegionId &&
-        (record.rulesetRevision ?? "classic-v1") === run.ruleset.revision
+        (record.rulesetRevision ?? "classic-v1") === run.ruleset.revision &&
+        (!questId || !record.questId || record.questId === questId)
     );
     if (index === -1) {
-      return "Outside top 5";
+      return "Not in saved records";
     }
 
     const record = runRecords[index];
@@ -258,7 +260,8 @@ export function createRunFinishShell(deps) {
       standing: resultStandingFor(
         persisted.run,
         persisted.levelId,
-        persisted.labyrinthNumber
+        persisted.labyrinthNumber,
+        finishedProgress.questId
       ),
       regionTheme: persisted.regionTheme,
       oneFreeRunRemaining: persisted.oneFreeRunRemaining,

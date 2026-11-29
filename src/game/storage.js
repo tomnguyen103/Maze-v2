@@ -1,5 +1,6 @@
 import { normalizeRunRuleset } from "./run-ruleset.js";
 import { normalizeRunReplay } from "./run-replay-contract.js";
+import { resolveStorage, storageFailureReason } from "./storage-safe.js";
 
 const BEST_RUN_KEY = "echo-maze:best-run:v1";
 const RUN_RECORDS_KEY = "echo-maze:run-records:v1";
@@ -7,39 +8,7 @@ const RUN_RECORD_LIMIT = 5;
 const QUEST_RECORD_LIMIT = 20;
 const RETAINED_QUEST_LIMIT = 2;
 export const GUEST_REPLAY_OWNER_ID = "guest-replay";
-
-/**
- * @param {StorageLike | null | undefined} storage
- * @returns {StorageLike | null | undefined}
- */
-function resolveStorage(storage) {
-  if (storage !== undefined) {
-    return storage;
-  }
-  try {
-    return globalThis.localStorage;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * @param {unknown} error
- * @returns {"quota" | "storage"}
- */
-function storageFailureReason(error) {
-  if (
-    error &&
-    typeof error === "object" &&
-    (("name" in error &&
-      (error.name === "QuotaExceededError" ||
-        error.name === "NS_ERROR_DOM_QUOTA_REACHED")) ||
-      ("code" in error && (error.code === 22 || error.code === 1014)))
-  ) {
-    return "quota";
-  }
-  return "storage";
-}
+export { resolveStorage, storageFailureReason };
 
 /**
  * @typedef {{ elapsedMs: number, moves: number, seed: string }} BestRun
@@ -54,7 +23,8 @@ function storageFailureReason(error) {
  *   atlasRegionId?: string,
  *   rulesetRevision?: string,
  *   replayOwnerId?: string,
- *   replay?: import("./run-replay-contract.js").RunReplay
+ *   replay?: import("./run-replay-contract.js").RunReplay,
+ *   savedOrder?: number
  * }} RunRecord
  * @typedef {BestRun & {
  *   outcome?: RunOutcome,
@@ -66,7 +36,8 @@ function storageFailureReason(error) {
  *   atlasRegionId?: string,
  *   rulesetRevision?: string,
  *   replayOwnerId?: unknown,
- *   replay?: unknown
+ *   replay?: unknown,
+ *   savedOrder?: unknown
  * }} RunRecordCandidate
  * @typedef {{
  *   getItem: (key: string) => string | null,
@@ -147,17 +118,18 @@ export function loadRunRecords(storage, replayOwnerId = null) {
 function projectRunRecords(records, replayOwnerId) {
   const effectiveOwnerId = replayOwnerId ?? GUEST_REPLAY_OWNER_ID;
   return records.map((record) => {
-    if (!record.replay) {
-      return record;
+    const projected = { ...record };
+    delete projected.savedOrder;
+    if (!projected.replay) {
+      return projected;
     }
-    const recordOwnerId = record.replayOwnerId ?? GUEST_REPLAY_OWNER_ID;
+    const recordOwnerId = projected.replayOwnerId ?? GUEST_REPLAY_OWNER_ID;
     if (recordOwnerId === effectiveOwnerId) {
-      return record;
+      return projected;
     }
-    const retained = { ...record };
-    delete retained.replay;
-    delete retained.replayOwnerId;
-    return retained;
+    delete projected.replay;
+    delete projected.replayOwnerId;
+    return projected;
   });
 }
 
@@ -221,12 +193,20 @@ function loadStoredRunRecords(storage) {
 export function saveRunRecord(candidate, storage, replayOwnerId = null) {
   const resolvedStorage = resolveStorage(storage);
   const existing = loadStoredRunRecords(resolvedStorage);
+  const nextSavedOrder =
+    existing.reduce(
+      (max, record) => Math.max(max, record.savedOrder ?? 0),
+      0
+    ) + 1;
   const effectiveCandidate =
-    candidate &&
-    typeof candidate === "object" &&
-    candidate.replay &&
-    candidate.replayOwnerId === undefined
-      ? { ...candidate, replayOwnerId: replayOwnerId ?? GUEST_REPLAY_OWNER_ID }
+    candidate && typeof candidate === "object"
+      ? {
+          ...candidate,
+          savedOrder: nextSavedOrder,
+          ...(candidate.replay && candidate.replayOwnerId === undefined
+            ? { replayOwnerId: replayOwnerId ?? GUEST_REPLAY_OWNER_ID }
+            : {})
+        }
       : candidate;
   const normalized = normalizeRunRecord(effectiveCandidate);
   if (!normalized) {
@@ -391,6 +371,12 @@ function normalizeRunRecord(value) {
     candidate.replayOwnerId !== undefined && !replayOwnerId
       ? null
       : normalizeRunReplay(candidate.replay);
+  const savedOrder =
+    typeof candidate.savedOrder === "number" &&
+    Number.isSafeInteger(candidate.savedOrder) &&
+    candidate.savedOrder >= 1
+      ? candidate.savedOrder
+      : undefined;
   return {
     elapsedMs: value.elapsedMs,
     moves: value.moves,
@@ -412,7 +398,8 @@ function normalizeRunRecord(value) {
           replay,
           ...(replayOwnerId ? { replayOwnerId } : {})
         }
-      : {})
+      : {}),
+    ...(savedOrder ? { savedOrder } : {})
   };
 }
 
@@ -423,16 +410,17 @@ function normalizeRunRecord(value) {
 function rankRunRecords(records) {
   /** @type {Map<string, RunRecord>} */
   const bestByQuest = new Map();
-  /** @type {string[]} */
-  const recentQuestIds = [];
+  /** @type {Map<string, number>} */
+  const questRecency = new Map();
 
-  for (const record of records) {
+  for (let index = 0; index < records.length; index += 1) {
+    const record = records[index];
+    const recency = record.savedOrder ?? index + 1;
     if (record.questId) {
-      const existingIndex = recentQuestIds.indexOf(record.questId);
-      if (existingIndex !== -1) {
-        recentQuestIds.splice(existingIndex, 1);
-      }
-      recentQuestIds.push(record.questId);
+      questRecency.set(
+        record.questId,
+        Math.max(questRecency.get(record.questId) ?? 0, recency)
+      );
     }
     const ruleset = normalizeRunRuleset(
       record.atlasRegionId !== undefined ||
@@ -450,12 +438,32 @@ function rankRunRecords(records) {
       `${ruleset?.revision ?? "invalid"}:${record.seed}`;
     const current = bestByQuest.get(questKey);
     if (!current || compareRuns(record, current) < 0) {
-      bestByQuest.set(questKey, record);
+      const mergedOrder = Math.max(
+        current?.savedOrder ?? 0,
+        record.savedOrder ?? 0
+      );
+      bestByQuest.set(
+        questKey,
+        mergedOrder > 0 ? { ...record, savedOrder: mergedOrder } : record
+      );
+    } else if (
+      current &&
+      (record.savedOrder ?? 0) > (current.savedOrder ?? 0)
+    ) {
+      bestByQuest.set(questKey, {
+        ...current,
+        savedOrder: record.savedOrder
+      });
     }
   }
 
   const deduped = [...bestByQuest.values()];
-  const activeQuestIds = new Set(recentQuestIds.slice(-RETAINED_QUEST_LIMIT));
+  const recentQuestEntries = [...questRecency.entries()].sort(
+    (left, right) => left[1] - right[1]
+  );
+  const activeQuestIds = new Set(
+    recentQuestEntries.slice(-RETAINED_QUEST_LIMIT).map(([questId]) => questId)
+  );
   /** @type {Map<string, RunRecord>} */
   const questEscapes = new Map();
   /** @type {RunRecord[]} */
@@ -487,7 +495,10 @@ function rankRunRecords(records) {
       if (left.questId === right.questId) {
         return compareRuns(left, right);
       }
-      return recentQuestIds.indexOf(right.questId ?? "") - recentQuestIds.indexOf(left.questId ?? "");
+      return (
+        (questRecency.get(right.questId ?? "") ?? 0) -
+        (questRecency.get(left.questId ?? "") ?? 0)
+      );
     })
     .slice(0, RETAINED_QUEST_LIMIT * QUEST_RECORD_LIMIT);
 
@@ -496,7 +507,17 @@ function rankRunRecords(records) {
     ...unscopedEscapes.sort(compareRuns).slice(0, RUN_RECORD_LIMIT)
   ]
     .sort(compareRuns)
-    .concat(defeats.slice(-RUN_RECORD_LIMIT).sort(compareRuns));
+    .concat(
+      defeats
+        .map((record, index) => ({
+          record,
+          recency: record.savedOrder ?? index + 1
+        }))
+        .sort((left, right) => left.recency - right.recency)
+        .slice(-RUN_RECORD_LIMIT)
+        .map(({ record }) => record)
+        .sort(compareRuns)
+    );
 }
 
 /**

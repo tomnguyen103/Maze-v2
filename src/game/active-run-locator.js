@@ -1,6 +1,7 @@
 import { QUEST_LABYRINTH_COUNT } from "../questions/quest-levels.js";
 import { explorerCanBeTrapped } from "./game-session.js";
 import { currentRunRuleset, normalizeRunRuleset } from "./run-ruleset.js";
+import { resolveStorage } from "./storage-safe.js";
 
 const ACTIVE_RUN_LOCATOR_KEY = "echo-maze:active-run:v1";
 const QUEST_ID_PATTERN = /^(?:quest|legacy)_[A-Za-z0-9_-]{7,92}$/;
@@ -28,13 +29,14 @@ const QUEST_ID_PATTERN = /^(?:quest|legacy)_[A-Za-z0-9_-]{7,92}$/;
  * @param {StorageLike | undefined} [storage]
  * @returns {ActiveRunLocator | null}
  */
-export function loadActiveRunLocator(storage = globalThis.localStorage) {
-  if (!storage) {
+export function loadActiveRunLocator(storage) {
+  const resolvedStorage = resolveStorage(storage);
+  if (!resolvedStorage) {
     return null;
   }
   try {
     const locator = normalizeLocator(
-      JSON.parse(storage.getItem(ACTIVE_RUN_LOCATOR_KEY) ?? "null")
+      JSON.parse(resolvedStorage.getItem(ACTIVE_RUN_LOCATOR_KEY) ?? "null")
     );
     if (locator) {
       return locator;
@@ -42,7 +44,7 @@ export function loadActiveRunLocator(storage = globalThis.localStorage) {
   } catch {
     // Clear invalid persistence below.
   }
-  clearActiveRunLocator(storage);
+  clearActiveRunLocator(resolvedStorage);
   return null;
 }
 
@@ -51,16 +53,17 @@ export function loadActiveRunLocator(storage = globalThis.localStorage) {
  * @param {StorageLike | undefined} [storage]
  * @returns {ActiveRunLocator}
  */
-export function saveActiveRunLocator(
-  locator,
-  storage = globalThis.localStorage
-) {
+export function saveActiveRunLocator(locator, storage) {
   const normalized = normalizeLocator(locator);
   if (!normalized) {
     throw new Error("Cannot save an invalid Active Run Locator.");
   }
+  const resolvedStorage = resolveStorage(storage);
   try {
-    storage?.setItem(ACTIVE_RUN_LOCATOR_KEY, JSON.stringify(normalized));
+    resolvedStorage?.setItem(
+      ACTIVE_RUN_LOCATOR_KEY,
+      JSON.stringify(normalized)
+    );
   } catch {
     // Gameplay remains available when browser storage is unavailable.
   }
@@ -68,9 +71,10 @@ export function saveActiveRunLocator(
 }
 
 /** @param {StorageLike | undefined} [storage] */
-export function clearActiveRunLocator(storage = globalThis.localStorage) {
+export function clearActiveRunLocator(storage) {
+  const resolvedStorage = resolveStorage(storage);
   try {
-    storage?.removeItem?.(ACTIVE_RUN_LOCATOR_KEY);
+    resolvedStorage?.removeItem?.(ACTIVE_RUN_LOCATOR_KEY);
   } catch {
     // Storage failures must not block guest play.
   }

@@ -7,6 +7,7 @@ import {
 } from "../questions/learning-deck-identity.js";
 import { createQuestId } from "./quest-content.js";
 import { QUEST_LABYRINTH_COUNT } from "./quest-constants.js";
+import { resolveStorage, storageFailureReason } from "./storage-safe.js";
 
 const QUEST_PROGRESS_KEY = "echo-maze:quest-progress:v1";
 const MAX_QUESTION_HISTORY = 5000;
@@ -173,39 +174,6 @@ export function rememberQuestion(
     usedQuestionIds: [...progress.usedQuestionIds, normalizedId],
     nextQuestionOrdinal: questionOrdinal + 1
   };
-}
-
-/**
- * @param {StorageLike | null | undefined} storage
- * @returns {StorageLike | null | undefined}
- */
-function resolveStorage(storage) {
-  if (storage !== undefined) {
-    return storage;
-  }
-  try {
-    return globalThis.localStorage;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * @param {unknown} error
- * @returns {"quota" | "storage"}
- */
-function storageFailureReason(error) {
-  if (
-    error &&
-    typeof error === "object" &&
-    (("name" in error &&
-      (error.name === "QuotaExceededError" ||
-        error.name === "NS_ERROR_DOM_QUOTA_REACHED")) ||
-      ("code" in error && (error.code === 22 || error.code === 1014)))
-  ) {
-    return "quota";
-  }
-  return "storage";
 }
 
 /**
