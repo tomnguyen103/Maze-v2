@@ -464,7 +464,7 @@ describe("S0 Access Settings continuity lazy save and retry", () => {
       "utf8"
     );
     expect(mainSource).toMatch(
-      /if \(userId && shellState\.syncedAccessSettingsUserId !== userId\) \{\s*await selectAccessSettingsUser\(continuity, userId\);\s*\}\s*while \(shellState\.accessSettingsSelectPromise\) \{\s*await shellState\.accessSettingsSelectPromise;\s*\}\s*return continuity\.save\(settings\);/
+      /if \(userId && shellState\.syncedAccessSettingsUserId !== userId\) \{\s*await selectAccessSettingsUser\(continuity, userId\);\s*\}\s*while \(shellState\.accessSettingsSelectPromise\) \{\s*await shellState\.accessSettingsSelectPromise;\s*\}\s*if \(\s*saveEpoch !== shellState\.accessSettingsAuthEpoch \|\|\s*saveOwnerId !== playerController\.getAuthenticatedUserId\(\)\s*\) \{[\s\S]*?\}\s*return continuity\.save\(settings\);/
     );
 
     const events = /** @type {string[]} */ ([]);

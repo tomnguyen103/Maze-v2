@@ -57,7 +57,7 @@ const loadJournalWorkshopShell = lazyShellView(
 async function ensureJournalWorkshopShell(trigger, label) {
   return (
     loadedJournalWorkshopShell ??
-    (await loadShellWithFeedback(trigger, () => loadJournalWorkshopShell(), label))
+    (await loadShellWithFeedback(trigger, loadJournalWorkshopShell, label))
   );
 }
 
@@ -147,13 +147,25 @@ function initJournalWorkshopListeners() {
     void showQuestAtlas(elements.atlasButton);
   });
   elements.workshopButton.addEventListener("click", async () => {
+    const clickedSeed = shellState.run.seed;
+    const clickedFirstLight = shellState.activeFirstLight;
+    const levelId = shellState.currentLevel.id;
+    const difficultyBand = getDifficultyBand(shellState.currentLabyrinthNumber).id;
     const shell = await ensureJournalWorkshopShell(
       elements.workshopButton,
       "Lantern Trail Workshop"
     );
-    await shell?.openWorkshop({
-      levelId: shellState.currentLevel.id,
-      difficultyBand: getDifficultyBand(shellState.currentLabyrinthNumber).id,
+    if (
+      !shell ||
+      shellState.run.seed !== clickedSeed ||
+      shellState.activeFirstLight !== clickedFirstLight ||
+      shellState.currentLevel.id !== levelId
+    ) {
+      return;
+    }
+    await shell.openWorkshop({
+      levelId,
+      difficultyBand,
       origin: "play",
       trigger: elements.workshopButton
     });

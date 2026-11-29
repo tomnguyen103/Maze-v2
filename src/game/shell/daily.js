@@ -76,7 +76,7 @@ async function ensureDailyShell(trigger = null) {
   if (!shell) {
     shell = await loadShellWithFeedback(
       trigger,
-      () => loadDailyShell(),
+      loadDailyShell,
       "Daily Shared Labyrinth"
     );
     shellState.loadedDailyShell = shell ?? shellState.loadedDailyShell;

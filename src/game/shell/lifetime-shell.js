@@ -13,6 +13,7 @@ import { LIFETIME_PRICE_ONCE } from "../../../shared/lifetime-product.js";
  *   closeDialogs: (...dialogs: HTMLDialogElement[]) => void,
  *   lazyShellView: typeof import("./hud.js").lazyShellView,
  *   openDialog: (dialog: HTMLDialogElement) => void,
+ *   showEvent: (message: string) => void,
  *   startSharedRun: typeof import("./run-loop.js").startSharedRun,
  *   initializeRunEntry: (skipLifetimeReturn?: boolean) => Promise<void>
  * }} deps
@@ -28,6 +29,7 @@ export function createLifetimeShell(deps) {
     closeDialogs,
     lazyShellView,
     openDialog,
+    showEvent,
     startSharedRun,
     initializeRunEntry
   } = deps;
@@ -316,10 +318,48 @@ export function createLifetimeShell(deps) {
     }
   }
 
+  function showDemoAccountGate() {
+    // A gate without an end card on screen belongs to no finished Run, so a late sign-in restores no art.
+    if (!elements.resultDialog.open) {
+      shellState.runResultState = null;
+    }
+    elements.resultKicker.textContent = "Demo complete";
+    elements.resultTitle.textContent = "Create an account for three free Runs.";
+    elements.resultSummary.textContent =
+      "You completed your Guest Run. Create an account to start three more Runs and continue your Quest.";
+    clearResultCard();
+    elements.replay.dataset.resultAction = "create-account";
+    elements.replay.textContent = "Create account for three Runs";
+    elements.freshRun.hidden = true;
+    closeDialogs(elements.levelDialog, elements.recordsDialog);
+    openDialog(elements.resultDialog);
+    announce("Your Guest Run is complete. Create an account for three free Runs.");
+  }
+
+  async function requestDemoAccount() {
+    const restoreDemoGate = elements.resultDialog.open;
+    if (restoreDemoGate) {
+      elements.resultDialog.close();
+    }
+    if (await playerController.openAccountCreation()) {
+      return;
+    }
+    elements.resultSummary.textContent =
+      "Account creation is unavailable right now. Try again later to continue your Quest.";
+    clearResultCard();
+    if (restoreDemoGate && !elements.resultDialog.open) {
+      elements.resultDialog.showModal();
+    }
+    announce("Account creation is unavailable right now.");
+    showEvent("Account creation is unavailable right now.");
+  }
+
   return {
     confirmLastFreeRun: lifetimeView.confirmLastFreeRun,
+    requestDemoAccount,
     resolveLifetimeReturn,
     resumePendingRun,
+    showDemoAccountGate,
     showRunAccessGate
   };
 }

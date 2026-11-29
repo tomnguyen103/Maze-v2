@@ -1223,9 +1223,31 @@ export function createCanvasRenderer(
 
   // A scheme or theme change moves the tokens; the cached chart and Fog layers hold the old colours.
   let lastTokenFingerprint = "";
+  /** @type {HTMLSpanElement | null} */
+  let colorProbe = null;
+  /** @param {string} value */
+  function resolveColorToken(value) {
+    if (!colorProbe || !colorProbe.isConnected) {
+      colorProbe = document.createElement("span");
+      colorProbe.hidden = true;
+      colorProbe.setAttribute("aria-hidden", "true");
+      (document.body ?? document.documentElement).append(colorProbe);
+    }
+    colorProbe.style.color = "";
+    colorProbe.style.color = value;
+    return getComputedStyle(colorProbe).color || colorProbe.style.color || value;
+  }
   /** @param {ReturnType<typeof readPalette>} nextPalette */
   function tokenFingerprintOf(nextPalette) {
-    return JSON.stringify(nextPalette);
+    /** @type {Record<string, unknown>} */
+    const resolved = {};
+    for (const [key, value] of Object.entries(nextPalette)) {
+      resolved[key] =
+        typeof value === "string" && key !== "fontBody" && key !== "fontMono"
+          ? resolveColorToken(value)
+          : value;
+    }
+    return JSON.stringify(resolved);
   }
   function repaint() {
     paletteStale = true;
@@ -1293,6 +1315,8 @@ export function createCanvasRenderer(
     window.removeEventListener("focus", checkTokenDrift);
     document.removeEventListener("visibilitychange", onVisibilityCheck);
     scrollFrame?.removeEventListener("scroll", onFrameScroll);
+    colorProbe?.remove();
+    colorProbe = null;
   }
 
   return { destroy, loadFonts, render, resize };

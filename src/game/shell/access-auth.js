@@ -63,6 +63,7 @@ const createLoadedLifetimeShell = (
     closeDialogs,
     lazyShellView,
     openDialog,
+    showEvent,
     startSharedRun,
     initializeRunEntry: (skipLifetimeReturn) =>
       accessAuthHooks.initializeRunEntry(skipLifetimeReturn)
@@ -172,17 +173,23 @@ const loadAccessSettingsOpener = lazyShellView(
 
 /** @param {{ runId: string, seed: string, levelId: string, labyrinthNumber: number } & Record<string, unknown>} locator */
 async function authorizeRunLocator(locator) {
-  const resumingAdmittedRun = isAdmittedRunResume(
-    shellState.activeRunLocator,
-    locator
-  );
+  const previousLocator = shellState.activeRunLocator;
+  const resumingAdmittedRun = isAdmittedRunResume(previousLocator, locator);
   shellState.activeRunLocator = saveActiveRunLocator(
     /** @type {Parameters<typeof saveActiveRunLocator>[0]} */ ({
       ...locator,
       pending: !resumingAdmittedRun
     })
   );
-  return canStartAnotherLabyrinth(locator, resumingAdmittedRun);
+  let admitted = false;
+  try {
+    admitted = await canStartAnotherLabyrinth(locator, resumingAdmittedRun);
+    return admitted;
+  } finally {
+    if (!admitted && previousLocator && previousLocator.pending === false) {
+      shellState.activeRunLocator = saveActiveRunLocator(previousLocator);
+    }
+  }
 }
 
 async function canOpenStartChoice() {
@@ -201,7 +208,7 @@ async function canOpenStartChoice() {
     shellState.demoAccessPending = false;
     return true;
   }
-  showDemoAccountGate();
+  await showDemoAccountGate();
   return false;
 }
 
@@ -248,7 +255,7 @@ async function canStartAnotherLabyrinth(locator, resumingAdmittedRun = false) {
     playerController.hasAuthenticatedUser() ||
     await playerController.isAuthenticated();
   if (shellState.demoAccessPending && !signedIn && requiresDemoAccount(false)) {
-    showDemoAccountGate();
+    await showDemoAccountGate();
     return false;
   }
   if (!signedIn) {
@@ -263,7 +270,7 @@ async function canStartAnotherLabyrinth(locator, resumingAdmittedRun = false) {
       }
       markGuestDemoComplete();
       shellState.demoAccessPending = true;
-      showDemoAccountGate();
+      await showDemoAccountGate();
       return false;
     } catch {
       // A temporary server failure must not strand a child at the entrance.
@@ -308,7 +315,7 @@ async function canStartAnotherLabyrinth(locator, resumingAdmittedRun = false) {
     }
     const shell =
       loadedLifetimeShell ??
-      (await loadShellWithFeedback(null, () => loadLifetimeShell(), "Lifetime Membership"));
+      (await loadShellWithFeedback(null, loadLifetimeShell, "Lifetime Membership"));
     shell?.showRunAccessGate(access);
     return false;
   } catch {
@@ -316,40 +323,14 @@ async function canStartAnotherLabyrinth(locator, resumingAdmittedRun = false) {
   }
 }
 
-function showDemoAccountGate() {
-  // A gate without an end card on screen belongs to no finished Run, so a late sign-in restores no art.
-  if (!elements.resultDialog.open) {
-    shellState.runResultState = null;
-  }
-  elements.resultKicker.textContent = "Demo complete";
-  elements.resultTitle.textContent = "Create an account for three free Runs.";
-  elements.resultSummary.textContent =
-    "You completed your Guest Run. Create an account to start three more Runs and continue your Quest.";
-  clearResultCard();
-  elements.replay.dataset.resultAction = "create-account";
-  elements.replay.textContent = "Create account for three Runs";
-  elements.freshRun.hidden = true;
-  closeDialogs(elements.levelDialog, elements.recordsDialog);
-  openDialog(elements.resultDialog);
-  announce("Your Guest Run is complete. Create an account for three free Runs.");
+async function showDemoAccountGate() {
+  const shell = loadedLifetimeShell ?? (await loadLifetimeShell());
+  shell?.showDemoAccountGate();
 }
 
 async function requestDemoAccount() {
-  const restoreDemoGate = elements.resultDialog.open;
-  if (restoreDemoGate) {
-    elements.resultDialog.close();
-  }
-  if (await playerController.openAccountCreation()) {
-    return;
-  }
-  elements.resultSummary.textContent =
-    "Account creation is unavailable right now. Try again later to continue your Quest.";
-  clearResultCard();
-  if (restoreDemoGate && !elements.resultDialog.open) {
-    elements.resultDialog.showModal();
-  }
-  announce("Account creation is unavailable right now.");
-  showEvent("Account creation is unavailable right now.");
+  const shell = loadedLifetimeShell ?? (await loadLifetimeShell());
+  await shell?.requestDemoAccount();
 }
 
 /** @param {boolean} signedIn */
@@ -439,6 +420,8 @@ function initAccessAuthListeners() {
         onSave: async (
           /** @type {import("../../player/access-settings-view.js").AccessSettings} */ settings
         ) => {
+          const saveEpoch = shellState.accessSettingsAuthEpoch;
+          const saveOwnerId = playerController.getAuthenticatedUserId();
           const continuity = await loadAccessSettingsContinuity();
           if (!continuity) {
             return {
@@ -458,6 +441,19 @@ function initAccessAuthListeners() {
           }
           while (shellState.accessSettingsSelectPromise) {
             await shellState.accessSettingsSelectPromise;
+          }
+          if (
+            saveEpoch !== shellState.accessSettingsAuthEpoch ||
+            saveOwnerId !== playerController.getAuthenticatedUserId()
+          ) {
+            const changed =
+              "Your Explorer account changed while saving Access Settings. Review your settings and try again.";
+            announce(changed);
+            showEvent(changed);
+            return {
+              close: false,
+              message: changed
+            };
           }
           return continuity.save(settings);
         }

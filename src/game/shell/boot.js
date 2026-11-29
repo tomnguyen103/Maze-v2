@@ -315,11 +315,13 @@ function boot(now = () => 0) {
   initFirstLightAndRecordsListeners();
 
   const gameReady = initializeRunEntry();
-  void gameReady.then(() => {
-    if (new URL(window.location.href).searchParams.has("atlas")) {
-      void showQuestAtlas(elements.atlasButton);
-    }
-  });
+  void gameReady
+    .then(() => {
+      if (new URL(window.location.href).searchParams.has("atlas")) {
+        void showQuestAtlas(elements.atlasButton);
+      }
+    })
+    .catch(() => {});
   void playerController.isAuthenticated().then(handleAuthenticationChange);
   // The verification label belongs to the local Run Record, so it appears with
   // the Record on boot rather than waiting for a reconnect that may not come.

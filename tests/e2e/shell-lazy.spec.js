@@ -378,6 +378,7 @@ test("US-04.2 US-04.3 delayed and aborted journal-workshop-shell preserves Run a
 
   await page.goto("/?seed=JOURNAL-RETRY");
   await expectGameReady(page);
+  await expect(page.locator("#run-state")).toHaveText("Exploring");
   const seedBefore = await page.locator("#seed-value").textContent();
 
   const journalButton = page.locator("#journal-button");
@@ -395,6 +396,7 @@ test("US-04.2 US-04.3 delayed and aborted journal-workshop-shell preserves Run a
     "Lantern Journal is unavailable. Try again."
   );
   await expect(page.locator("#journal-dialog")).toBeHidden();
+  await expect(page.locator("#run-state")).toHaveText("Exploring");
   await expect(page.locator("#seed-value")).toHaveText(seedBefore ?? "");
 
   await journalButton.click();
@@ -413,6 +415,7 @@ test("US-04.2 US-04.3 delayed and aborted records-shell preserves Run and opens 
 
   await page.goto("/?seed=RECORDS-SHELL-RETRY");
   await expectGameReady(page);
+  await expect(page.locator("#run-state")).toHaveText("Exploring");
   const seedBefore = await page.locator("#seed-value").textContent();
 
   const recordsButton = page.locator("#records-button");
@@ -428,6 +431,7 @@ test("US-04.2 US-04.3 delayed and aborted records-shell preserves Run and opens 
     "Records is unavailable. Try again."
   );
   await expect(page.locator("#records-dialog")).toBeHidden();
+  await expect(page.locator("#run-state")).toHaveText("Exploring");
   await expect(page.locator("#seed-value")).toHaveText(seedBefore ?? "");
 
   await recordsButton.click();
@@ -502,6 +506,7 @@ test("US-04.3 aborted lifetime-shell halts Run entry on membership return URL", 
   await page.goto("/play?membership=open");
   await gate.requested;
   gate.release();
+  await expectGameReady(page);
 
   await expect(page.locator("#event-ribbon")).toContainText(
     "Lifetime Membership is unavailable. Try again; no Run was used."

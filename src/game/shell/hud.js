@@ -9,6 +9,17 @@ import { currentLearningDeckOption, playerController } from "./player.js";
 import { shellState } from "./state.js";
 
 /**
+ * @param {string} name
+ * @param {boolean} [retrying]
+ * @param {string} [note]
+ */
+function formatShellUnavailable(name, retrying = false, note = "") {
+  return `${name} is unavailable. ${
+    retrying ? "Reload to try again." : `Try again${note}.`
+  }`;
+}
+
+/**
  * One cached import per shell view. A failed import resets the promise,
  * announces a notice once, and the next call imports the `?retry=1` chunk.
  * A call that joins a pending import stays silent.
@@ -17,13 +28,17 @@ import { shellState } from "./state.js";
  * @param {() => Promise<T>} retry
  * @param {string} name
  * @param {(retrying: boolean) => void} [onFail] replaces the notice when the caller shows its own
- * @returns {(note?: string) => Promise<T | null>} note: text after "Try again"
+ * @returns {(noteOrOptions?: string | { label?: string, onFail?: (retrying: boolean) => void }) => Promise<T | null>} note: text after "Try again"
  */
 function lazyShellView(first, retry, name, onFail) {
   /** @type {Promise<T> | null} */
   let promise = null;
   let retried = false;
-  return async (note = "") => {
+  return async (noteOrOptions = "") => {
+    const options =
+      typeof noteOrOptions === "string"
+        ? { note: noteOrOptions }
+        : { note: "", ...noteOrOptions };
     // Only the call that starts the import can announce its failure.
     const retrying = !promise && retried;
     promise ??= retrying ? retry() : first();
@@ -38,10 +53,9 @@ function lazyShellView(first, retry, name, onFail) {
           onFail(retrying);
         } else {
           announce(
-            `${name} is unavailable. ${
-              retrying ? "Reload to try again." : `Try again${note}.`
-            }`
+            formatShellUnavailable(options.label || name, retrying, options.note)
           );
+          options.onFail?.(retrying);
         }
       }
       return null;
@@ -54,18 +68,25 @@ function lazyShellView(first, retry, name, onFail) {
  *
  * @template T
  * @param {HTMLElement | null} trigger
- * @param {() => Promise<T | null>} load
+ * @param {(options?: { label?: string, onFail?: (retrying: boolean) => void }) => Promise<T | null>} load
  * @param {string} label
  * @returns {Promise<T | null>}
  */
 async function loadShellWithFeedback(trigger, load, label) {
   trigger?.setAttribute("aria-busy", "true");
   showEvent(`Loading ${label}…`);
+  let failedHere = false;
+  let retrying = false;
   try {
-    const shell = await load();
-    if (!shell) {
-      showEvent(`${label} is unavailable. Try again.`);
-      return null;
+    const shell = await load({
+      label,
+      onFail: (wasRetrying) => {
+        failedHere = true;
+        retrying = wasRetrying;
+      }
+    });
+    if (!shell && failedHere) {
+      showEvent(formatShellUnavailable(label, retrying));
     }
     return shell;
   } finally {

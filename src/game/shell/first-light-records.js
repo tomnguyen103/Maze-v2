@@ -64,6 +64,9 @@ const createLoadedRunFinishShell = (
     setPlaySeedTarget: (target) => {
       shellState.playSeedTarget = target;
     },
+    getPlaySeedTarget: () => shellState.playSeedTarget,
+    runResultCardStart,
+    startSharedRun,
     setSimpleResultCard,
     showDemoAccountGate,
     updateInterface,
@@ -247,13 +250,6 @@ function initFirstLightAndRecordsListeners() {
       shellState.dailyActionPending = false;
     }
   });
-  elements.dailyClose.addEventListener("click", () => {
-    shellState.loadedDailyShell?.closeDailyDialog();
-  });
-  elements.dailyDialog.addEventListener("cancel", (event) => {
-    event.preventDefault();
-    shellState.loadedDailyShell?.closeDailyDialog();
-  });
   elements.dailyStart.addEventListener("click", async () => {
     if (shellState.dailyActionPending) {
       return;
@@ -266,16 +262,6 @@ function initFirstLightAndRecordsListeners() {
       shellState.dailyActionPending = false;
     }
   });
-  elements.dailyCopy.addEventListener("click", () => {
-    void shellState.loadedDailyShell?.copyDailyLink();
-  });
-  elements.dailyConstellationRetry.addEventListener("click", () => {
-    shellState.loadedDailyShell?.retryConstellation();
-  });
-  elements.dailyBoardRetry.addEventListener("click", () => {
-    shellState.loadedDailyShell?.retryVerifiedBoard();
-  });
-  elements.dailyReturn.addEventListener("click", returnToQuest);
   elements.firstLightDialog.addEventListener("cancel", (event) => {
     event.preventDefault();
   });
@@ -308,7 +294,7 @@ function initFirstLightAndRecordsListeners() {
     }
     const shell = await loadShellWithFeedback(
       elements.recordsButton,
-      () => loadRecordsShell(),
+      loadRecordsShell,
       "Records"
     );
     if (!shell) {
@@ -331,16 +317,6 @@ function initFirstLightAndRecordsListeners() {
   onThemeChoiceChange((choice) => {
     shellState.themeChoice = choice;
     showThemeChoice();
-  });
-
-  elements.recordsClose.addEventListener("click", () => {
-    elements.recordsDialog.close();
-  });
-  elements.recordsDialog.addEventListener("close", () => {
-    if (shellState.resumeAfterRecords && shellState.run.status === "paused") {
-      togglePause();
-    }
-    shellState.resumeAfterRecords = false;
   });
 
   elements.runRecords.addEventListener("click", async (event) => {
@@ -393,29 +369,6 @@ function initFirstLightAndRecordsListeners() {
       return;
     }
     await openLevelPicker();
-  });
-  elements.resultPlaySeed.addEventListener("click", async () => {
-    const target = shellState.playSeedTarget;
-    if (!target) {
-      return;
-    }
-    await runResultCardStart(async () => {
-      try {
-        // startRun closes the card. A refused start keeps the card open, so the player can choose again.
-        await startSharedRun(
-          target.seed,
-          target.levelId,
-          target.labyrinthNumber,
-          false,
-          undefined,
-          target.ruleset
-        );
-      } catch {
-        const failed = "That seed could not start. Try Retry Labyrinth.";
-        announce(failed);
-        showEvent(failed);
-      }
-    });
   });
 
   elements.sound.addEventListener("click", async () => {

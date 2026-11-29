@@ -107,9 +107,11 @@ export function createJournalWorkshopShell(deps) {
     );
   }
 
+  const isChallengeActive = () => shellState.run.status === "challenge";
+
   /** @param {{ resumePausedRun?: boolean }} [options] */
   async function openLanternJournal({ resumePausedRun = false } = {}) {
-    if (shellState.journalOpenPending) {
+    if (shellState.journalOpenPending || isChallengeActive()) {
       return;
     }
     shellState.journalOpenPending = true;
@@ -122,6 +124,10 @@ export function createJournalWorkshopShell(deps) {
         togglePause();
       }
       await renderLanternJournal();
+      if (isChallengeActive()) {
+        delete elements.journalDialog.dataset.resumeRun;
+        return;
+      }
       openDialog(elements.journalDialog);
     } catch {
       if (

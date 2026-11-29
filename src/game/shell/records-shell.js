@@ -97,7 +97,7 @@ export function createRecordsShell(deps) {
         const record = shellState.runRecords[Number(button.dataset.recordIndex)];
         const shell = await loadShellWithFeedback(
           button,
-          () => loadLevelPickerShell(),
+          loadLevelPickerShell,
           "Quest Level Picker"
         );
         if (!shell || playerController.getAuthenticatedUserId() !== ownerId) {
@@ -126,6 +126,16 @@ export function createRecordsShell(deps) {
       }
     }
   }
+
+  elements.recordsClose.addEventListener("click", () => {
+    elements.recordsDialog.close();
+  });
+  elements.recordsDialog.addEventListener("close", () => {
+    if (shellState.resumeAfterRecords && shellState.run.status === "paused") {
+      togglePause();
+    }
+    shellState.resumeAfterRecords = false;
+  });
 
   return {
     renderRunRecords,

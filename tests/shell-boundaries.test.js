@@ -55,14 +55,28 @@ function readSpecifierText(sourceNode) {
     sourceNode.type === "TemplateLiteral" &&
     Array.isArray(sourceNode.quasis)
   ) {
+    const expressions = Array.isArray(sourceNode.expressions)
+      ? sourceNode.expressions
+      : [];
     return sourceNode.quasis
-      .map((quasi) =>
-        String(
-          /** @type {{ value?: { cooked?: string, raw?: string } }} */ (quasi)
-            .value?.cooked ?? ""
-        )
-      )
-      .join("${expr}");
+      .map((quasi, index) => {
+        const text = String(
+          /** @type {{ value?: { cooked?: string } }} */ (quasi).value
+            ?.cooked ?? ""
+        );
+        if (index >= expressions.length) {
+          return text;
+        }
+        const expr = /** @type {{ type?: string, value?: unknown } | undefined} */ (
+          expressions[index]
+        );
+        const part =
+          expr?.type === "Literal" && typeof expr.value === "string"
+            ? expr.value
+            : "${expr}";
+        return `${text}${part}`;
+      })
+      .join("");
   }
   return null;
 }
@@ -70,10 +84,10 @@ function readSpecifierText(sourceNode) {
 /** @param {string} filePath @param {string} specifier @returns {boolean} */
 function targetsMain(filePath, specifier) {
   const cleaned = specifier.split(/[?#]/)[0];
-  if (cleaned.startsWith(".") && resolve(dirname(filePath), cleaned) === MAIN_PATH) {
-    return true;
+  if (cleaned.startsWith(".")) {
+    return resolve(dirname(filePath), cleaned) === MAIN_PATH;
   }
-  return /(?:^|\/)src\/main\.js$/.test(cleaned);
+  return cleaned === "/src/main.js" || cleaned === "src/main.js";
 }
 
 /** @param {string} filePath @returns {string[]} */
@@ -117,13 +131,60 @@ function findMainImports(filePath) {
 }
 
 /** @param {Record<string, unknown>} node @returns {boolean} */
-function isBootCallExpression(node) {
+function isPerformanceNowCall(node) {
+  if (
+    node.type !== "CallExpression" ||
+    !Array.isArray(node.arguments) ||
+    node.arguments.length !== 0 ||
+    typeof node.callee !== "object" ||
+    node.callee === null
+  ) {
+    return false;
+  }
+  const callee = /** @type {{ type?: string, computed?: boolean, object?: { type?: string, name?: string }, property?: { type?: string, name?: string } }} */ (
+    node.callee
+  );
   return (
-    node.type === "CallExpression" &&
-    typeof node.callee === "object" &&
-    node.callee !== null &&
-    /** @type {Record<string, unknown>} */ (node.callee).type === "Identifier" &&
-    /** @type {Record<string, unknown>} */ (node.callee).name === "boot"
+    callee.type === "MemberExpression" &&
+    callee.computed === false &&
+    callee.object?.type === "Identifier" &&
+    callee.object?.name === "performance" &&
+    callee.property?.type === "Identifier" &&
+    callee.property?.name === "now"
+  );
+}
+
+/** @param {Record<string, unknown>} node @returns {boolean} */
+function isClockCallback(node) {
+  return (
+    node.type === "ArrowFunctionExpression" &&
+    node.async === false &&
+    Array.isArray(node.params) &&
+    node.params.length === 0 &&
+    typeof node.body === "object" &&
+    node.body !== null &&
+    isPerformanceNowCall(/** @type {Record<string, unknown>} */ (node.body))
+  );
+}
+
+/** @param {Record<string, unknown>} node @returns {boolean} */
+function isBootCallExpression(node) {
+  if (
+    node.type !== "CallExpression" ||
+    typeof node.callee !== "object" ||
+    node.callee === null ||
+    /** @type {Record<string, unknown>} */ (node.callee).type !== "Identifier" ||
+    /** @type {Record<string, unknown>} */ (node.callee).name !== "boot" ||
+    !Array.isArray(node.arguments)
+  ) {
+    return false;
+  }
+  return (
+    node.arguments.length === 0 ||
+    (node.arguments.length === 1 &&
+      typeof node.arguments[0] === "object" &&
+      node.arguments[0] !== null &&
+      isClockCallback(/** @type {Record<string, unknown>} */ (node.arguments[0])))
   );
 }
 

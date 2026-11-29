@@ -102,7 +102,7 @@ async function openLevelPicker(requireChoice = false, trigger = null) {
   try {
     const shell = await loadShellWithFeedback(
       trigger,
-      () => loadLevelPickerShell(),
+      loadLevelPickerShell,
       "Quest Level Picker"
     );
     return shell ? await shell.openLevelPicker(requireChoice) : false;

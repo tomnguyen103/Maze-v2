@@ -471,6 +471,7 @@ tests/canvas-renderer.test.js > Canvas renderer gives each Warden mode its own d
 tests/canvas-renderer.test.js > Canvas renderer restores the canvas state after each frame
 tests/canvas-renderer.test.js > M1 S3 theme repaints US-03.1 and US-03.3 paint once per palette or settings change without duplicate synchronous render
 tests/canvas-renderer.test.js > M1 S3 theme repaints US-03.2 repaints on focus or visibilitychange when resolved tokens drift under equal-polarity forced-colors
+tests/canvas-renderer.test.js > M1 S3 theme repaints US-03.2 resolves CSS system-color keywords through a hidden probe and removes it on destroy
 tests/canvas-renderer.test.js > R1a renderer findings B-23 scales the font floors by the device ratio
 tests/canvas-renderer.test.js > R1a renderer findings B-81 restores the line cap and join after a Gate
 tests/canvas-renderer.test.js > R1a renderer findings B-81 restores the line cap and join after a Warden

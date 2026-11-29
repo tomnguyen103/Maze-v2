@@ -3116,4 +3116,71 @@ describe("M1 S3 theme repaints", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("US-03.2 resolves CSS system-color keywords through a hidden probe and removes it on destroy", () => {
+    let resolvedCanvas = "rgb(240, 240, 240)";
+    const nativeCreateElement = document.createElement.bind(document);
+    const nativeGetComputedStyle = window.getComputedStyle.bind(window);
+    /** @type {WeakMap<Element, string>} */
+    const probeColors = new WeakMap();
+    const createSpy = vi
+      .spyOn(document, "createElement")
+      .mockImplementation((tagName, options) => {
+        const element = nativeCreateElement(tagName, options);
+        if (String(tagName).toLowerCase() === "span") {
+          let assigned = "";
+          Object.defineProperty(element.style, "color", {
+            configurable: true,
+            get: () => assigned,
+            set: (next) => {
+              assigned = String(next ?? "");
+              probeColors.set(element, assigned);
+            }
+          });
+        }
+        return element;
+      });
+    const computedSpy = vi
+      .spyOn(window, "getComputedStyle")
+      .mockImplementation((element, pseudo) => {
+        const styles = nativeGetComputedStyle(element, pseudo);
+        if (probeColors.has(element)) {
+          return new Proxy(styles, {
+            get(target, prop, receiver) {
+              if (prop === "color") {
+                return probeColors.get(element) === "Canvas"
+                  ? resolvedCanvas
+                  : target.color;
+              }
+              const value = Reflect.get(target, prop, receiver);
+              return typeof value === "function" ? value.bind(target) : value;
+            }
+          });
+        }
+        return styles;
+      });
+    try {
+      const { context, renderer } = stubCanvas();
+      renderer.render(board({}));
+      const afterBoot = context.clearRect.mock.calls.length;
+
+      document.body.style.setProperty("--color-fog", "Canvas");
+      window.dispatchEvent(new Event("focus"));
+      expect(context.clearRect.mock.calls.length).toBe(afterBoot + 1);
+      expect(document.querySelectorAll('span[hidden][aria-hidden="true"]')).toHaveLength(1);
+
+      window.dispatchEvent(new Event("focus"));
+      expect(context.clearRect.mock.calls.length).toBe(afterBoot + 1);
+
+      resolvedCanvas = "rgb(16, 16, 16)";
+      window.dispatchEvent(new Event("focus"));
+      expect(context.clearRect.mock.calls.length).toBe(afterBoot + 2);
+
+      renderer.destroy();
+      expect(document.querySelectorAll('span[hidden][aria-hidden="true"]')).toHaveLength(0);
+    } finally {
+      computedSpy.mockRestore();
+      createSpy.mockRestore();
+    }
+  });
 });
