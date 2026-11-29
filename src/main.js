@@ -1,4 +1,23 @@
 // Dialog rules first: the First Light and Constellation sheets override them.
+import { readRequired, shellState } from "./game/shell/state.js";
+import {
+  bestEscape,
+  createSeed,
+  echoesRemain,
+  errorStatus,
+  formatRunRulesetLabel,
+  formatTime,
+  hasInvalidSharedParameters,
+  isNativeControl,
+  labyrinthFingerprint,
+  labyrinthFromLocation,
+  levelFromLocation,
+  requiredElement,
+  rulesetFromLocation,
+  rulesetIdentityFromLocator,
+  seedFromLocation,
+  wardenModeLabel
+} from "./game/shell/helpers.js";
 import "./game/game-dialogs.css";
 import { announceInto } from "./game/live-announcer.js";
 import { summarizeWardenMode } from "./game/warden-mode.js";
@@ -106,14 +125,6 @@ import { createMotionPlayer } from "./game/motion-player.js";
 import {
   createLanternJournal
 } from "./learning/lantern-journal.js";
-/** @type {Promise<typeof import("./learning/lantern-journal-ui.js")> | null} */
-let lanternJournalUiPromise = null;
-let lanternJournalUiRetry = false;
-let lanternJournalUiFailedTwice = false;
-/** @type {Promise<typeof import("./learning/echo-lens-view.js") | null> | null} */
-let echoLensViewPromise = null;
-let echoLensRequestId = 0;
-let deferChallengeQuestionForLens = false;
 
 /** @typedef {"up" | "right" | "down" | "left"} Direction */
 /** @typedef {"move" | "blocked" | "echo" | "pulse" | "bell" | "challenge" | "correct" | "wrong" | "won" | "lost" | "enabled" | "compass-echo" | "compass-gate" | "compass-warden"} AudioCue */
@@ -130,37 +141,26 @@ const HIGHEST_PUBLISHED_QUEST_LEVEL_NUMBER = Math.max(
 
 const canvas = requiredElement("maze-canvas", HTMLCanvasElement);
 const renderer = createCanvasRenderer(canvas, undefined, () =>
-  isBrightStartQuestRun(currentLevel.id, { daily: activeDaily !== null, firstLight: activeFirstLight })
+  isBrightStartQuestRun(readRequired("currentLevel").id, { daily: shellState.activeDaily !== null, firstLight: shellState.activeFirstLight })
 );
 
 /** @param {{ id: string, topicId: string, learningObjectiveId: string, difficultyBand: string }} question @param {"correct" | "wrong" | "hint" | "skip"} outcome */
 function recordLearningOutcome(question, outcome) {
-  !offlineContinuityActive && playerController.recordLearningOutcome(question, outcome);
+  !shellState.offlineContinuityActive && playerController.recordLearningOutcome(question, outcome);
 }
-/** @type {EchoAudio | null} */
-let audio = null;
-/** @type {Promise<EchoAudio> | null} */
-let audioPromise = null;
-let ambientRegionId = "";
-let ambientActive = false;
-/** @type {RegionThemeLookup | null} */
-let regionThemeLookup = null;
-/** @type {Promise<RegionThemeLookup | null> | null} */
-let regionThemePromise = null;
-let regionThemeRetry = false;
 
 function loadAudio() {
-  if (!audioPromise) {
-    audioPromise = import("./game/audio.js").then(({ EchoAudio }) => {
-      audio = new EchoAudio();
-      audio.setAmbient(ambientRegionId, ambientActive);
-      return audio;
+  if (!shellState.audioPromise) {
+    shellState.audioPromise = import("./game/audio.js").then(({ EchoAudio }) => {
+      shellState.audio = new EchoAudio();
+      shellState.audio.setAmbient(shellState.ambientRegionId, shellState.ambientActive);
+      return shellState.audio;
     }).catch((error) => {
-      audioPromise = null;
+      shellState.audioPromise = null;
       throw error;
     });
   }
-  return audioPromise;
+  return shellState.audioPromise;
 }
 
 /**
@@ -168,50 +168,50 @@ function loadAudio() {
  * @param {boolean} active
  */
 function setAmbientAudio(regionId, active) {
-  ambientRegionId = regionId;
-  ambientActive = active;
-  audio?.setAmbient(regionId, active);
+  shellState.ambientRegionId = regionId;
+  shellState.ambientActive = active;
+  shellState.audio?.setAmbient(regionId, active);
 }
 
 /** @param {AudioCue} cue @param {{ pan?: number, detune?: number }} [voice] */
 function playAudio(cue, voice) {
-  audio?.play(cue, voice);
+  shellState.audio?.play(cue, voice);
 }
 
 function loadRegionTheme() {
-  if (!regionThemePromise) {
-    const themeModule = regionThemeRetry
+  if (!shellState.regionThemePromise) {
+    const themeModule = shellState.regionThemeRetry
       // @ts-expect-error Vite treats the query as a distinct retry chunk.
       ? import("./game/region-theme.js?retry=1")
       : import("./game/region-theme.js");
-    regionThemeRetry = true;
-    regionThemePromise = themeModule
+    shellState.regionThemeRetry = true;
+    shellState.regionThemePromise = themeModule
       .then(({ getRegionTheme }) => {
-        regionThemeLookup = getRegionTheme;
+        shellState.regionThemeLookup = getRegionTheme;
         return getRegionTheme;
       })
       .catch(() => {
-        regionThemePromise = null;
+        shellState.regionThemePromise = null;
         return null;
       });
   }
-  return regionThemePromise;
+  return shellState.regionThemePromise;
 }
 
 /** @param {string} atlasRegionId */
 function currentRegionTheme(atlasRegionId) {
-  return regionThemeLookup?.(atlasRegionId) ?? null;
+  return shellState.regionThemeLookup?.(atlasRegionId) ?? null;
 }
 
 function activeRegionTheme() {
   if (
-    activeFirstLight ||
-    activeDaily !== null ||
-    run.ruleset.revision === CLASSIC_RULESET_REVISION
+    shellState.activeFirstLight ||
+    shellState.activeDaily !== null ||
+    shellState.run.ruleset.revision === CLASSIC_RULESET_REVISION
   ) {
     return null;
   }
-  return currentRegionTheme(run.ruleset.atlasRegionId);
+  return currentRegionTheme(shellState.run.ruleset.atlasRegionId);
 }
 
 const elements = {
@@ -390,13 +390,11 @@ const elements = {
 
 const rawDailyParam = new URL(window.location.href).searchParams.get("daily");
 /** @type {{ status: string, requestedDate: string | null }} */
-let dailyRequest = {
+shellState.dailyRequest = {
   status: rawDailyParam === null ? "none" : "pending",
   requestedDate: rawDailyParam
 };
 const locationSeed = seedFromLocation();
-/** @type {{ seed: string, levelId: string, labyrinthNumber: number, atlasRegionId: string, rulesetRevision: string } | null} */
-let echoPostcardRequest = null;
 const storedQuestProgress = loadQuestProgress();
 const normalizedLocationSeed =
   locationSeed === null ? null : normalizeSeed(locationSeed) || null;
@@ -415,38 +413,38 @@ if (sharedLocationRuleset) {
   sharedLocationFacts.atlasRegionId = sharedLocationRuleset.atlasRegionId;
   sharedLocationFacts.rulesetRevision = sharedLocationRuleset.revision;
 }
-let activeRunLocator =
-  dailyRequest.status === "none" ? loadActiveRunLocator() : null;
+shellState.activeRunLocator =
+  shellState.dailyRequest.status === "none" ? loadActiveRunLocator() : null;
 if (
   locationSeed !== null &&
-  activeRunLocator &&
-  !runLocatorMatches(activeRunLocator, sharedLocationFacts)
+  shellState.activeRunLocator &&
+  !runLocatorMatches(shellState.activeRunLocator, sharedLocationFacts)
 ) {
-  activeRunLocator = null;
+  shellState.activeRunLocator = null;
 }
 if (
-  dailyRequest.status === "none" &&
-  activeRunLocator &&
+  shellState.dailyRequest.status === "none" &&
+  shellState.activeRunLocator &&
   storedQuestProgress &&
-  !activeRunLocator.pending &&
-  (activeRunLocator.levelId !== storedQuestProgress.levelId ||
-    activeRunLocator.labyrinthNumber !== storedQuestProgress.labyrinthNumber)
+  !shellState.activeRunLocator.pending &&
+  (shellState.activeRunLocator.levelId !== storedQuestProgress.levelId ||
+    shellState.activeRunLocator.labyrinthNumber !== storedQuestProgress.labyrinthNumber)
 ) {
   clearActiveRunLocator();
-  activeRunLocator = null;
+  shellState.activeRunLocator = null;
 }
 const locationLevel = getQuestLevel(
   locationSeed === null
-    ? activeRunLocator?.levelId ?? storedQuestProgress?.levelId ?? "trail-scout"
+    ? shellState.activeRunLocator?.levelId ?? storedQuestProgress?.levelId ?? "trail-scout"
     : levelFromLocation()
 );
 const locationLabyrinthNumber = locationSeed === null
-  ? activeRunLocator?.labyrinthNumber ?? storedQuestProgress?.labyrinthNumber ?? 1
+  ? shellState.activeRunLocator?.labyrinthNumber ?? storedQuestProgress?.labyrinthNumber ?? 1
   : labyrinthFromLocation() ?? 1;
 const storedLocationMatches =
   storedQuestProgress?.levelId === locationLevel.id &&
   storedQuestProgress.labyrinthNumber === locationLabyrinthNumber;
-let questProgress =
+shellState.questProgress =
   storedQuestProgress && storedLocationMatches
     ? storedQuestProgress
     : createQuestProgress(
@@ -455,55 +453,50 @@ let questProgress =
         undefined,
         learningDeckForNewQuest(storedQuestProgress)
       );
-let currentLevel = getQuestLevel(questProgress.levelId);
-let currentLabyrinthNumber = questProgress.labyrinthNumber;
+shellState.currentLevel = getQuestLevel(shellState.questProgress.levelId);
+shellState.currentLabyrinthNumber = shellState.questProgress.labyrinthNumber;
 const initialRuleset =
-  activeRunLocator
+  shellState.activeRunLocator
     ? normalizeRunRuleset(
-        rulesetIdentityFromLocator(activeRunLocator),
-        currentLabyrinthNumber
+        rulesetIdentityFromLocator(shellState.activeRunLocator),
+        shellState.currentLabyrinthNumber
       )
     : sharedLocationRuleset ??
-      getQuestRunRuleset(currentLabyrinthNumber);
-let run = createRun(
-  normalizedLocationSeed ?? activeRunLocator?.seed ?? createSeed(),
+      getQuestRunRuleset(shellState.currentLabyrinthNumber);
+shellState.run = createRun(
+  normalizedLocationSeed ?? shellState.activeRunLocator?.seed ?? createSeed(),
   {
-    ...getLabyrinthConfig(currentLevel.id, currentLabyrinthNumber),
+    ...getLabyrinthConfig(shellState.currentLevel.id, shellState.currentLabyrinthNumber),
     ruleset:
-      initialRuleset ?? getClassicRunRuleset(currentLabyrinthNumber)
+      initialRuleset ?? getClassicRunRuleset(shellState.currentLabyrinthNumber)
   }
 );
-let runActionLog = createRunActionLog();
-let runActionLogOverflowed = false;
-run.status = "paused";
-let lanternJournal = createLanternJournal();
-let lanternJournalStatus = "";
-/** @type {QuestContinuityController | null} */
-let questContinuityController = null;
-/** @type {Promise<QuestContinuityController | null> | null} */
-let questContinuityControllerPromise = null;
-/** @type {"initial" | "new-quest" | "terminal" | "online" | null} */
-let questContinuityLoadKind = null;
+shellState.runActionLog = createRunActionLog();
+shellState.run.status = "paused";
+shellState.lanternJournal = createLanternJournal();
 const failedQuestContinuityLoads = new Set();
 const playerController = createPlayerController({
-  getScorePartition: () => ({
-    atlasRegionId: run.ruleset.atlasRegionId,
-    rulesetRevision: run.ruleset.revision,
-    regionLabel: getDifficultyBand(currentLabyrinthNumber).label,
-    rulesetLabel: run.ruleset.label
-  }),
-  onPaletteChange: () => renderer.render(run),
+  getScorePartition: () => {
+    const activeRun = readRequired("run");
+    return {
+      atlasRegionId: activeRun.ruleset.atlasRegionId,
+      rulesetRevision: activeRun.ruleset.revision,
+      regionLabel: getDifficultyBand(shellState.currentLabyrinthNumber).label,
+      rulesetLabel: activeRun.ruleset.label
+    };
+  },
+  onPaletteChange: () => renderer.render(readRequired("run")),
   onAuthenticationChange: handleAuthenticationChange,
   onIdentityEnd: clearActiveRunRecoveryForIdentityChange,
   onJournalChange: (journal) => {
-    lanternJournal = journal;
+    shellState.lanternJournal = journal;
     void syncPracticeOffer();
     if (elements.journalDialog.open) {
       void renderLanternJournal().catch(reportLanternJournalUnavailable);
     }
   },
   onJournalStatusChange: (message) => {
-    lanternJournalStatus = message;
+    shellState.lanternJournalStatus = message;
     elements.journalStatus.textContent = message;
   }
 });
@@ -511,46 +504,35 @@ const playerController = createPlayerController({
 // synchronously during construction and calls syncTrailCompass(), which reads
 // these. syncTrailCompass itself is a hoisted function declaration, so only
 // the bindings have to live up here to stay out of the temporal dead zone.
-/** @type {Record<string, any> | null} */
-let trailCompassController = null;
-/** @type {Promise<unknown> | undefined} */
-let trailCompassPromise;
-let trailCompassActive = false;
 
-/** @type {ReturnType<typeof import("./player/access-settings-continuity.js").createAccessSettingsContinuity> | null} */
-let loadedAccessSettingsContinuity = null;
-let syncedAccessSettingsUserId = "";
-let accessSettingsAuthEpoch = 0;
-/** @type {Promise<void> | null} */
-let accessSettingsSelectPromise = null;
 /**
  * Serializes cloud settings user switches against save and auth transitions.
  *
- * @param {NonNullable<typeof loadedAccessSettingsContinuity>} continuity
+ * @param {NonNullable<typeof shellState.loadedAccessSettingsContinuity>} continuity
  * @param {string} userId
  * @param {number} [authEpoch]
  */
 function selectAccessSettingsUser(continuity, userId, authEpoch) {
-  syncedAccessSettingsUserId = userId;
+  shellState.syncedAccessSettingsUserId = userId;
   const selectPromise = continuity
     .selectUser(userId)
     .then((record) => {
-      if (authEpoch === accessSettingsAuthEpoch) {
-        loadedAccessSettingsOpener?.replaceSavedSettings(record.settings);
+      if (authEpoch === shellState.accessSettingsAuthEpoch) {
+        shellState.loadedAccessSettingsOpener?.replaceSavedSettings(record.settings);
       }
     })
     .finally(() => {
-      if (accessSettingsSelectPromise === selectPromise) {
-        accessSettingsSelectPromise = null;
+      if (shellState.accessSettingsSelectPromise === selectPromise) {
+        shellState.accessSettingsSelectPromise = null;
       }
     });
-  accessSettingsSelectPromise = selectPromise;
+  shellState.accessSettingsSelectPromise = selectPromise;
   return selectPromise;
 }
 /** @param {import("./player/access-settings-view.js").AccessSettings} settings */
 function renderAccessSettings(settings) {
   applyAccessSettings(settings);
-  renderer.render(run);
+  renderer.render(shellState.run);
   syncTrailCompass();
 }
 const createLoadedAccessSettingsContinuity = (
@@ -591,46 +573,46 @@ const createLoadedQuestSyncShell = (
 ) =>
   createQuestSyncShell({
     elements,
-    getRun: () => run,
-    isRunFinished: () => runFinished,
-    getQuestProgress: () => questProgress,
+    getRun: () => readRequired("run"),
+    isRunFinished: () => shellState.runFinished,
+    getQuestProgress: () => readRequired("questProgress"),
     setQuestProgress: (progress) => {
-      questProgress = progress;
+      shellState.questProgress = progress;
     },
     setCurrentLevel: (level) => {
-      currentLevel = level;
+      shellState.currentLevel = level;
     },
     setCurrentLabyrinthNumber: (num) => {
-      currentLabyrinthNumber = num;
+      shellState.currentLabyrinthNumber = num;
     },
     setMustChooseLevel: (choose) => {
-      mustChooseLevel = choose;
+      shellState.mustChooseLevel = choose;
     },
     clearActiveRunLocatorRef: () => {
-      activeRunLocator = null;
+      shellState.activeRunLocator = null;
     },
     clearActiveRunLocator,
     setCompletedQuestIdle: (idle) => {
-      completedQuestIdle = idle;
+      shellState.completedQuestIdle = idle;
     },
-    getDeferredCloudQuest: () => deferredCloudQuest,
+    getDeferredCloudQuest: () => shellState.deferredCloudQuest,
     setDeferredCloudQuest: (deferred) => {
-      deferredCloudQuest = deferred;
+      shellState.deferredCloudQuest = deferred;
     },
     isFirstLightActiveOrPending: () =>
-      firstLightEntryPending || activeFirstLight || firstLightHandoff,
+      shellState.firstLightEntryPending || shellState.activeFirstLight || shellState.firstLightHandoff,
     isDailyActiveOrRequested: () =>
-      dailyRequest.status !== "none" || activeDaily !== null,
+      shellState.dailyRequest.status !== "none" || shellState.activeDaily !== null,
     isTerminalPresentationPending: () =>
-      terminalPresentationPending ||
-      (runFinished && !terminalOutcomeRemoved && !elements.resultDialog.open),
+      shellState.terminalPresentationPending ||
+      (shellState.runFinished && !shellState.terminalOutcomeRemoved && !elements.resultDialog.open),
     isSyncSessionCurrent: (
       /** @type {number} */ authEpoch,
       /** @type {string | null} */ ownerId
     ) =>
-      authEpoch === questSyncAuthEpoch &&
+      authEpoch === shellState.questSyncAuthEpoch &&
       playerController.getAuthenticatedUserId() === ownerId,
-    hasActiveRun: () => activeRunLocator !== null,
+    hasActiveRun: () => shellState.activeRunLocator !== null,
     togglePause,
     updateInterface,
     announce,
@@ -657,16 +639,16 @@ const createLoadedRunFinishShell = (
   createRunFinishShell({
     elements,
     playerController,
-    getRun: () => run,
-    isRunFinished: () => runFinished,
+    getRun: () => readRequired("run"),
+    isRunFinished: () => shellState.runFinished,
     markFirstLightSeen,
-    getRunRecords: () => runRecords,
+    getRunRecords: () => shellState.runRecords,
     ensureDailyShell,
     setRunResultState: (state) => {
-      runResultState = state;
+      shellState.runResultState = state;
     },
     setPlaySeedTarget: (target) => {
-      playSeedTarget = target;
+      shellState.playSeedTarget = target;
     },
     setSimpleResultCard,
     showDemoAccountGate,
@@ -686,8 +668,6 @@ const loadRunFinishShell = lazyShellView(
     ).then(createLoadedRunFinishShell),
   "Run summary"
 );
-/** @type {ReturnType<typeof import("./player/lifetime-view.js").createLifetimeView> | null} */
-let loadedLifetimeView = null;
 const createLoadedLifetimeView = (
   /** @type {typeof import("./player/lifetime-view.js")} */ { createLifetimeView }
 ) => createLifetimeView({ onUnlock: openLifetimeCheckout });
@@ -722,7 +702,7 @@ const loadLanternJournalRender = lazyShellView(
   "Lantern Journal",
   // The open flow announces once, so this only sets the copy it uses.
   (retrying) => {
-    lanternJournalUiFailedTwice ||= retrying;
+    shellState.lanternJournalUiFailedTwice ||= retrying;
   }
 );
 const loadWorkshopOpener = lazyShellView(
@@ -737,11 +717,6 @@ const loadAccessSettingsOpener = lazyShellView(
   () => import("./game/shell/access-settings-opener.js?retry=1"),
   "Explorer Access Settings"
 );
-/** @type {Awaited<ReturnType<typeof loadAccessSettingsOpener>>} */
-let loadedAccessSettingsOpener = null;
-/** @typedef {ReturnType<typeof import("./game/shell/daily-shell.js").createDailyShell>} DailyShell */
-/** @type {DailyShell | null} */
-let loadedDailyShell = null;
 const createLoadedDailyShell = (
   /** @type {typeof import("./game/shell/daily-shell.js")} */ {
     createDailyShell
@@ -761,11 +736,11 @@ const createLoadedDailyShell = (
     formatTime,
     errorStatus,
     setSimpleResultCard,
-    getRun: () => run,
-    getActiveDaily: () => activeDaily,
-    getDailyRequest: () => dailyRequest,
-    getRunActionLog: () => runActionLog,
-    isRunActionLogOverflowed: () => runActionLogOverflowed
+    getRun: () => readRequired("run"),
+    getActiveDaily: () => shellState.activeDaily,
+    getDailyRequest: () => shellState.dailyRequest,
+    getRunActionLog: () => readRequired("runActionLog"),
+    isRunActionLogOverflowed: () => shellState.runActionLogOverflowed
   });
 const loadDailyShell = lazyShellView(
   () => import("./game/shell/daily-shell.js").then(createLoadedDailyShell),
@@ -786,34 +761,34 @@ const createLoadedLevelPickerShell = (
     getDefaultLearningDeckOption,
     getPublishedLearningDeckOption,
     learningDeckForNewQuest,
-    getQuestProgress: () => questProgress,
+    getQuestProgress: () => readRequired("questProgress"),
     setQuestProgress: (progress) => {
-      questProgress = progress;
+      shellState.questProgress = progress;
     },
     setCurrentLabyrinthNumber: (num) => {
-      currentLabyrinthNumber = num;
+      shellState.currentLabyrinthNumber = num;
     },
     setMustChooseLevel: (choose) => {
-      mustChooseLevel = choose;
+      shellState.mustChooseLevel = choose;
     },
-    isFirstLightActive: () => activeFirstLight,
+    isFirstLightActive: () => shellState.activeFirstLight,
     clearActiveFirstLight: () => {
-      activeFirstLight = false;
+      shellState.activeFirstLight = false;
     },
-    isFirstLightHandoff: () => firstLightHandoff,
+    isFirstLightHandoff: () => shellState.firstLightHandoff,
     startFirstLightHandoff: () => {
-      firstLightHandoff = true;
+      shellState.firstLightHandoff = true;
     },
     clearFirstLightHandoff: () => {
-      firstLightHandoff = false;
+      shellState.firstLightHandoff = false;
     },
     applyDeferredCloudQuest: applyPendingDeferredCloudQuest,
     clearDeferredCloudQuest: () => {
-      deferredCloudQuest = null;
+      shellState.deferredCloudQuest = null;
     },
-    getRun: () => run,
+    getRun: () => readRequired("run"),
     setRun: (nextRun) => {
-      run = nextRun;
+      shellState.run = nextRun;
     },
     canOpenStartChoice,
     authorizeRunLocator,
@@ -864,26 +839,26 @@ async function loadShellWithFeedback(trigger, load, label) {
 }
 /** @param {HTMLElement | null} [trigger] */
 async function ensureDailyShell(trigger = null) {
-  let shell = loadedDailyShell;
+  let shell = shellState.loadedDailyShell;
   if (!shell) {
     shell = await loadShellWithFeedback(
       trigger,
       () => loadDailyShell(),
       "Daily Shared Labyrinth"
     );
-    loadedDailyShell = shell ?? loadedDailyShell;
+    shellState.loadedDailyShell = shell ?? shellState.loadedDailyShell;
   }
-  if (shell && dailyRequest.status === "pending" && rawDailyParam !== null) {
-    dailyRequest = shell.resolveDailyRequest(rawDailyParam);
+  if (shell && shellState.dailyRequest.status === "pending" && rawDailyParam !== null) {
+    shellState.dailyRequest = shell.resolveDailyRequest(rawDailyParam);
   }
   return shell;
 }
 /** @param {boolean} [requireChoice] @param {HTMLElement | null} [trigger] */
 async function openLevelPicker(requireChoice = false, trigger = null) {
-  if (levelPickerOpenPending) {
+  if (shellState.levelPickerOpenPending) {
     return false;
   }
-  levelPickerOpenPending = true;
+  shellState.levelPickerOpenPending = true;
   try {
     const shell = await loadShellWithFeedback(
       trigger,
@@ -892,7 +867,7 @@ async function openLevelPicker(requireChoice = false, trigger = null) {
     );
     return shell ? await shell.openLevelPicker(requireChoice) : false;
   } finally {
-    levelPickerOpenPending = false;
+    shellState.levelPickerOpenPending = false;
   }
 }
 
@@ -918,93 +893,38 @@ const lifetimeView = {
       view.showMembership(message, state);
       return true;
     }, false),
-  close: () => loadedLifetimeView?.close(),
+  close: () => shellState.loadedLifetimeView?.close(),
   /**
    * @param {string} message
    * @param {"idle" | "loading" | "success" | "error"} [state]
    */
-  setStatus: (message, state) => loadedLifetimeView?.setStatus(message, state)
+  setStatus: (message, state) => shellState.loadedLifetimeView?.setStatus(message, state)
 };
-let runRecords = loadRunRecords();
-let bestEscapeRecord = bestEscape(runRecords);
-let lastTick = performance.now();
-let eventTimer = 0;
-let resumeAfterRecords = false;
-let reopenJournalAfterPractice = false;
-let journalOpenPending = false;
-let levelPickerOpenPending = false;
-let dailyActionPending = false;
-let runRecordReplayPending = false;
-let questSyncAuthEpoch = 0;
-let previousAuthUserId = playerController.getAuthenticatedUserId();
-/** @type {{ kind: "conflict" | "progress", ownerId: string | null, authEpoch: number, conflict?: any, progress?: any, source?: "cloud" | "merged" } | null} */
-let pendingQuestSyncEvent = null;
-/** @type {Promise<import("./game/shell/run-finish-shell.js").PersistedTerminalOutcome> | null} */
-let terminalOutcomePromise = null;
-let terminalOutcomeRemoved = false;
-/** @type {{ progress: typeof questProgress, source: "cloud" | "merged" } | null} */
-let deferredCloudQuest = null;
-let questionRequestKey = "";
-let runFinished = false;
-let terminalPresentationPending = false;
-let hintVisible = false;
-/** @type {number | null} */
-let stagedGateWardenId = null;
-let gateStagingComplete = false;
-/** @type {import("./game/shell/daily-shell.js").DailyContract | null} */
-let activeDaily = null;
-/** @type {Promise<OfflineContinuityBridge> | null} */
-let offlineContinuityBridgePromise = null;
-/** @type {boolean} */
-let offlineContinuityActive;
-let demoAccessPending = hasCompletedGuestDemo();
-/** @type {{ seed: string, levelId: string, labyrinthNumber: number, ruleset: { atlasRegionId: string, revision: string } } | null} */
-let playSeedTarget = null;
-let resultCardStartPending = false;
+shellState.runRecords = loadRunRecords();
+shellState.bestEscapeRecord = bestEscape(shellState.runRecords);
+shellState.lastTick = performance.now();
+shellState.previousAuthUserId = playerController.getAuthenticatedUserId();
+shellState.demoAccessPending = hasCompletedGuestDemo();
 /** The end-card state of the last Quest Run; a late sign-in restores it after the demo gate. */
-/** @type {"gate" | "sigil" | "defeat" | null} */
-let runResultState = null;
-let activeFirstLight = false;
-let firstLightEntryPending = false;
-let firstLightHandoff = false;
-let completedQuestIdle = false;
-/** @type {Promise<typeof import("./game/active-run-recovery.js") | null> | null} */
-let activeRunRecoveryModulePromise = null;
-/** @type {ActiveRunRecoveryController | null} */
-let activeRunRecoveryController = null;
-/** @type {CampfireResumeView | null} */
-let campfireResumeView = null;
-let activeRunRecoveryUnavailableReported = false;
-/** @type {import("./game/run-replay-contract.js").RunReplay | null} */
-let pendingRunReplay = null;
-/** @type {{ freeRunsRemaining: number, state: string } | null} */
-let latestRunAccess = null;
-let lifetimeReturnConfirmed = false;
 // Set before Unlock closes the dialog to resume a saved Run, so the owner
 // link close listener starts nothing more. Without a saved Run it stays false
 // and the listener opens the normal Run entry. A failed resume clears it.
-let lifetimeUnlockResumed = false;
-let pendingLifetimeSessionId = "";
-let mustChooseLevel =
-  dailyRequest.status === "none" &&
+shellState.mustChooseLevel =
+  shellState.dailyRequest.status === "none" &&
   locationSeed === null &&
-  activeRunLocator === null &&
+  shellState.activeRunLocator === null &&
   storedQuestProgress === null;
-firstLightEntryPending =
-  mustChooseLevel &&
-  !demoAccessPending &&
+shellState.firstLightEntryPending =
+  shellState.mustChooseLevel &&
+  !shellState.demoAccessPending &&
   shouldOfferFirstLight();
 if (
-  dailyRequest.status === "none" &&
-  !mustChooseLevel &&
-  !activeRunLocator?.pending
+  shellState.dailyRequest.status === "none" &&
+  !shellState.mustChooseLevel &&
+  !shellState.activeRunLocator?.pending
 ) {
-  questProgress = saveQuestProgress(questProgress);
+  shellState.questProgress = saveQuestProgress(shellState.questProgress);
 }
-/** @type {{ message: string, kind: string }[]} */
-let storyEntries = [];
-/** @type {{ x: number, y: number } | null} */
-let touchStart = null;
 
 export const gameReady = initializeRunEntry();
 void gameReady.then(() => {
@@ -1077,88 +997,88 @@ elements.pulse.addEventListener("click", () => usePulse());
 elements.bell.addEventListener("click", ringBell);
 elements.pause.addEventListener("click", togglePause);
 elements.newRun.addEventListener("click", () => {
-  if (activeDaily) {
+  if (shellState.activeDaily) {
     returnToQuest();
     return;
   }
   void openLevelPicker(
-    Boolean(activeFirstLight || mustChooseLevel),
+    Boolean(shellState.activeFirstLight || shellState.mustChooseLevel),
     elements.newRun
   );
 });
 // WebKit does not focus a clicked button, so name the opener.
 elements.dailyButton.addEventListener("click", async () => {
-  if (dailyActionPending) {
+  if (shellState.dailyActionPending) {
     return;
   }
-  dailyActionPending = true;
+  shellState.dailyActionPending = true;
   try {
-    if (pendingQuestSyncEvent) {
+    if (shellState.pendingQuestSyncEvent) {
       void replayPendingQuestSyncEvent();
     }
     const wasPendingDailyRequest =
-      dailyRequest.status === "pending" && rawDailyParam !== null;
+      shellState.dailyRequest.status === "pending" && rawDailyParam !== null;
     const dailyShell = await ensureDailyShell(elements.dailyButton);
     if (!dailyShell) {
       return;
     }
     if (wasPendingDailyRequest) {
-      if (dailyRequest.status === "current") {
+      if (shellState.dailyRequest.status === "current") {
         dailyShell.startDailyRun();
         return;
       }
-      if (dailyRequest.status === "expired") {
+      if (shellState.dailyRequest.status === "expired") {
         document.body.dataset.runMode = "daily";
         updateInterface();
       }
     }
     dailyShell.openDailyDialog(elements.dailyButton);
   } finally {
-    dailyActionPending = false;
+    shellState.dailyActionPending = false;
   }
 });
 elements.dailyClose.addEventListener("click", () => {
-  loadedDailyShell?.closeDailyDialog();
+  shellState.loadedDailyShell?.closeDailyDialog();
 });
 elements.dailyDialog.addEventListener("cancel", (event) => {
   event.preventDefault();
-  loadedDailyShell?.closeDailyDialog();
+  shellState.loadedDailyShell?.closeDailyDialog();
 });
 elements.dailyStart.addEventListener("click", async () => {
-  if (dailyActionPending) {
+  if (shellState.dailyActionPending) {
     return;
   }
-  dailyActionPending = true;
+  shellState.dailyActionPending = true;
   try {
     const dailyShell = await ensureDailyShell(elements.dailyStart);
     dailyShell?.startDailyRun();
   } finally {
-    dailyActionPending = false;
+    shellState.dailyActionPending = false;
   }
 });
 elements.dailyCopy.addEventListener("click", () => {
-  void loadedDailyShell?.copyDailyLink();
+  void shellState.loadedDailyShell?.copyDailyLink();
 });
 elements.dailyConstellationRetry.addEventListener("click", () => {
-  loadedDailyShell?.retryConstellation();
+  shellState.loadedDailyShell?.retryConstellation();
 });
 elements.dailyBoardRetry.addEventListener("click", () => {
-  loadedDailyShell?.retryVerifiedBoard();
+  shellState.loadedDailyShell?.retryVerifiedBoard();
 });
 elements.dailyReturn.addEventListener("click", returnToQuest);
 elements.firstLightDialog.addEventListener("cancel", (event) => {
   event.preventDefault();
 });
 elements.firstLightStart.addEventListener("click", () => {
-  firstLightEntryPending = false;
+  shellState.firstLightEntryPending = false;
   elements.firstLightDialog.close();
   startFirstLight();
 });
 elements.firstLightSkip.addEventListener("click", () => {
   markFirstLightSeen();
-  firstLightEntryPending = false;
-  firstLightHandoff = true;
-  deferredCloudQuest = null;
+  shellState.firstLightEntryPending = false;
+  shellState.firstLightHandoff = true;
+  shellState.deferredCloudQuest = null;
   elements.firstLightDialog.close();
   void openLevelPicker(true, elements.firstLightSkip);
 });
@@ -1167,7 +1087,7 @@ elements.firstLightReplay.addEventListener("click", () => {
   startFirstLight();
 });
 elements.levelDialog.addEventListener("cancel", (event) => {
-  if (mustChooseLevel) {
+  if (shellState.mustChooseLevel) {
     event.preventDefault();
   }
 });
@@ -1182,13 +1102,13 @@ elements.challengeChoices.addEventListener("click", (event) => {
   if (!(button instanceof HTMLButtonElement) || !button.dataset.answer) {
     return;
   }
-  if (activeFirstLight && !run.challenge?.hintRevealed) {
+  if (shellState.activeFirstLight && !shellState.run.challenge?.hintRevealed) {
     return;
   }
 
-  const question = run.challenge?.question;
+  const question = shellState.run.challenge?.question;
   const correct = button.dataset.answer === question?.answerId;
-  if (question && !activeFirstLight) {
+  if (question && !shellState.activeFirstLight) {
     recordLearningOutcome(question, correct ? "correct" : "wrong");
   }
   clearPostAnswerEchoLens();
@@ -1203,21 +1123,21 @@ elements.challengeChoices.addEventListener("click", (event) => {
       hasReviewedEchoLens = false;
     }
   }
-  deferChallengeQuestionForLens =
-    hasReviewedEchoLens && !correct && !activeFirstLight;
+  shellState.deferChallengeQuestionForLens =
+    hasReviewedEchoLens && !correct && !shellState.activeFirstLight;
   transition({
     type: "answer-question",
     answerId: button.dataset.answer
   });
-  if (question && !activeFirstLight) {
+  if (question && !shellState.activeFirstLight) {
     void showPostAnswerEchoLens(
       question,
-      deferChallengeQuestionForLens ? "challenge" : "trail"
+      shellState.deferChallengeQuestionForLens ? "challenge" : "trail"
     );
   }
 });
 elements.challengeEchoLensContinue.addEventListener("click", () => {
-  deferChallengeQuestionForLens = false;
+  shellState.deferChallengeQuestionForLens = false;
   clearPostAnswerEchoLens();
   elements.challengeQuestion.textContent = "Preparing your next question…";
   elements.challengeSource.textContent =
@@ -1225,22 +1145,22 @@ elements.challengeEchoLensContinue.addEventListener("click", () => {
   void loadChallengeQuestion();
 });
 elements.hintButton.addEventListener("click", () => {
-  if (run.challenge?.hintRevealed) {
-    hintVisible = !hintVisible;
+  if (shellState.run.challenge?.hintRevealed) {
+    shellState.hintVisible = !shellState.hintVisible;
     syncChallengeDialog();
     return;
   }
-  hintVisible = true;
-  if (run.challenge?.question && !activeFirstLight) {
-    recordLearningOutcome(run.challenge.question, "hint");
+  shellState.hintVisible = true;
+  if (shellState.run.challenge?.question && !shellState.activeFirstLight) {
+    recordLearningOutcome(shellState.run.challenge.question, "hint");
   }
   transition({ type: "reveal-hint" });
 });
 elements.skipQuestion.addEventListener("click", () => {
-  if (activeFirstLight) {
+  if (shellState.activeFirstLight) {
     return;
   }
-  if (run.freeQuestionSkipAvailable) {
+  if (shellState.run.freeQuestionSkipAvailable) {
     recordCurrentSkip();
     transition({ type: "skip-question" });
     return;
@@ -1252,7 +1172,7 @@ elements.skipCancel.addEventListener("click", () => {
   elements.skipQuestion.focus();
 });
 elements.skipConfirm.addEventListener("click", () => {
-  if (activeFirstLight) {
+  if (shellState.activeFirstLight) {
     return;
   }
   hideSkipWarning();
@@ -1260,13 +1180,13 @@ elements.skipConfirm.addEventListener("click", () => {
   transition({ type: "skip-question" });
 });
 elements.atlasButton.addEventListener("click", () => {
-  if (pendingQuestSyncEvent) {
+  if (shellState.pendingQuestSyncEvent) {
     void replayPendingQuestSyncEvent();
   }
   void showQuestAtlas(elements.atlasButton);
 });
 elements.gateStagingSkip.addEventListener("click", () => {
-  gateStagingComplete = true;
+  shellState.gateStagingComplete = true;
   elements.gateStagingSkip.hidden = true;
   syncChallengeDialog();
 });
@@ -1280,9 +1200,9 @@ async function showQuestAtlas(trigger, options) {
   if (!opener) return resumePausedRun(options?.resumePausedRun);
   await opener.showQuestAtlas(
     {
-      getRun: () => run,
-      getRunRecords: () => runRecords,
-      getQuestProgress: () => questProgress,
+      getRun: () => readRequired("run"),
+      getRunRecords: () => shellState.runRecords,
+      getQuestProgress: () => readRequired("questProgress"),
       togglePause,
       announce,
       openRunReplay,
@@ -1295,13 +1215,13 @@ async function showQuestAtlas(trigger, options) {
 
 /** @param {boolean} [resume] */
 function resumePausedRun(resume) {
-  if (resume && run.status === "paused") {
+  if (resume && shellState.run.status === "paused") {
     togglePause();
   }
 }
 
 /**
- * @param {typeof runRecords[number]} record
+ * @param {typeof shellState.runRecords[number]} record
  * @param {HTMLElement} trigger
  * @param {boolean} resumeRun
  */
@@ -1309,7 +1229,7 @@ async function openRunReplay(record, trigger, resumeRun) {
   const opener = await loadRunReplayOpener();
   if (!opener) return resumePausedRun(resumeRun);
   await opener.openRunReplay(
-    { getRun: () => run, togglePause, announce },
+    { getRun: () => readRequired("run"), togglePause, announce },
     record,
     trigger,
     resumeRun
@@ -1325,11 +1245,11 @@ elements.recordsButton.addEventListener("click", async () => {
     elements.recordsButton.removeAttribute("aria-busy")
   );
   // A Warden challenge can start while the Records render loads.
-  if (!rendered || run.status === "challenge") {
+  if (!rendered || shellState.run.status === "challenge") {
     return;
   }
-  resumeAfterRecords = run.status === "active";
-  if (resumeAfterRecords) {
+  shellState.resumeAfterRecords = shellState.run.status === "active";
+  if (shellState.resumeAfterRecords) {
     togglePause();
   }
   elements.recordsDialog.showModal();
@@ -1342,32 +1262,32 @@ elements.trailCompassDiscover.addEventListener("click", () => {
   elements.settingsButton.click();
 });
 // Held in memory: blocked storage must not stall the cycle on its fallback.
-let themeChoice = readThemeChoice();
+shellState.themeChoice = readThemeChoice();
 function showThemeChoice() {
-  elements.themeButton.dataset.choice = themeChoice;
+  elements.themeButton.dataset.choice = shellState.themeChoice;
   elements.themeButton.setAttribute(
     "aria-label",
-    `Theme: ${themeChoice}. Switch to ${nextThemeChoice(themeChoice)}.`
+    `Theme: ${shellState.themeChoice}. Switch to ${nextThemeChoice(shellState.themeChoice)}.`
   );
 }
 showThemeChoice();
 elements.themeButton.addEventListener("click", () => {
-  themeChoice = nextThemeChoice(themeChoice);
-  applyThemeChoice(themeChoice);
+  shellState.themeChoice = nextThemeChoice(shellState.themeChoice);
+  applyThemeChoice(shellState.themeChoice);
   // The renderer observes data-theme and repaints once, so a render here paints the old palette.
   showThemeChoice();
 });
 onThemeChoiceChange((choice) => {
-  themeChoice = choice;
+  shellState.themeChoice = choice;
   showThemeChoice();
 });
 
 elements.settingsButton.addEventListener("click", async () => {
   const opener = await loadAccessSettingsOpener();
-  loadedAccessSettingsOpener = opener ?? loadedAccessSettingsOpener;
+  shellState.loadedAccessSettingsOpener = opener ?? shellState.loadedAccessSettingsOpener;
   await opener?.openAccessSettings(
     {
-      getRun: () => run,
+      getRun: () => readRequired("run"),
       togglePause,
       announce,
       onApply: renderAccessSettings,
@@ -1381,18 +1301,18 @@ elements.settingsButton.addEventListener("click", async () => {
             message: "Settings sync is unavailable. Try again."
           };
         }
-        loadedAccessSettingsContinuity = continuity;
-        while (accessSettingsSelectPromise) {
-          await accessSettingsSelectPromise;
+        shellState.loadedAccessSettingsContinuity = continuity;
+        while (shellState.accessSettingsSelectPromise) {
+          await shellState.accessSettingsSelectPromise;
         }
         const userId = playerController.auth()
           ? playerController.getAuthenticatedUserId() ?? ""
           : "";
-        if (userId && syncedAccessSettingsUserId !== userId) {
+        if (userId && shellState.syncedAccessSettingsUserId !== userId) {
           await selectAccessSettingsUser(continuity, userId);
         }
-        while (accessSettingsSelectPromise) {
-          await accessSettingsSelectPromise;
+        while (shellState.accessSettingsSelectPromise) {
+          await shellState.accessSettingsSelectPromise;
         }
         return continuity.save(settings);
       }
@@ -1404,15 +1324,15 @@ elements.recordsClose.addEventListener("click", () => {
   elements.recordsDialog.close();
 });
 elements.recordsDialog.addEventListener("close", () => {
-  if (resumeAfterRecords && run.status === "paused") {
+  if (shellState.resumeAfterRecords && shellState.run.status === "paused") {
     togglePause();
   }
-  resumeAfterRecords = false;
+  shellState.resumeAfterRecords = false;
 });
 elements.workshopButton.addEventListener("click", () => {
   void openWorkshop({
-    levelId: currentLevel.id,
-    difficultyBand: getDifficultyBand(currentLabyrinthNumber).id,
+    levelId: shellState.currentLevel.id,
+    difficultyBand: getDifficultyBand(shellState.currentLabyrinthNumber).id,
     origin: "play",
     trigger: elements.workshopButton
   });
@@ -1426,13 +1346,13 @@ elements.journalClose.addEventListener("click", () => {
 elements.journalDialog.addEventListener("close", () => {
   elements.journalClearWarning.hidden = true;
   if (
-    !reopenJournalAfterPractice &&
+    !shellState.reopenJournalAfterPractice &&
     elements.journalDialog.dataset.resumeRun === "true" &&
-    run.status === "paused"
+    shellState.run.status === "paused"
   ) {
     togglePause();
   }
-  if (!reopenJournalAfterPractice) {
+  if (!shellState.reopenJournalAfterPractice) {
     delete elements.journalDialog.dataset.resumeRun;
   }
 });
@@ -1470,12 +1390,12 @@ elements.resultPractice.addEventListener("click", () => {
 
 /** @param {{ resumePausedRun?: boolean }} [options] */
 async function openLanternJournal({ resumePausedRun = false } = {}) {
-  if (journalOpenPending) {
+  if (shellState.journalOpenPending) {
     return;
   }
-  journalOpenPending = true;
+  shellState.journalOpenPending = true;
   try {
-    const pauseForJournal = run.status === "active";
+    const pauseForJournal = shellState.run.status === "active";
     if (pauseForJournal || resumePausedRun) {
       elements.journalDialog.dataset.resumeRun = "true";
     }
@@ -1487,7 +1407,7 @@ async function openLanternJournal({ resumePausedRun = false } = {}) {
   } catch {
     if (
       elements.journalDialog.dataset.resumeRun === "true" &&
-      run.status === "paused"
+      shellState.run.status === "paused"
     ) {
       togglePause();
     }
@@ -1495,7 +1415,7 @@ async function openLanternJournal({ resumePausedRun = false } = {}) {
     reportLanternJournalUnavailable();
     return;
   } finally {
-    journalOpenPending = false;
+    shellState.journalOpenPending = false;
   }
 }
 
@@ -1511,11 +1431,11 @@ async function renderLanternJournal() {
       clear: elements.journalClear,
       bands: elements.journalBands
     },
-    lanternJournalStatus ||
+    shellState.lanternJournalStatus ||
       (playerController.getAuthenticatedUserId()
         ? "Signed in: Journal entries sync with this account."
         : "Guest Journal: entries stay on this device."),
-    projectLanternJournal(lanternJournal)
+    projectLanternJournal(shellState.lanternJournal)
   );
 }
 
@@ -1539,14 +1459,14 @@ async function openWorkshop(selection) {
   }
   await opener.openWorkshop(
     {
-      getRun: () => run,
+      getRun: () => readRequired("run"),
       togglePause,
       announce,
       journalDialog: elements.journalDialog,
       practiceDialog: elements.practiceDialog,
       workshopButton: elements.workshopButton,
       setReopenJournal: (/** @type {boolean} */ reopen) => {
-        reopenJournalAfterPractice = reopen;
+        shellState.reopenJournalAfterPractice = reopen;
       },
       openLanternJournal,
       showQuestAtlas,
@@ -1558,7 +1478,7 @@ async function openWorkshop(selection) {
 
 async function openFirstPractice() {
   const { projectLanternJournal } = await loadLanternJournalUi();
-  const objective = projectLanternJournal(lanternJournal).bands
+  const objective = projectLanternJournal(shellState.lanternJournal).bands
     .flatMap((band) => band.objectives)
     .find((entry) => entry.status === "practice-ready");
   if (!objective) return;
@@ -1573,7 +1493,7 @@ async function openFirstPractice() {
 async function syncPracticeOffer() {
   try {
     const { projectLanternJournal } = await loadLanternJournalUi();
-    const hasPractice = projectLanternJournal(lanternJournal).bands
+    const hasPractice = projectLanternJournal(shellState.lanternJournal).bands
       .some((band) =>
         band.objectives.some(
           (objective) => objective.status === "practice-ready"
@@ -1586,8 +1506,8 @@ async function syncPracticeOffer() {
 }
 
 function loadLanternJournalUi() {
-  if (!lanternJournalUiPromise) {
-    const retrying = lanternJournalUiRetry;
+  if (!shellState.lanternJournalUiPromise) {
+    const retrying = shellState.lanternJournalUiRetry;
     /** @type {Promise<typeof import("./learning/lantern-journal-ui.js")>} */
     let journalUiModule;
     if (retrying) {
@@ -1596,18 +1516,18 @@ function loadLanternJournalUi() {
     } else {
       journalUiModule = import("./learning/lantern-journal-ui.js");
     }
-    lanternJournalUiRetry = true;
-    lanternJournalUiPromise = journalUiModule.catch((error) => {
-      lanternJournalUiPromise = null;
-      lanternJournalUiFailedTwice ||= retrying;
+    shellState.lanternJournalUiRetry = true;
+    shellState.lanternJournalUiPromise = journalUiModule.catch((error) => {
+      shellState.lanternJournalUiPromise = null;
+      shellState.lanternJournalUiFailedTwice ||= retrying;
       throw error;
     });
   }
-  return lanternJournalUiPromise;
+  return shellState.lanternJournalUiPromise;
 }
 
 function reportLanternJournalUnavailable() {
-  const message = lanternJournalUiFailedTwice
+  const message = shellState.lanternJournalUiFailedTwice
     ? "Lantern Journal is temporarily unavailable. Reload to try again."
     : "Lantern Journal is temporarily unavailable. Try again.";
   elements.journalStatus.textContent = message;
@@ -1616,8 +1536,8 @@ function reportLanternJournalUnavailable() {
 }
 
 function recordCurrentSkip() {
-  if (run.challenge?.question && !activeFirstLight) {
-    recordLearningOutcome(run.challenge.question, "skip");
+  if (shellState.run.challenge?.question && !shellState.activeFirstLight) {
+    recordLearningOutcome(shellState.run.challenge.question, "skip");
   }
 }
 elements.runRecords.addEventListener("click", async (event) => {
@@ -1633,28 +1553,28 @@ elements.runRecords.addEventListener("click", async (event) => {
   }
 
   if (button.dataset.recordAction === "watch") {
-    const record = runRecords[Number(button.dataset.recordIndex)];
+    const record = shellState.runRecords[Number(button.dataset.recordIndex)];
     if (!record?.replay) {
       announce(
         "This Trail is missing or corrupt. Play This Seed is still available."
       );
       return;
     }
-    const resumeRun = resumeAfterRecords;
-    resumeAfterRecords = false;
+    const resumeRun = shellState.resumeAfterRecords;
+    shellState.resumeAfterRecords = false;
     elements.recordsDialog.close();
     await openRunReplay(record, elements.recordsButton, resumeRun);
     return;
   }
 
   if (button.dataset.recordAction === "replay") {
-    if (runRecordReplayPending) {
+    if (shellState.runRecordReplayPending) {
       return;
     }
-    runRecordReplayPending = true;
+    shellState.runRecordReplayPending = true;
     try {
       const ownerId = playerController.getAuthenticatedUserId();
-      const record = runRecords[Number(button.dataset.recordIndex)];
+      const record = shellState.runRecords[Number(button.dataset.recordIndex)];
       const shell = await loadShellWithFeedback(
         button,
         () => loadLevelPickerShell(),
@@ -1674,7 +1594,7 @@ elements.runRecords.addEventListener("click", async (event) => {
         record?.questId
       );
     } finally {
-      runRecordReplayPending = false;
+      shellState.runRecordReplayPending = false;
     }
     return;
   }
@@ -1687,16 +1607,16 @@ elements.runRecords.addEventListener("click", async (event) => {
   }
 });
 elements.freshRun.addEventListener("click", async () => {
-  if (resultCardStartPending) {
+  if (shellState.resultCardStartPending) {
     return;
   }
-  if (activeDaily) {
+  if (shellState.activeDaily) {
     const dailyShell = await ensureDailyShell(elements.freshRun);
     dailyShell?.startDailyRun();
     return;
   }
-  if (activeFirstLight) {
-    if (run.status === "won") {
+  if (shellState.activeFirstLight) {
+    if (shellState.run.status === "won") {
       startFirstLight();
       return;
     }
@@ -1734,7 +1654,7 @@ elements.replay.addEventListener("click", async () => {
   await openLevelPicker();
 });
 elements.resultPlaySeed.addEventListener("click", async () => {
-  const target = playSeedTarget;
+  const target = shellState.playSeedTarget;
   if (!target) {
     return;
   }
@@ -1763,18 +1683,18 @@ elements.resultPlaySeed.addEventListener("click", async () => {
  * @param {() => Promise<unknown>} start
  */
 async function runResultCardStart(start) {
-  if (resultCardStartPending) {
+  if (shellState.resultCardStartPending) {
     return;
   }
   const buttons = [elements.replay, elements.freshRun, elements.resultPlaySeed];
-  resultCardStartPending = true;
+  shellState.resultCardStartPending = true;
   for (const button of buttons) {
     button.disabled = true;
   }
   try {
     await start();
   } finally {
-    resultCardStartPending = false;
+    shellState.resultCardStartPending = false;
     for (const button of buttons) {
       button.disabled = false;
     }
@@ -1788,7 +1708,7 @@ elements.sound.addEventListener("click", async () => {
   elements.sound.setAttribute("aria-pressed", String(enabled));
 });
 elements.seedCopy.addEventListener("click", async () => {
-  if (activeFirstLight) {
+  if (shellState.activeFirstLight) {
     announce("First Light uses one fixed practice seed and has no share link.");
     return;
   }
@@ -1796,21 +1716,21 @@ elements.seedCopy.addEventListener("click", async () => {
   let dailyWrite = null;
   try {
     // Start the Daily write before any await: WebKit drops the click's user activation.
-    dailyWrite = activeDaily && loadedDailyShell
-      ? loadedDailyShell.writeDailyLink()
+    dailyWrite = shellState.activeDaily && shellState.loadedDailyShell
+      ? shellState.loadedDailyShell.writeDailyLink()
       : null;
     dailyWrite?.catch(() => {});
     const { copySeedLink } = await import("./game/echo-postcard.js");
     await copySeedLink({
       dailyWrite,
-      run,
-      levelId: currentLevel.id,
-      labyrinthNumber: currentLabyrinthNumber,
+      run: shellState.run,
+      levelId: shellState.currentLevel.id,
+      labyrinthNumber: shellState.currentLabyrinthNumber,
       announce,
       showEvent
     });
   } catch {
-    const failed = `Echo Postcard copy failed. Current seed ${run.seed}.`;
+    const failed = `Echo Postcard copy failed. Current seed ${shellState.run.seed}.`;
     if (dailyWrite) {
       await announceCopyResult(
         dailyWrite,
@@ -1824,7 +1744,7 @@ elements.seedCopy.addEventListener("click", async () => {
 });
 
 canvas.addEventListener("pointerdown", (event) => {
-  touchStart = { x: event.clientX, y: event.clientY };
+  shellState.touchStart = { x: event.clientX, y: event.clientY };
   try {
     canvas.setPointerCapture(event.pointerId);
   } catch {
@@ -1832,12 +1752,12 @@ canvas.addEventListener("pointerdown", (event) => {
   }
 });
 canvas.addEventListener("pointerup", (event) => {
-  if (!touchStart) {
+  if (!shellState.touchStart) {
     return;
   }
-  const deltaX = event.clientX - touchStart.x;
-  const deltaY = event.clientY - touchStart.y;
-  touchStart = null;
+  const deltaX = event.clientX - shellState.touchStart.x;
+  const deltaY = event.clientY - shellState.touchStart.y;
+  shellState.touchStart = null;
   if (Math.max(Math.abs(deltaX), Math.abs(deltaY)) < 24) {
     canvas.focus();
     return;
@@ -1848,12 +1768,11 @@ canvas.addEventListener("pointerup", (event) => {
 });
 
 // One observer on the board frame covers the window, the layout and the Neatline margin. One frame coalesces the bursts.
-let boardFrameRepaint = 0;
 function scheduleBoardRepaint() {
-  if (boardFrameRepaint) return;
-  boardFrameRepaint = requestAnimationFrame(() => {
-    boardFrameRepaint = 0;
-    renderer.render(run);
+  if (shellState.boardFrameRepaint) return;
+  shellState.boardFrameRepaint = requestAnimationFrame(() => {
+    shellState.boardFrameRepaint = 0;
+    renderer.render(shellState.run);
   });
 }
 new ResizeObserver(scheduleBoardRepaint).observe(elements.canvasFrame);
@@ -1869,7 +1788,7 @@ watchPixelRatio();
 
 // The fonts load lazily and `fonts.ready` can resolve early, so the board repaints once the Grid and body fonts settle.
 // The catch covers the load only: a render error stays visible.
-void renderer.loadFonts().catch(() => {}).then(() => renderer.render(run));
+void renderer.loadFonts().catch(() => {}).then(() => renderer.render(shellState.run));
 
 window.addEventListener("online", () => {
   void replayPendingQuestSyncEvent();
@@ -1882,30 +1801,28 @@ window.addEventListener("online", () => {
 });
 
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && run.status === "active") {
+  if (document.hidden && shellState.run.status === "active") {
     togglePause();
   }
 });
 
 async function loadActiveRunRecoveryModule() {
-  if (!activeRunRecoveryModulePromise) {
-    activeRunRecoveryModulePromise = import(
+  if (!shellState.activeRunRecoveryModulePromise) {
+    shellState.activeRunRecoveryModulePromise = import(
       "./game/active-run-recovery.js"
     ).catch(() => null);
   }
-  const module = await activeRunRecoveryModulePromise;
-  if (module && !activeRunRecoveryController) {
-    activeRunRecoveryController =
+  const module = await shellState.activeRunRecoveryModulePromise;
+  if (module && !shellState.activeRunRecoveryController) {
+    shellState.activeRunRecoveryController =
       module.createActiveRunRecoveryController();
   }
   return module;
 }
 
-/** @type {Promise<Record<string, any> | null> | undefined} */
-let classExpeditionPlayPromise;
 
 function syncTrailCompass() {
-  trailCompassActive =
+  shellState.trailCompassActive =
     document.documentElement.dataset.accessCompass === "trail";
   const modeLabel = document.getElementById("trail-compass-mode");
   if (modeLabel) {
@@ -1914,26 +1831,26 @@ function syncTrailCompass() {
         ? "Quiet Expedition"
         : "Trail Compass";
   }
-  if (!trailCompassActive) {
-    trailCompassController?.hide();
+  if (!shellState.trailCompassActive) {
+    shellState.trailCompassController?.hide();
     return;
   }
-  trailCompassController?.show();
-  trailCompassPromise ??= import("./game/trail-compass.js")
+  shellState.trailCompassController?.show();
+  shellState.trailCompassPromise ??= import("./game/trail-compass.js")
     .then((module) => {
-      if (!trailCompassActive) {
-        trailCompassPromise = undefined;
+      if (!shellState.trailCompassActive) {
+        shellState.trailCompassPromise = undefined;
         return null;
       }
-      trailCompassController = module.createTrailCompass({
-        getRun: () => run,
+      shellState.trailCompassController = module.createTrailCompass({
+        getRun: () => readRequired("run"),
         announce,
         playCue: playAudio
       });
-      return trailCompassController;
+      return shellState.trailCompassController;
     })
     .catch(() => {
-      trailCompassPromise = undefined;
+      shellState.trailCompassPromise = undefined;
       return null;
     });
 }
@@ -1948,7 +1865,7 @@ function loadClassExpeditionPlay() {
   } catch {
     return null;
   }
-  classExpeditionPlayPromise ??= import(
+  shellState.classExpeditionPlayPromise ??= import(
     "./classroom/class-expedition-play.js"
   )
     .then((module) =>
@@ -1958,10 +1875,10 @@ function loadClassExpeditionPlay() {
         onFailClose: async () => {
           // Stop the assigned Run and delete only its local recovery.
           // Personal Run Replays are unrelated memories and stay.
-          activeRunLocator = null;
+          shellState.activeRunLocator = null;
           clearActiveRunLocator();
           await loadActiveRunRecoveryModule();
-          if (activeRunRecoveryController?.clear().status[0] !== "c") {
+          if (shellState.activeRunRecoveryController?.clear().status[0] !== "c") {
             reportActiveRunRecoveryScrubFailed();
           }
         }
@@ -1970,10 +1887,10 @@ function loadClassExpeditionPlay() {
     .catch(() => {
       // A failed chunk load must not be cached forever: the next start
       // retries instead of stranding Class Play behind one bad fetch.
-      classExpeditionPlayPromise = undefined;
+      shellState.classExpeditionPlayPromise = undefined;
       return null;
     });
-  return classExpeditionPlayPromise;
+  return shellState.classExpeditionPlayPromise;
 }
 
 /**
@@ -1981,10 +1898,10 @@ function loadClassExpeditionPlay() {
  * @param {string} [prefix] The action status to speak in the same call.
  */
 function reportActiveRunRecoveryUnavailable(force = false, prefix = "") {
-  if (activeRunRecoveryUnavailableReported && !force) {
+  if (shellState.activeRunRecoveryUnavailableReported && !force) {
     return;
   }
-  activeRunRecoveryUnavailableReported = true;
+  shellState.activeRunRecoveryUnavailableReported = true;
   const message =
     "Campfire Resume is unavailable for this Run. Current-tab play continues.";
   announce(`${prefix} ${message}`.trim());
@@ -2001,12 +1918,12 @@ function reportActiveRunRecoveryScrubFailed() {
 /** @param {Parameters<typeof startRun>[0]} locator */
 async function beginActiveRunRecovery(locator) {
   const module = await loadActiveRunRecoveryModule();
-  activeRunRecoveryUnavailableReported = false;
-  if (!module || !activeRunRecoveryController) {
+  shellState.activeRunRecoveryUnavailableReported = false;
+  if (!module || !shellState.activeRunRecoveryController) {
     reportActiveRunRecoveryUnavailable();
     return;
   }
-  const recovery = activeRunRecoveryController.begin(locator, {
+  const recovery = shellState.activeRunRecoveryController.begin(locator, {
     clearStored: true
   });
   if (recovery.status === "unavailable") {
@@ -2017,13 +1934,13 @@ async function beginActiveRunRecovery(locator) {
 /** @param {Parameters<typeof startRun>[0]} locator */
 async function loadRecoveredRun(locator) {
   const module = await loadActiveRunRecoveryModule();
-  if (!module || !activeRunRecoveryController) {
+  if (!module || !shellState.activeRunRecoveryController) {
     reportActiveRunRecoveryUnavailable();
     return null;
   }
-  const recovery = activeRunRecoveryController.load(locator);
+  const recovery = shellState.activeRunRecoveryController.load(locator);
   if (recovery.status === "recovered" && recovery.run) {
-    activeRunRecoveryUnavailableReported = false;
+    shellState.activeRunRecoveryUnavailableReported = false;
     return recovery.run;
   }
   if (
@@ -2032,7 +1949,7 @@ async function loadRecoveredRun(locator) {
   ) {
     reportActiveRunRecoveryUnavailable();
   }
-  const nextRecovery = activeRunRecoveryController.begin(locator, {
+  const nextRecovery = shellState.activeRunRecoveryController.begin(locator, {
     clearStored: true
   });
   if (nextRecovery.status === "unavailable") {
@@ -2047,34 +1964,34 @@ async function openCampfireResume() {
     reportActiveRunRecoveryUnavailable();
     return;
   }
-  campfireResumeView ??= module.createCampfireResumeView({
+  shellState.campfireResumeView ??= module.createCampfireResumeView({
     onContinue: () => {
-      lastTick = performance.now();
-      if (run.status === "paused") {
+      shellState.lastTick = performance.now();
+      if (shellState.run.status === "paused") {
         transition({ type: "pause" });
         canvas.focus({ preventScroll: true });
       } else {
-        hintVisible = Boolean(run.challenge?.hintRevealed);
+        shellState.hintVisible = Boolean(shellState.run.challenge?.hintRevealed);
         syncChallengeDialog();
       }
       announce("Campfire checkpoint continued.");
       showEvent("Campfire checkpoint continued.");
     },
     onRestart: async () => {
-      const cleared = activeRunRecoveryController?.clear();
+      const cleared = shellState.activeRunRecoveryController?.clear();
       if (cleared?.status === "unavailable") {
         reportActiveRunRecoveryUnavailable();
       }
       await startFreshRun(true);
-      if (activeRunRecoveryUnavailableReported) {
+      if (shellState.activeRunRecoveryUnavailableReported) {
         reportActiveRunRecoveryUnavailable(true);
       }
     }
   });
-  campfireResumeView.show(run, {
-    levelName: currentLevel.name,
+  shellState.campfireResumeView.show(shellState.run, {
+    levelName: shellState.currentLevel.name,
     learningDeckName: currentLearningDeckOption().label,
-    labyrinthNumber: currentLabyrinthNumber
+    labyrinthNumber: shellState.currentLabyrinthNumber
   });
 }
 
@@ -2106,68 +2023,68 @@ async function startRun(locator, daily = null, recoveredRun = null) {
   if (!daily) {
     await loadRegionTheme();
   }
-  activeFirstLight = false;
-  offlineContinuityActive = false;
-  activeDaily = daily;
-  runResultState = null;
-  loadedDailyShell?.resetQuestionIndex();
+  shellState.activeFirstLight = false;
+  shellState.offlineContinuityActive = false;
+  shellState.activeDaily = daily;
+  shellState.runResultState = null;
+  shellState.loadedDailyShell?.resetQuestionIndex();
   document.body.dataset.runMode = daily ? "daily" : "quest";
-  completedQuestIdle = false;
-  currentLevel = getQuestLevel(locator.levelId);
-  currentLabyrinthNumber = locator.labyrinthNumber;
+  shellState.completedQuestIdle = false;
+  shellState.currentLevel = getQuestLevel(locator.levelId);
+  shellState.currentLabyrinthNumber = locator.labyrinthNumber;
   const ruleset = daily
-    ? getClassicRunRuleset(currentLabyrinthNumber)
+    ? getClassicRunRuleset(shellState.currentLabyrinthNumber)
     : normalizeRunRuleset(
         rulesetIdentityFromLocator(locator),
-        currentLabyrinthNumber
+        shellState.currentLabyrinthNumber
       );
   if (!ruleset) {
     throw new Error("Run ruleset identity is invalid.");
   }
-  run =
+  shellState.run =
     recoveredRun ??
     createRun(
       locator.seed,
       {
-        ...getLabyrinthConfig(currentLevel.id, currentLabyrinthNumber),
+        ...getLabyrinthConfig(shellState.currentLevel.id, shellState.currentLabyrinthNumber),
         ruleset
       }
     );
-  runActionLog = createRunActionLog();
-  runActionLogOverflowed = false;
-  pendingRunReplay = null;
+  shellState.runActionLog = createRunActionLog();
+  shellState.runActionLogOverflowed = false;
+  shellState.pendingRunReplay = null;
   if (!daily && !recoveredRun) {
-    const fingerprint = labyrinthFingerprint(run);
-    if (!questProgress.usedMapFingerprints.includes(fingerprint)) {
-      questProgress = saveQuestProgress(rememberMap(questProgress, fingerprint));
+    const fingerprint = labyrinthFingerprint(shellState.run);
+    if (!shellState.questProgress.usedMapFingerprints.includes(fingerprint)) {
+      shellState.questProgress = saveQuestProgress(rememberMap(shellState.questProgress, fingerprint));
     }
-    activeRunLocator = saveActiveRunLocator({
+    shellState.activeRunLocator = saveActiveRunLocator({
       ...locator,
       pending: false
     });
   }
-  lastTick = performance.now();
-  questionRequestKey = "";
-  runFinished = false;
-  terminalOutcomePromise = null;
-  terminalOutcomeRemoved = false;
-  storyEntries = [];
+  shellState.lastTick = performance.now();
+  shellState.questionRequestKey = "";
+  shellState.runFinished = false;
+  shellState.terminalOutcomePromise = null;
+  shellState.terminalOutcomeRemoved = false;
+  shellState.storyEntries = [];
   hideSkipWarning();
   addStory(
     recoveredRun
-      ? `Campfire checkpoint found in Labyrinth ${currentLabyrinthNumber}. The Run is paused until you choose.`
+      ? `Campfire checkpoint found in Labyrinth ${shellState.currentLabyrinthNumber}. The Run is paused until you choose.`
       : daily
       ? `${daily.date} UTC Daily begins. Recover every Echo; your Quest stays unchanged.`
-      : `Labyrinth ${currentLabyrinthNumber} of ${QUEST_LABYRINTH_COUNT} begins. Recover every Echo.`,
+      : `Labyrinth ${shellState.currentLabyrinthNumber} of ${QUEST_LABYRINTH_COUNT} begins. Recover every Echo.`,
     "start"
   );
   const questIIStorylet =
     !daily &&
-    getQuestContentPackId(questProgress.questId) === QUEST_II_CONTENT_PACK_ID
-      ? questIIStoryletFor(currentLabyrinthNumber)
+    getQuestContentPackId(shellState.questProgress.questId) === QUEST_II_CONTENT_PACK_ID
+      ? questIIStoryletFor(shellState.currentLabyrinthNumber)
       : null;
   if (questIIStorylet?.eventKind === "region-arrival") {
-    addStory(getQuestIIStoryletLogEntry(currentLabyrinthNumber), "region");
+    addStory(getQuestIIStoryletLogEntry(shellState.currentLabyrinthNumber), "region");
   }
   closeDialogs(
     elements.resultDialog,
@@ -2175,7 +2092,7 @@ async function startRun(locator, daily = null, recoveredRun = null) {
     elements.challengeDialog,
     elements.dailyDialog
   );
-  loadedDailyShell?.clearDialogState();
+  shellState.loadedDailyShell?.clearDialogState();
   updateInterface();
   if (recoveredRun) {
     announce("Campfire checkpoint found. Choose Continue Run or Restart Run.");
@@ -2185,47 +2102,47 @@ async function startRun(locator, daily = null, recoveredRun = null) {
   canvas.focus({ preventScroll: true });
   announce(
     daily
-      ? `Today’s shared Labyrinth for ${daily.date} UTC. ${echoesRemain(run.echoes.length)}`
-      : `${currentLevel.name}, Labyrinth ${currentLabyrinthNumber} of ${QUEST_LABYRINTH_COUNT}. ${echoesRemain(run.echoes.length)}`
+      ? `Today’s shared Labyrinth for ${daily.date} UTC. ${echoesRemain(shellState.run.echoes.length)}`
+      : `${shellState.currentLevel.name}, Labyrinth ${shellState.currentLabyrinthNumber} of ${QUEST_LABYRINTH_COUNT}. ${echoesRemain(shellState.run.echoes.length)}`
   );
   showEvent(
     daily
       ? "Today’s Daily is ready. Find the Echoes."
-      : `Labyrinth ${currentLabyrinthNumber} ready. Find the Echoes.`
+      : `Labyrinth ${shellState.currentLabyrinthNumber} ready. Find the Echoes.`
   );
-  if (lifetimeReturnConfirmed) {
-    lifetimeReturnConfirmed = false;
+  if (shellState.lifetimeReturnConfirmed) {
+    shellState.lifetimeReturnConfirmed = false;
     announce("Lifetime access unlocked. Your saved Run is ready.");
     showEvent("Lifetime access unlocked. Your saved Run is ready.");
   }
-  if (!daily && activeRunRecoveryUnavailableReported) {
+  if (!daily && shellState.activeRunRecoveryUnavailableReported) {
     reportActiveRunRecoveryUnavailable(true);
   }
 }
 
 function startFirstLight() {
-  firstLightEntryPending = false;
-  firstLightHandoff = false;
-  deferredCloudQuest = null;
-  activeFirstLight = true;
-  activeDaily = null;
-  runResultState = null;
-  mustChooseLevel = false;
-  completedQuestIdle = false;
+  shellState.firstLightEntryPending = false;
+  shellState.firstLightHandoff = false;
+  shellState.deferredCloudQuest = null;
+  shellState.activeFirstLight = true;
+  shellState.activeDaily = null;
+  shellState.runResultState = null;
+  shellState.mustChooseLevel = false;
+  shellState.completedQuestIdle = false;
   document.body.dataset.runMode = "first-light";
-  currentLevel = getQuestLevel("bright-start");
-  currentLabyrinthNumber = 1;
-  run = createFirstLightRun();
-  runActionLog = createRunActionLog();
-  runActionLogOverflowed = false;
-  pendingRunReplay = null;
-  lastTick = performance.now();
-  questionRequestKey = "";
-  runFinished = false;
-  terminalOutcomePromise = null;
-  terminalOutcomeRemoved = false;
-  hintVisible = false;
-  storyEntries = [];
+  shellState.currentLevel = getQuestLevel("bright-start");
+  shellState.currentLabyrinthNumber = 1;
+  shellState.run = createFirstLightRun();
+  shellState.runActionLog = createRunActionLog();
+  shellState.runActionLogOverflowed = false;
+  shellState.pendingRunReplay = null;
+  shellState.lastTick = performance.now();
+  shellState.questionRequestKey = "";
+  shellState.runFinished = false;
+  shellState.terminalOutcomePromise = null;
+  shellState.terminalOutcomeRemoved = false;
+  shellState.hintVisible = false;
+  shellState.storyEntries = [];
   hideSkipWarning();
   addStory(
     "First Light begins. Recover one Echo, outsmart one Warden, then reach the Gate.",
@@ -2243,7 +2160,7 @@ function startFirstLight() {
       dialog.close();
     }
   }
-  loadedDailyShell?.clearDialogState();
+  shellState.loadedDailyShell?.clearDialogState();
   updateInterface();
   canvas.focus({ preventScroll: true });
   announce(
@@ -2268,12 +2185,12 @@ async function initializeRunEntry(skipLifetimeReturn = false) {
       showEvent("Daily Labyrinth is unavailable. Choose Daily to retry.");
       return;
     }
-    dailyRequest = dailyShell.resolveDailyRequest(rawDailyParam);
-    if (dailyRequest.status === "current") {
+    shellState.dailyRequest = dailyShell.resolveDailyRequest(rawDailyParam);
+    if (shellState.dailyRequest.status === "current") {
       dailyShell.startDailyRun();
       return;
     }
-    if (dailyRequest.status === "expired") {
+    if (shellState.dailyRequest.status === "expired") {
       document.body.dataset.runMode = "daily";
       updateInterface();
       dailyShell.openDailyDialog();
@@ -2282,25 +2199,25 @@ async function initializeRunEntry(skipLifetimeReturn = false) {
   }
   // The kept Checkout Session waits for the next Unlock, so Run entry must not confirm it again.
   if (!skipLifetimeReturn && !(await resolveLifetimeReturn())) {
-    firstLightEntryPending = false;
+    shellState.firstLightEntryPending = false;
     return;
   }
-  if (lifetimeReturnConfirmed && activeRunLocator !== null) {
+  if (shellState.lifetimeReturnConfirmed && shellState.activeRunLocator !== null) {
     await resumePendingRun();
     return;
   }
-  if (locationSeed !== null || activeRunLocator !== null) {
-    const locator = activeRunLocator;
+  if (locationSeed !== null || shellState.activeRunLocator !== null) {
+    const locator = shellState.activeRunLocator;
     if (new URL(window.location.href).searchParams.get("postcard") === "1") {
       const { parseEchoPostcard } = await import("./game/echo-postcard.js");
-      echoPostcardRequest = parseEchoPostcard(new URL(window.location.href));
+      shellState.echoPostcardRequest = parseEchoPostcard(new URL(window.location.href));
     }
     const sharedParametersNeedNotice =
       locationSeed !== null && hasInvalidSharedParameters();
     await startSharedRun(
-      normalizedLocationSeed ?? locator?.seed ?? run.seed,
-      currentLevel.id,
-      currentLabyrinthNumber,
+      normalizedLocationSeed ?? locator?.seed ?? shellState.run.seed,
+      shellState.currentLevel.id,
+      shellState.currentLabyrinthNumber,
       sharedParametersNeedNotice,
       locator?.runId,
       locator
@@ -2311,7 +2228,7 @@ async function initializeRunEntry(skipLifetimeReturn = false) {
   }
   if (storedQuestProgress !== null) {
     if (storedQuestProgress.complete) {
-      completedQuestIdle = true;
+      shellState.completedQuestIdle = true;
       updateInterface();
       announce("Quest complete. Your restored Echo Atlas has all five Sigils.");
       showEvent("Quest complete. Open the Atlas or start a New Quest.");
@@ -2320,8 +2237,8 @@ async function initializeRunEntry(skipLifetimeReturn = false) {
     await startFreshRun();
     return;
   }
-  if (mustChooseLevel) {
-    if (firstLightEntryPending) {
+  if (shellState.mustChooseLevel) {
+    if (shellState.firstLightEntryPending) {
       openFirstLightOffer();
       return;
     }
@@ -2342,7 +2259,7 @@ function renderOfflineContinuityFromDevice() {
 }
 
 function loadOfflineContinuityBridge() {
-  offlineContinuityBridgePromise ??= import(
+  shellState.offlineContinuityBridgePromise ??= import(
     "./game/offline-continuity-bridge.js"
   )
     .then(({ createOfflineContinuityBridge }) =>
@@ -2350,18 +2267,18 @@ function loadOfflineContinuityBridge() {
         playerController,
         elements.challengeSource,
         () =>
-          activeRunLocator
-            ? { ...activeRunLocator, questId: questProgress.questId }
+          shellState.activeRunLocator
+            ? { ...shellState.activeRunLocator, questId: readRequired("questProgress").questId }
             : null,
-        () => run,
-        () => activeFirstLight,
-        () => activeDaily !== null,
+        () => readRequired("run"),
+        () => shellState.activeFirstLight,
+        () => shellState.activeDaily !== null,
         () => navigator.onLine,
         announce,
         showEvent,
         updateInterface,
         transition,
-        () => campfireResumeView?.close(),
+        () => shellState.campfireResumeView?.close(),
         () => {
           if (elements.resultDialog.open) {
             elements.resultDialog.close();
@@ -2370,32 +2287,32 @@ function loadOfflineContinuityBridge() {
         loadChallengeQuestion,
         (question, ordinal, key) => {
           if (
-            run.status !== "challenge" ||
-            !run.challenge ||
-            questionRequestKey !== key
+            shellState.run.status !== "challenge" ||
+            !shellState.run.challenge ||
+            shellState.questionRequestKey !== key
           ) {
             return;
           }
-          questProgress = saveQuestProgress(
-            rememberQuestion(questProgress, question.id, ordinal)
+          shellState.questProgress = saveQuestProgress(
+            rememberQuestion(shellState.questProgress, question.id, ordinal)
           );
           transition({ type: "provide-question", question });
         },
         () => canvas.focus({ preventScroll: true }),
         (active) => {
           if (active) {
-            questionRequestKey = "";
+            shellState.questionRequestKey = "";
           }
-          offlineContinuityActive = active;
+          shellState.offlineContinuityActive = active;
         },
         clearOfflineActiveRun
       )
     )
     .catch((error) => {
-      offlineContinuityBridgePromise = null;
+      shellState.offlineContinuityBridgePromise = null;
       throw error;
     });
-  return offlineContinuityBridgePromise;
+  return shellState.offlineContinuityBridgePromise;
 }
 
 /**
@@ -2419,13 +2336,13 @@ function prepareOfflineContinuity(locator) {
       questId:
         typeof locator.questId === "string"
           ? locator.questId
-          : questProgress.questId
+          : shellState.questProgress.questId
     })
   );
 }
 
 function clearOfflineActiveRun() {
-  activeRunLocator = null;
+  shellState.activeRunLocator = null;
   clearActiveRunLocator();
 }
 
@@ -2436,15 +2353,15 @@ function returnToQuest() {
 /** @param {boolean} [replaceRunIdentity] */
 async function startFreshRun(replaceRunIdentity = false) {
   await applyPendingDeferredCloudQuest();
-  const levelId = questProgress.levelId;
-  const labyrinthNumber = questProgress.labyrinthNumber;
+  const levelId = shellState.questProgress.levelId;
+  const labyrinthNumber = shellState.questProgress.labyrinthNumber;
   let locator;
   if (
-    activeRunLocator?.levelId === levelId &&
-    activeRunLocator.labyrinthNumber === labyrinthNumber
+    shellState.activeRunLocator?.levelId === levelId &&
+    shellState.activeRunLocator.labyrinthNumber === labyrinthNumber
   ) {
     const storedRuleset = normalizeRunRuleset(
-      rulesetIdentityFromLocator(activeRunLocator),
+      rulesetIdentityFromLocator(shellState.activeRunLocator),
       labyrinthNumber
     );
     const ruleset = storedRuleset && currentRunRuleset(storedRuleset);
@@ -2457,7 +2374,7 @@ async function startFreshRun(replaceRunIdentity = false) {
       ...withRunAccessId(
         replaceRunIdentity || upgrade
           ? {
-              ...activeRunLocator,
+              ...shellState.activeRunLocator,
               version: 3,
               runId: createRunAccessId(),
               pending: false,
@@ -2468,14 +2385,14 @@ async function startFreshRun(replaceRunIdentity = false) {
                   }
                 : {})
             }
-          : activeRunLocator
+          : shellState.activeRunLocator
       ),
-      questId: questProgress.questId
+      questId: readRequired("questProgress").questId
     };
   } else {
     locator = {
       ...createFreshLocator(levelId, labyrinthNumber),
-      questId: questProgress.questId
+      questId: readRequired("questProgress").questId
     };
   }
   if (!(await authorizeRunLocator(locator))) {
@@ -2504,9 +2421,9 @@ async function startSharedRun(
 ) {
   const canRecover =
     typeof runId === "string" &&
-    (activeRunLocator?.version === 2 || activeRunLocator?.version === 3) &&
-    activeRunLocator.pending === false &&
-    activeRunLocator.runId === runId;
+    (shellState.activeRunLocator?.version === 2 || shellState.activeRunLocator?.version === 3) &&
+    shellState.activeRunLocator.pending === false &&
+    shellState.activeRunLocator.runId === runId;
   const ruleset = normalizeRunRuleset(rulesetIdentity, labyrinthNumber);
   if (!ruleset) {
     throw new Error("Run ruleset identity is invalid.");
@@ -2522,15 +2439,15 @@ async function startSharedRun(
       atlasRegionId: ruleset.atlasRegionId,
       rulesetRevision: ruleset.revision
     }),
-    questId: questProgress.questId
+    questId: readRequired("questProgress").questId
   };
   // A share link without the player's own run ID keeps its legacy revision.
   const ownRun =
     typeof runId === "string" &&
-    activeRunLocator?.runId === runId &&
-    activeRunLocator.seed === seed &&
-    activeRunLocator.levelId === levelId &&
-    activeRunLocator.labyrinthNumber === labyrinthNumber;
+    shellState.activeRunLocator?.runId === runId &&
+    shellState.activeRunLocator.seed === seed &&
+    shellState.activeRunLocator.levelId === levelId &&
+    shellState.activeRunLocator.labyrinthNumber === labyrinthNumber;
   const legacyOwnRun =
     ownRun && currentRunRuleset(ruleset).revision !== ruleset.revision;
   // A legacy Run decides the restart before admission, so one restart
@@ -2542,7 +2459,7 @@ async function startSharedRun(
     ? await loadRecoveredRun(locator)
     : null;
   if (legacyOwnRun && mustRestartOnCurrentRuleset(ruleset, recoveredRun)) {
-    const savedLocator = activeRunLocator;
+    const savedLocator = shellState.activeRunLocator;
     if (await startFreshRun(true)) {
       // The v1 share URL would reject the v2 locator on the next reload.
       window.history.replaceState({}, "", "/play");
@@ -2550,14 +2467,14 @@ async function startSharedRun(
         "This saved Run used an older Windway layout that could trap the Explorer. A fresh Run started.";
       announce(notice);
       showEvent(notice);
-      if (activeRunRecoveryUnavailableReported) {
+      if (shellState.activeRunRecoveryUnavailableReported) {
         reportActiveRunRecoveryUnavailable(true);
       }
       return true;
     }
     // A refused replacement keeps the admitted legacy Run and its checkpoint.
     if (!savedLocator || !canRecover) return false;
-    activeRunLocator = saveActiveRunLocator(savedLocator);
+    shellState.activeRunLocator = saveActiveRunLocator(savedLocator);
   }
   if (legacyOwnRun && !(await authorizeRunLocator(locator))) {
     return false;
@@ -2573,7 +2490,7 @@ async function startSharedRun(
     announce("This share link was adjusted to a safe Labyrinth.");
     showEvent("This share link was adjusted to a safe Labyrinth.");
   }
-  if (echoPostcardRequest) {
+  if (shellState.echoPostcardRequest) {
     announce(
       "Echo Postcard opened. This is normal play from a seed-only invitation."
     );
@@ -2581,7 +2498,7 @@ async function startSharedRun(
       "Echo Postcard opened. No Explorer identity, result, or route was shared."
     );
   }
-  if (activeRunRecoveryUnavailableReported) {
+  if (shellState.activeRunRecoveryUnavailableReported) {
     reportActiveRunRecoveryUnavailable(true);
   }
   return true;
@@ -2596,12 +2513,12 @@ function createFreshLocator(levelId, labyrinthNumber) {
     ruleset
   };
   const usedFingerprints = new Set([
-    ...questProgress.usedMapFingerprints,
-    labyrinthFingerprint(run)
+    ...shellState.questProgress.usedMapFingerprints,
+    labyrinthFingerprint(shellState.run)
   ]);
   for (let attempt = 0; attempt < 24; attempt += 1) {
     const seed = createSeed();
-    if (seed === run.seed) {
+    if (seed === shellState.run.seed) {
       continue;
     }
     const candidate = createRun(seed, config);
@@ -2615,7 +2532,7 @@ function createFreshLocator(levelId, labyrinthNumber) {
         labyrinthNumber,
         atlasRegionId: ruleset.atlasRegionId,
         rulesetRevision: ruleset.revision,
-        questId: questProgress.questId
+        questId: readRequired("questProgress").questId
       });
     }
   }
@@ -2633,7 +2550,7 @@ function createFreshLocator(levelId, labyrinthNumber) {
         labyrinthNumber,
         atlasRegionId: ruleset.atlasRegionId,
         rulesetRevision: ruleset.revision,
-        questId: questProgress.questId
+        questId: readRequired("questProgress").questId
       });
     }
   }
@@ -2665,10 +2582,10 @@ function renderMixedTrailNotice(notice) {
  */
 function claimMixedTrailNotice() {
   try {
-    if (localStorage.getItem(MIXED_FALLBACK_KEY) === questProgress.questId) {
+    if (localStorage.getItem(MIXED_FALLBACK_KEY) === shellState.questProgress.questId) {
       return "";
     }
-    localStorage.setItem(MIXED_FALLBACK_KEY, questProgress.questId);
+    localStorage.setItem(MIXED_FALLBACK_KEY, shellState.questProgress.questId);
   } catch {
     // Storage refusal must not silence the notice, only its memory.
   }
@@ -2692,7 +2609,7 @@ function currentLearningDeckOption() {
   // Resolved by Deck, not by revision: a Quest keeps the revision it pinned,
   // so a republished Deck must still name itself truthfully while rendering.
   const learningDeck = getPublishedLearningDeckOption(
-    questProgress.learningDeckId
+    shellState.questProgress.learningDeckId
   );
   if (!learningDeck) {
     throw new Error("Current Quest Learning Deck is unavailable.");
@@ -2703,10 +2620,10 @@ function currentLearningDeckOption() {
 /** @param {{ runId: string, seed: string, levelId: string, labyrinthNumber: number } & Record<string, unknown>} locator */
 async function authorizeRunLocator(locator) {
   const resumingAdmittedRun = isAdmittedRunResume(
-    activeRunLocator,
+    shellState.activeRunLocator,
     locator
   );
-  activeRunLocator = saveActiveRunLocator(
+  shellState.activeRunLocator = saveActiveRunLocator(
     /** @type {Parameters<typeof saveActiveRunLocator>[0]} */ ({
       ...locator,
       pending: !resumingAdmittedRun
@@ -2717,10 +2634,10 @@ async function authorizeRunLocator(locator) {
 
 async function canOpenStartChoice() {
   if (
-    !demoAccessPending ||
+    !shellState.demoAccessPending ||
     !requiresDemoAccount(playerController.hasAuthenticatedUser())
   ) {
-    demoAccessPending = false;
+    shellState.demoAccessPending = false;
     return true;
   }
   const signedIn =
@@ -2728,7 +2645,7 @@ async function canOpenStartChoice() {
     await playerController.isAuthenticated();
   if (signedIn) {
     clearPendingGuestDemo();
-    demoAccessPending = false;
+    shellState.demoAccessPending = false;
     return true;
   }
   showDemoAccountGate();
@@ -2777,7 +2694,7 @@ async function canStartAnotherLabyrinth(locator, resumingAdmittedRun = false) {
   const signedIn =
     playerController.hasAuthenticatedUser() ||
     await playerController.isAuthenticated();
-  if (demoAccessPending && !signedIn && requiresDemoAccount(false)) {
+  if (shellState.demoAccessPending && !signedIn && requiresDemoAccount(false)) {
     showDemoAccountGate();
     return false;
   }
@@ -2788,11 +2705,11 @@ async function canStartAnotherLabyrinth(locator, resumingAdmittedRun = false) {
     try {
       const access = await playerController.authorizeGuestRun(locator);
       if (access.allowed) {
-        demoAccessPending = false;
+        shellState.demoAccessPending = false;
         return true;
       }
       markGuestDemoComplete();
-      demoAccessPending = true;
+      shellState.demoAccessPending = true;
       showDemoAccountGate();
       return false;
     } catch {
@@ -2804,9 +2721,9 @@ async function canStartAnotherLabyrinth(locator, resumingAdmittedRun = false) {
   if (!config.enforcementEnabled) {
     return canOpenStartChoice();
   }
-  if (demoAccessPending) {
+  if (shellState.demoAccessPending) {
     clearPendingGuestDemo();
-    demoAccessPending = false;
+    shellState.demoAccessPending = false;
   }
   try {
     const accessBeforeStart = await playerController.getRunAccess();
@@ -2819,11 +2736,11 @@ async function canStartAnotherLabyrinth(locator, resumingAdmittedRun = false) {
       return false;
     }
     const access = await playerController.authorizeRun(locator);
-    latestRunAccess = {
+    shellState.latestRunAccess = {
       freeRunsRemaining: Number(access.freeRunsRemaining ?? 0),
       state: String(access.state ?? "")
     };
-    if (latestRunAccess.state === "free" && latestRunAccess.freeRunsRemaining <= 1) {
+    if (shellState.latestRunAccess.state === "free" && shellState.latestRunAccess.freeRunsRemaining <= 1) {
       // The last free Run confirms through the Lifetime view: import it while idle.
       (window.requestIdleCallback ?? setTimeout)(() =>
         import("./player/lifetime-view.js").catch(() => {})
@@ -2914,7 +2831,7 @@ function lazyShellView(first, retry, name, onFail) {
 async function renderRunRecords() {
   const view = await loadRunRecordsView();
   return (
-    view?.renderRunRecords(elements.runRecords, runRecords, {
+    view?.renderRunRecords(elements.runRecords, shellState.runRecords, {
       formatTime,
       formatRunRulesetLabel,
       announce
@@ -2924,7 +2841,7 @@ async function renderRunRecords() {
 
 /**
  * @template T
- * @param {(view: NonNullable<typeof loadedLifetimeView>) => T | Promise<T>} use
+ * @param {(view: NonNullable<typeof shellState.loadedLifetimeView>) => T | Promise<T>} use
  * @param {T} fallback
  * @param {string} [note] text after "Try again" when a Run is at stake
  * @returns {Promise<T>}
@@ -2934,14 +2851,14 @@ async function withLifetimeView(use, fallback, note) {
   if (!view) {
     return fallback;
   }
-  loadedLifetimeView = view;
+  shellState.loadedLifetimeView = view;
   return use(view);
 }
 
 async function openLifetimeCheckout() {
-  if (pendingLifetimeSessionId) {
-    await confirmLifetimeSession(pendingLifetimeSessionId);
-    pendingLifetimeSessionId = "";
+  if (shellState.pendingLifetimeSessionId) {
+    await confirmLifetimeSession(shellState.pendingLifetimeSessionId);
+    shellState.pendingLifetimeSessionId = "";
     removeCheckoutParameters(new URL(window.location.href));
     await resumeAfterUnlock();
     return;
@@ -2972,9 +2889,9 @@ async function openLifetimeCheckout() {
 }
 
 async function resumeAfterUnlock() {
-  lifetimeUnlockResumed = activeRunLocator !== null;
+  shellState.lifetimeUnlockResumed = shellState.activeRunLocator !== null;
   lifetimeView.close();
-  if (!lifetimeUnlockResumed) {
+  if (!shellState.lifetimeUnlockResumed) {
     return;
   }
   let started = false;
@@ -2982,7 +2899,7 @@ async function resumeAfterUnlock() {
     started = await resumePendingRun();
   } finally {
     if (!started) {
-      lifetimeUnlockResumed = false;
+      shellState.lifetimeUnlockResumed = false;
       // A refusal opens its own dialog. Otherwise reopen this one, so the
       // Explorer can try again or choose "Not now".
       if (!document.querySelector("dialog[open]")) {
@@ -3033,11 +2950,11 @@ async function resolveLifetimeReturn() {
     return false;
   }
   try {
-    pendingLifetimeSessionId = sessionId;
+    shellState.pendingLifetimeSessionId = sessionId;
     await confirmLifetimeSession(sessionId);
-    pendingLifetimeSessionId = "";
+    shellState.pendingLifetimeSessionId = "";
     removeCheckoutParameters(url);
-    lifetimeReturnConfirmed = activeRunLocator !== null;
+    shellState.lifetimeReturnConfirmed = shellState.activeRunLocator !== null;
     return true;
   } catch {
     enterRunOnLifetimeClose(
@@ -3060,19 +2977,19 @@ async function resolveLifetimeReturn() {
  */
 /** @param {Promise<boolean>} opened resolves false when the dialog could not load */
 function enterRunOnLifetimeClose(opened) {
-  const offerFirstLight = firstLightEntryPending;
+  const offerFirstLight = shellState.firstLightEntryPending;
   const enter = (/** @type {boolean} */ keepSession) => {
     // The close event is queued, so a dialog that reopened since then wins.
-    if (lifetimeUnlockResumed || elements.lifetimeDialog.open) {
+    if (shellState.lifetimeUnlockResumed || elements.lifetimeDialog.open) {
       return;
     }
     elements.lifetimeDialog.removeEventListener("close", enterOnClose);
     // A view that never loaded was not dismissed, so the next Unlock may retry the confirm.
     if (!keepSession) {
-      pendingLifetimeSessionId = "";
+      shellState.pendingLifetimeSessionId = "";
       removeCheckoutParameters(new URL(window.location.href));
     }
-    firstLightEntryPending = offerFirstLight;
+    shellState.firstLightEntryPending = offerFirstLight;
     void initializeRunEntry(keepSession);
   };
   const enterOnClose = () => enter(false);
@@ -3112,30 +3029,30 @@ function removeCheckoutParameters(url) {
 }
 
 async function resumePendingRun() {
-  if (!activeRunLocator) {
-    lifetimeReturnConfirmed = false;
+  if (!shellState.activeRunLocator) {
+    shellState.lifetimeReturnConfirmed = false;
     return false;
   }
-  lifetimeReturnConfirmed = true;
+  shellState.lifetimeReturnConfirmed = true;
   try {
     return await startSharedRun(
-      activeRunLocator.seed,
-      activeRunLocator.levelId,
-      activeRunLocator.labyrinthNumber,
+      shellState.activeRunLocator.seed,
+      shellState.activeRunLocator.levelId,
+      shellState.activeRunLocator.labyrinthNumber,
       false,
-      activeRunLocator.runId,
-      rulesetIdentityFromLocator(activeRunLocator)
+      shellState.activeRunLocator.runId,
+      rulesetIdentityFromLocator(shellState.activeRunLocator)
     );
   } finally {
     // A Campfire resume or a failed start returns before startRun reads the flag.
-    lifetimeReturnConfirmed = false;
+    shellState.lifetimeReturnConfirmed = false;
   }
 }
 
 function showDemoAccountGate() {
   // A gate without an end card on screen belongs to no finished Run, so a late sign-in restores no art.
   if (!elements.resultDialog.open) {
-    runResultState = null;
+    shellState.runResultState = null;
   }
   elements.resultKicker.textContent = "Demo complete";
   elements.resultTitle.textContent = "Create an account for three free Runs.";
@@ -3170,21 +3087,21 @@ async function requestDemoAccount() {
 
 /** @param {boolean} signedIn */
 function syncDemoAccountAction(signedIn) {
-  if (activeDaily) {
+  if (shellState.activeDaily) {
     return;
   }
   if (!signedIn) {
-    demoAccessPending = demoAccessPending || requiresDemoAccount(false);
+    shellState.demoAccessPending = shellState.demoAccessPending || requiresDemoAccount(false);
     return;
   }
   if (elements.replay.dataset.resultAction !== "create-account") {
     return;
   }
-  demoAccessPending = false;
-  if (runResultState) {
-    elements.resultDialog.dataset.resultState = runResultState;
+  shellState.demoAccessPending = false;
+  if (shellState.runResultState) {
+    elements.resultDialog.dataset.resultState = shellState.runResultState;
   }
-  const questComplete = questProgress.complete;
+  const questComplete = shellState.questProgress.complete;
   elements.resultSummary.textContent = questComplete
     ? "Your account is ready. Begin a new Quest whenever you are ready."
     : "Your account is ready. Continue your Quest.";
@@ -3200,37 +3117,37 @@ function handleAuthenticationChange(signedIn) {
     clearPlaySeed();
   }
   if (elements.dailyDialog.open) {
-    loadedDailyShell?.renderDailyBoardNote();
+    shellState.loadedDailyShell?.renderDailyBoardNote();
   }
   const userId = signedIn ? playerController.getAuthenticatedUserId() : null;
-  if (!signedIn || userId !== previousAuthUserId) {
-    deferredCloudQuest = null;
-    questSyncAuthEpoch += 1;
-    pendingQuestSyncEvent = null;
+  if (!signedIn || userId !== shellState.previousAuthUserId) {
+    shellState.deferredCloudQuest = null;
+    shellState.questSyncAuthEpoch += 1;
+    shellState.pendingQuestSyncEvent = null;
   }
-  previousAuthUserId = userId;
+  shellState.previousAuthUserId = userId;
   if (playerController.auth() && hasRunReplayOwnerMismatch(userId)) {
     void clearActiveRunRecoveryForIdentityChange().catch(() => {});
   }
-  runRecords = loadRunRecords(undefined, userId);
-  bestEscapeRecord = bestEscape(runRecords);
+  shellState.runRecords = loadRunRecords(undefined, userId);
+  shellState.bestEscapeRecord = bestEscape(shellState.runRecords);
   if (elements.recordsDialog.open) {
     void renderRunRecords();
   }
-  const authEpoch = ++accessSettingsAuthEpoch;
-  if (signedIn || loadedAccessSettingsContinuity) {
+  const authEpoch = ++shellState.accessSettingsAuthEpoch;
+  if (signedIn || shellState.loadedAccessSettingsContinuity) {
     void loadAccessSettingsContinuity().then((continuity) => {
-      if (!continuity || authEpoch !== accessSettingsAuthEpoch) {
+      if (!continuity || authEpoch !== shellState.accessSettingsAuthEpoch) {
         return;
       }
-      loadedAccessSettingsContinuity = continuity;
+      shellState.loadedAccessSettingsContinuity = continuity;
       return selectAccessSettingsUser(continuity, userId ?? "", authEpoch);
     });
   } else {
-    syncedAccessSettingsUserId = "";
+    shellState.syncedAccessSettingsUserId = "";
     const local = loadAccessSettings();
     renderAccessSettings(local);
-    loadedAccessSettingsOpener?.replaceSavedSettings(local);
+    shellState.loadedAccessSettingsOpener?.replaceSavedSettings(local);
   }
   void loadQuestContinuityController().then((controller) => {
     if (!controller) {
@@ -3248,16 +3165,16 @@ function clearActiveRunRecoveryForIdentityChange() {
     bridge.clearState({
       scrub: scrubRunReplays,
       refresh: () => {
-        runRecords = loadRunRecords();
-        bestEscapeRecord = bestEscape(runRecords);
+        shellState.runRecords = loadRunRecords();
+        shellState.bestEscapeRecord = bestEscape(shellState.runRecords);
         if (elements.recordsDialog.open) {
           void renderRunRecords();
         }
       },
-      recovery: activeRunRecoveryController,
+      recovery: shellState.activeRunRecoveryController,
       report: reportActiveRunRecoveryScrubFailed,
       setActive: (active) => {
-        offlineContinuityActive = active;
+        shellState.offlineContinuityActive = active;
       },
       announce,
       showEvent
@@ -3266,7 +3183,7 @@ function clearActiveRunRecoveryForIdentityChange() {
 }
 
 async function applyPendingDeferredCloudQuest() {
-  if (!deferredCloudQuest) {
+  if (!shellState.deferredCloudQuest) {
     return;
   }
   const syncShell = await loadQuestSyncShell();
@@ -3279,19 +3196,19 @@ async function applyPendingDeferredCloudQuest() {
 async function dispatchQuestSyncEvent(event) {
   const syncShell = await loadQuestSyncShell();
   if (
-    event.authEpoch !== questSyncAuthEpoch ||
+    event.authEpoch !== shellState.questSyncAuthEpoch ||
     playerController.getAuthenticatedUserId() !== event.ownerId
   ) {
     return;
   }
   if (!syncShell) {
-    pendingQuestSyncEvent = event;
+    shellState.pendingQuestSyncEvent = event;
     announce("Cloud Quest sync is unavailable. Try again.");
     showEvent("Cloud Quest sync is unavailable. Try again.");
     return;
   }
-  if (pendingQuestSyncEvent?.authEpoch === event.authEpoch) {
-    pendingQuestSyncEvent = null;
+  if (shellState.pendingQuestSyncEvent?.authEpoch === event.authEpoch) {
+    shellState.pendingQuestSyncEvent = null;
   }
   if (event.kind === "conflict") {
     syncShell.showQuestConflict(event.conflict, {
@@ -3304,15 +3221,15 @@ async function dispatchQuestSyncEvent(event) {
 }
 
 async function replayPendingQuestSyncEvent() {
-  const event = pendingQuestSyncEvent;
+  const event = shellState.pendingQuestSyncEvent;
   if (
     !event ||
-    event.authEpoch !== questSyncAuthEpoch ||
+    event.authEpoch !== shellState.questSyncAuthEpoch ||
     playerController.getAuthenticatedUserId() !== event.ownerId
   ) {
     return;
   }
-  pendingQuestSyncEvent = null;
+  shellState.pendingQuestSyncEvent = null;
   await dispatchQuestSyncEvent(event);
 }
 
@@ -3321,11 +3238,11 @@ async function replayPendingQuestSyncEvent() {
  * @returns {Promise<QuestContinuityController | null>}
  */
 function loadQuestContinuityController(loadKind = "initial") {
-  if (questContinuityControllerPromise) {
-    if (loadKind === questContinuityLoadKind || loadKind === "initial") {
-      return questContinuityControllerPromise;
+  if (shellState.questContinuityControllerPromise) {
+    if (loadKind === shellState.questContinuityLoadKind || loadKind === "initial") {
+      return shellState.questContinuityControllerPromise;
     }
-    return questContinuityControllerPromise.then((controller) =>
+    return shellState.questContinuityControllerPromise.then((controller) =>
       controller ?? loadQuestContinuityController(loadKind)
     );
   }
@@ -3346,11 +3263,11 @@ function loadQuestContinuityController(loadKind = "initial") {
   } else {
     controllerModule = import("./player/quest-continuity-controller.js");
   }
-  questContinuityLoadKind = loadKind;
+  shellState.questContinuityLoadKind = loadKind;
   const loading = controllerModule.then(({
       createQuestContinuityController
     }) => {
-      questContinuityController = createQuestContinuityController({
+      shellState.questContinuityController = createQuestContinuityController({
         loadCloud: () => playerController.getCloudQuestProgress(),
         saveCloud: (progress, revision) =>
           playerController.saveCloudQuestProgress(progress, revision),
@@ -3358,7 +3275,7 @@ function loadQuestContinuityController(loadKind = "initial") {
           void dispatchQuestSyncEvent({
             kind: "conflict",
             ownerId: playerController.getAuthenticatedUserId(),
-            authEpoch: questSyncAuthEpoch,
+            authEpoch: shellState.questSyncAuthEpoch,
             conflict
           });
         },
@@ -3366,7 +3283,7 @@ function loadQuestContinuityController(loadKind = "initial") {
           void dispatchQuestSyncEvent({
             kind: "progress",
             ownerId: playerController.getAuthenticatedUserId(),
-            authEpoch: questSyncAuthEpoch,
+            authEpoch: shellState.questSyncAuthEpoch,
             progress,
             source
           });
@@ -3374,30 +3291,30 @@ function loadQuestContinuityController(loadKind = "initial") {
         onStatus: renderQuestSyncStatus,
         fossils: playerController
       });
-      return questContinuityController;
+      return shellState.questContinuityController;
     }).catch(() => {
       failedQuestContinuityLoads.add(loadKind);
-      if (questContinuityControllerPromise === loading) {
-        questContinuityControllerPromise = null;
-        questContinuityLoadKind = null;
+      if (shellState.questContinuityControllerPromise === loading) {
+        shellState.questContinuityControllerPromise = null;
+        shellState.questContinuityLoadKind = null;
       }
       renderQuestSyncStatus("offline");
       return null;
     });
-  questContinuityControllerPromise = loading;
-  return questContinuityControllerPromise;
+  shellState.questContinuityControllerPromise = loading;
+  return shellState.questContinuityControllerPromise;
 }
 
 function saveNextBoundaryLocator() {
-  activeRunLocator = questProgress.complete
+  shellState.activeRunLocator = shellState.questProgress.complete
     ? null
     : saveActiveRunLocator(
         createFreshLocator(
-          questProgress.levelId,
-          questProgress.labyrinthNumber
+          shellState.questProgress.levelId,
+          shellState.questProgress.labyrinthNumber
         )
       );
-  if (questProgress.complete) {
+  if (shellState.questProgress.complete) {
     clearActiveRunLocator();
   }
 }
@@ -3406,7 +3323,7 @@ function saveNextBoundaryLocator() {
  * @param {"local" | "syncing" | "saved" | "offline" | "conflict"} status
  */
 function renderQuestSyncStatus(status) {
-  if (activeFirstLight) {
+  if (shellState.activeFirstLight) {
     elements.questSyncStatus.dataset.state = "local";
     elements.questSyncStatus.textContent = "Practice only";
     return;
@@ -3426,9 +3343,9 @@ function renderQuestSyncStatus(status) {
 function move(direction) {
   if (
     isDemoBlocked() ||
-    completedQuestIdle ||
+    shellState.completedQuestIdle ||
     !direction ||
-    run.status !== "active"
+    shellState.run.status !== "active"
   ) {
     return;
   }
@@ -3438,15 +3355,15 @@ function move(direction) {
 /** @param {{ viaKeyboard?: boolean }} [options] */
 function usePulse({ viaKeyboard = false } = {}) {
   if (
-    activeFirstLight ||
+    shellState.activeFirstLight ||
     isDemoBlocked() ||
-    completedQuestIdle ||
-    run.status !== "active"
+    shellState.completedQuestIdle ||
+    shellState.run.status !== "active"
   ) {
     return;
   }
   // The engine holds a Pulse until pulseExpiresAt clears, so a second one only wastes a charge.
-  if (run.pulseExpiresAt !== null) {
+  if (shellState.run.pulseExpiresAt !== null) {
     if (viaKeyboard) {
       announce("The Pulse is still active.");
     }
@@ -3457,32 +3374,32 @@ function usePulse({ viaKeyboard = false } = {}) {
 
 function ringBell() {
   if (
-    activeFirstLight ||
+    shellState.activeFirstLight ||
     isDemoBlocked() ||
-    completedQuestIdle ||
-    run.status !== "active"
+    shellState.completedQuestIdle ||
+    shellState.run.status !== "active"
   ) {
     return;
   }
   const shouldRestoreFocus = document.activeElement === elements.bell;
   transition({ type: "ring-bell" });
-  if (shouldRestoreFocus && run.status === "active") {
+  if (shouldRestoreFocus && shellState.run.status === "active") {
     canvas.focus();
   }
 }
 
 function togglePause() {
-  if (runFinished && !elements.resultDialog.open) {
-    if (!terminalPresentationPending) {
+  if (shellState.runFinished && !elements.resultDialog.open) {
+    if (!shellState.terminalPresentationPending) {
       void finishRun();
     }
     return;
   }
   if (
     isDemoBlocked() ||
-    completedQuestIdle ||
-    !activeFirstLight && activeDaily === null && activeRunLocator?.pending ||
-    (run.status !== "active" && run.status !== "paused")
+    shellState.completedQuestIdle ||
+    !shellState.activeFirstLight && shellState.activeDaily === null && shellState.activeRunLocator?.pending ||
+    (shellState.run.status !== "active" && shellState.run.status !== "paused")
   ) {
     return;
   }
@@ -3490,7 +3407,7 @@ function togglePause() {
 }
 
 function isDemoBlocked() {
-  return demoAccessPending && activeDaily === null && !activeFirstLight;
+  return shellState.demoAccessPending && shellState.activeDaily === null && !shellState.activeFirstLight;
 }
 
 // The motion chunk loads on first play and never when motion is reduced.
@@ -3498,41 +3415,41 @@ const playMotion = createMotionPlayer(() => import("./looks/popup/motion.js"));
 
 /** @param {Parameters<typeof applyAction>[1]} action */
 function transition(action) {
-  const previous = run;
+  const previous = shellState.run;
   const previousWardenMode = summarizeWardenMode(previous);
-  run = applyAction(run, action);
+  shellState.run = applyAction(shellState.run, action);
   const recoveryResult =
-    !activeFirstLight && activeDaily === null
-      ? activeRunRecoveryController?.record(previous, action, run)
+    !shellState.activeFirstLight && shellState.activeDaily === null
+      ? shellState.activeRunRecoveryController?.record(previous, action, shellState.run)
       : null;
-  if (activeDaily && !runActionLogOverflowed) {
-    const nextLog = tryAppendRunAction(runActionLog, previous, action, run);
+  if (shellState.activeDaily && !shellState.runActionLogOverflowed) {
+    const nextLog = tryAppendRunAction(shellState.runActionLog, previous, action, shellState.run);
     if (nextLog) {
-      runActionLog = nextLog;
+      shellState.runActionLog = nextLog;
     } else {
-      runActionLogOverflowed = true;
+      shellState.runActionLogOverflowed = true;
     }
   }
-  offlineContinuityBridgePromise?.then((bridge) =>
-    bridge.recordTransition(previous, action, run)
+  shellState.offlineContinuityBridgePromise?.then((bridge) =>
+    bridge.recordTransition(previous, action, shellState.run)
   )
     .catch(() => {});
-  const eventType = run.event.type;
-  const eventMessage = activeFirstLight
-    ? run.event.message.replace(/\s+You earned [^.]+\.$/, "")
-    : run.event.message;
-  const wardenMode = summarizeWardenMode(run);
+  const eventType = shellState.run.event.type;
+  const eventMessage = shellState.activeFirstLight
+    ? shellState.run.event.message.replace(/\s+You earned [^.]+\.$/, "")
+    : shellState.run.event.message;
+  const wardenMode = summarizeWardenMode(shellState.run);
   const eventChanged =
-    eventType !== previous.event.type || run.moves !== previous.moves;
+    eventType !== previous.event.type || shellState.run.moves !== previous.moves;
 
   if (eventChanged && eventType === "pulse") {
-    playMotion("flapRipple", elements.canvasFrame, run);
+    playMotion("flapRipple", elements.canvasFrame, shellState.run);
   }
-  if (!previous.gate.open && run.gate.open) {
-    playMotion("gatePopUp", elements.canvasFrame, run);
+  if (!previous.gate.open && shellState.run.gate.open) {
+    playMotion("gatePopUp", elements.canvasFrame, shellState.run);
   }
   if (eventChanged && eventType === "escaped") {
-    playMotion("paperConfetti", elements.canvasFrame, run);
+    playMotion("paperConfetti", elements.canvasFrame, shellState.run);
   }
 
   if (eventChanged) {
@@ -3556,30 +3473,30 @@ function transition(action) {
       addStory(eventMessage, eventType);
     }
     const questIIStorylet =
-      !activeFirstLight &&
-      activeDaily === null &&
-      getQuestContentPackId(questProgress.questId) === QUEST_II_CONTENT_PACK_ID
-        ? questIIStoryletFor(currentLabyrinthNumber)
+      !shellState.activeFirstLight &&
+      shellState.activeDaily === null &&
+      getQuestContentPackId(shellState.questProgress.questId) === QUEST_II_CONTENT_PACK_ID
+        ? questIIStoryletFor(shellState.currentLabyrinthNumber)
         : null;
     if (
-      !activeFirstLight &&
-      activeDaily === null &&
-      getQuestContentPackId(questProgress.questId) === QUEST_II_CONTENT_PACK_ID &&
+      !shellState.activeFirstLight &&
+      shellState.activeDaily === null &&
+      getQuestContentPackId(shellState.questProgress.questId) === QUEST_II_CONTENT_PACK_ID &&
       questIIStorylet &&
       isQuestIIStoryletTriggered(
         questIIStorylet,
         eventType,
-        run.event.message
+        shellState.run.event.message
       )
     ) {
-      addStory(getQuestIIStoryletLogEntry(currentLabyrinthNumber), "region");
+      addStory(getQuestIIStoryletLogEntry(shellState.currentLabyrinthNumber), "region");
     }
   }
   let actionAnnouncement = "";
-  if (trailCompassActive && trailCompassController) {
+  if (shellState.trailCompassActive && shellState.trailCompassController) {
     // Trail Compass owns the one polite status per player action, and derives
     // Warden mode from the Run itself so this path stays a single status.
-    trailCompassController.onTransition(run, previous, action);
+    shellState.trailCompassController.onTransition(shellState.run, previous, action);
   } else if (eventChanged || wardenMode !== previousWardenMode) {
     const modeAnnouncement =
       wardenMode !== previousWardenMode
@@ -3590,7 +3507,7 @@ function transition(action) {
   // The live region speaks only its newest call, so the recovery warning
   // carries the action status in the same call.
   const recoveryWarning =
-    recoveryResult?.status === "unavailable" && !activeRunRecoveryUnavailableReported;
+    recoveryResult?.status === "unavailable" && !shellState.activeRunRecoveryUnavailableReported;
   if (actionAnnouncement && !recoveryWarning) {
     announce(actionAnnouncement);
   }
@@ -3614,29 +3531,27 @@ function transition(action) {
     recoveryResult?.status === "terminal" &&
     "replay" in recoveryResult
   ) {
-    pendingRunReplay = recoveryResult.replay ?? null;
+    shellState.pendingRunReplay = recoveryResult.replay ?? null;
   }
-  if (!runFinished && (run.status === "won" || run.status === "lost")) {
+  if (!shellState.runFinished && (shellState.run.status === "won" || shellState.run.status === "lost")) {
     void finishRun();
   }
 }
 
-/** @type {Promise<unknown> | undefined} */
-let questionNarrationPromise;
 
 function syncChallengeDialog() {
-  if (run.status === "challenge") {
-    questionNarrationPromise ??= import(
+  if (shellState.run.status === "challenge") {
+    shellState.questionNarrationPromise ??= import(
       "./learning/question-narration.js"
     )
       .then((module) => module.ensureQuestionNarration())
       .catch(() => null);
   }
-  if (run.status !== "challenge" || !run.challenge) {
-    stagedGateWardenId = null;
-    gateStagingComplete = false;
+  if (shellState.run.status !== "challenge" || !shellState.run.challenge) {
+    shellState.stagedGateWardenId = null;
+    shellState.gateStagingComplete = false;
     elements.gateStagingSkip.hidden = true;
-    hintVisible = false;
+    shellState.hintVisible = false;
     hideSkipWarning();
     if (elements.challengeDialog.open) {
       elements.challengeDialog.close();
@@ -3647,10 +3562,10 @@ function syncChallengeDialog() {
 
   openDialog(elements.challengeDialog);
 
-  const isGateWarden = run.challenge.kind === "gate-warden";
-  if (isGateWarden && stagedGateWardenId !== run.challenge.wardenId) {
-    stagedGateWardenId = run.challenge.wardenId;
-    gateStagingComplete = false;
+  const isGateWarden = shellState.run.challenge.kind === "gate-warden";
+  if (isGateWarden && shellState.stagedGateWardenId !== shellState.run.challenge.wardenId) {
+    shellState.stagedGateWardenId = shellState.run.challenge.wardenId;
+    shellState.gateStagingComplete = false;
   }
   elements.challengeDialog.dataset.kind = isGateWarden
     ? "gate-warden"
@@ -3665,7 +3580,7 @@ function syncChallengeDialog() {
     ? "Answer correctly to break the seal. Then step through the Gate."
     : "Answer correctly and the Warden is defeated.";
 
-  const { question, feedback } = run.challenge;
+  const { question, feedback } = shellState.run.challenge;
   elements.challengeFeedback.classList.toggle(
     "is-wrong",
     feedback?.kind === "wrong"
@@ -3679,7 +3594,7 @@ function syncChallengeDialog() {
     : "Think carefully. Your timer is paused.";
 
   if (!question) {
-    hintVisible = false;
+    shellState.hintVisible = false;
     hideSkipWarning();
     elements.challengeQuestion.textContent = feedback
       ? "The Warden draws a new question…"
@@ -3690,10 +3605,10 @@ function syncChallengeDialog() {
     elements.questionHint.hidden = true;
     elements.questionHint.textContent = "";
     elements.skipQuestion.disabled = true;
-    elements.skipQuestion.hidden = activeFirstLight;
+    elements.skipQuestion.hidden = shellState.activeFirstLight;
     elements.challengeSource.textContent = "Opening the question scroll…";
     if (
-      deferChallengeQuestionForLens &&
+      shellState.deferChallengeQuestionForLens &&
       feedback?.kind === "wrong"
     ) {
       elements.challengeQuestion.textContent =
@@ -3704,7 +3619,7 @@ function syncChallengeDialog() {
       return;
     }
     clearPostAnswerEchoLens();
-    if (isGateWarden && !gateStagingComplete) {
+    if (isGateWarden && !shellState.gateStagingComplete) {
       const theme = activeRegionTheme();
       elements.challengeKicker.textContent =
         `${theme?.wardenGuild ?? "Gate Warden"} entrance`;
@@ -3724,26 +3639,26 @@ function syncChallengeDialog() {
     return;
   }
 
-  deferChallengeQuestionForLens = false;
+  shellState.deferChallengeQuestionForLens = false;
   clearPostAnswerEchoLens();
   elements.challengeQuestion.textContent = question.prompt;
   elements.hintButton.disabled = false;
   elements.hintButton.textContent =
-    run.challenge.hintRevealed && hintVisible ? "Hide Hint" : "Show Hint";
+    shellState.run.challenge.hintRevealed && shellState.hintVisible ? "Hide Hint" : "Show Hint";
   elements.hintButton.setAttribute(
     "aria-expanded",
-    String(run.challenge.hintRevealed && hintVisible)
+    String(shellState.run.challenge.hintRevealed && shellState.hintVisible)
   );
-  elements.questionHint.hidden = !run.challenge.hintRevealed || !hintVisible;
+  elements.questionHint.hidden = !shellState.run.challenge.hintRevealed || !shellState.hintVisible;
   elements.questionHint.textContent =
-    run.challenge.hintRevealed && hintVisible
+    shellState.run.challenge.hintRevealed && shellState.hintVisible
     ? question.hint
     : "";
   const firstLightNeedsHint =
-    activeFirstLight && !run.challenge.hintRevealed;
-  elements.skipQuestion.hidden = activeFirstLight;
-  elements.skipQuestion.disabled = activeFirstLight;
-  elements.skipQuestion.textContent = run.freeQuestionSkipAvailable
+    shellState.activeFirstLight && !shellState.run.challenge.hintRevealed;
+  elements.skipQuestion.hidden = shellState.activeFirstLight;
+  elements.skipQuestion.disabled = shellState.activeFirstLight;
+  elements.skipQuestion.textContent = shellState.run.freeQuestionSkipAvailable
     ? "Skip free"
     : "Skip · 1 Vitality";
   elements.challengeChoices.replaceChildren(
@@ -3781,7 +3696,7 @@ function hideEchoLens(details, content) {
 }
 
 function clearPostAnswerEchoLens() {
-  echoLensRequestId += 1;
+  shellState.echoLensRequestId += 1;
   hideEchoLens(elements.echoLens, elements.echoLensContent);
   hideEchoLens(
     elements.challengeEchoLens,
@@ -3804,12 +3719,12 @@ async function showPostAnswerEchoLens(rawQuestion, placement) {
   if (!question.reviewedRevisionId || !question.echoLens) {
     return;
   }
-  const requestId = ++echoLensRequestId;
-  if (!echoLensViewPromise) {
-    echoLensViewPromise = import("./learning/echo-lens-view.js").catch(() => null);
+  const requestId = ++shellState.echoLensRequestId;
+  if (!shellState.echoLensViewPromise) {
+    shellState.echoLensViewPromise = import("./learning/echo-lens-view.js").catch(() => null);
   }
-  const view = await echoLensViewPromise;
-  if (requestId !== echoLensRequestId) {
+  const view = await shellState.echoLensViewPromise;
+  if (requestId !== shellState.echoLensRequestId) {
     return;
   }
   const details =
@@ -3858,11 +3773,11 @@ async function showPostAnswerEchoLens(rawQuestion, placement) {
 }
 
 function showSkipWarning() {
-  if (run.status !== "challenge" || !run.challenge?.question) {
+  if (shellState.run.status !== "challenge" || !shellState.run.challenge?.question) {
     return;
   }
   elements.skipWarningText.textContent =
-    run.explorer.vitality === 1
+    shellState.run.explorer.vitality === 1
       ? "This skip uses your last Vitality and will end this Labyrinth."
       : "Skipping costs 1 Vitality.";
   elements.skipWarning.hidden = false;
@@ -3877,58 +3792,58 @@ async function loadChallengeQuestion() {
   // Scoped to this Question: re-rendering the dialog must not drop the notice,
   // and the next Question must not repeat it.
   renderMixedTrailNotice("");
-  if (run.status !== "challenge" || !run.challenge) {
+  if (shellState.run.status !== "challenge" || !shellState.run.challenge) {
     return;
   }
-  if (activeFirstLight) {
+  if (shellState.activeFirstLight) {
     const key = [
       "first-light",
-      run.seed,
-      run.challenge.wardenId,
-      run.challenge.attempt
+      shellState.run.seed,
+      shellState.run.challenge.wardenId,
+      shellState.run.challenge.attempt
     ].join(":");
-    if (questionRequestKey === key) {
+    if (shellState.questionRequestKey === key) {
       return;
     }
-    questionRequestKey = key;
-    const question = getFirstLightQuestion(run.challenge);
+    shellState.questionRequestKey = key;
+    const question = getFirstLightQuestion(shellState.run.challenge);
     elements.challengeSource.textContent =
       "First Light uses one reviewed question card from the game.";
     transition({ type: "provide-question", question });
     return;
   }
   const challengeSnapshot = {
-    questId: questProgress.questId,
-    levelId: currentLevel.id,
-    seed: run.seed,
-    wardenId: run.challenge.wardenId,
-    attempt: run.challenge.attempt,
+    questId: readRequired("questProgress").questId,
+    levelId: shellState.currentLevel.id,
+    seed: shellState.run.seed,
+    wardenId: shellState.run.challenge.wardenId,
+    attempt: shellState.run.challenge.attempt,
     challengeKind: /** @type {"warden" | "gate-warden"} */ (
-      run.challenge.kind === "gate-warden" ? "gate-warden" : "warden"
+      shellState.run.challenge.kind === "gate-warden" ? "gate-warden" : "warden"
     ),
-    labyrinthNumber: currentLabyrinthNumber,
-    questionOrdinal: questProgress.nextQuestionOrdinal
+    labyrinthNumber: shellState.currentLabyrinthNumber,
+    questionOrdinal: shellState.questProgress.nextQuestionOrdinal
   };
   const key = questionRequestIdentifier(challengeSnapshot);
-  if (questionRequestKey === key) {
+  if (shellState.questionRequestKey === key) {
     return;
   }
-  questionRequestKey = key;
+  shellState.questionRequestKey = key;
 
-  if (offlineContinuityActive) {
-    offlineContinuityBridgePromise?.then((bridge) =>
-      bridge.loadQuestion(challengeSnapshot, key, questProgress.usedQuestionIds)
+  if (shellState.offlineContinuityActive) {
+    shellState.offlineContinuityBridgePromise?.then((bridge) =>
+      bridge.loadQuestion(challengeSnapshot, key, shellState.questProgress.usedQuestionIds)
     )
       .catch(() => {});
     return;
   }
 
-  if (activeDaily) {
-    const dailyShell = loadedDailyShell ?? (await ensureDailyShell());
+  if (shellState.activeDaily) {
+    const dailyShell = shellState.loadedDailyShell ?? (await ensureDailyShell());
     if (!dailyShell) {
       return;
     }
-    const question = dailyShell.nextQuestion(activeDaily);
+    const question = dailyShell.nextQuestion(shellState.activeDaily);
     elements.challengeSource.textContent =
       "Today’s reviewed Daily question card is ready.";
     transition({ type: "provide-question", question });
@@ -3970,10 +3885,10 @@ async function loadChallengeQuestion() {
           labyrinthNumber: request.labyrinthNumber,
           questionOrdinal: request.questionOrdinal,
           challengeKind: request.challengeKind,
-          questId: questProgress.questId,
-          learningDeckId: questProgress.learningDeckId,
-          learningDeckRevision: questProgress.learningDeckRevision,
-          usedQuestionIds: questProgress.usedQuestionIds
+          questId: readRequired("questProgress").questId,
+          learningDeckId: shellState.questProgress.learningDeckId,
+          learningDeckRevision: shellState.questProgress.learningDeckRevision,
+          usedQuestionIds: shellState.questProgress.usedQuestionIds
         })
       });
       if (!response.ok) {
@@ -3988,12 +3903,12 @@ async function loadChallengeQuestion() {
       // The service could not answer, so this card is ordinary Mixed content
       // whatever Deck the Quest is on. Saying so keeps the Deck label honest.
       deckSource =
-        questProgress.learningDeckId === getDefaultLearningDeckOption().deckId
+        shellState.questProgress.learningDeckId === getDefaultLearningDeckOption().deckId
           ? "mixed"
           : "mixed-fallback";
     }
 
-    if (!questProgress.usedQuestionIds.includes(question.id)) {
+    if (!shellState.questProgress.usedQuestionIds.includes(question.id)) {
       acceptedQuestion = question;
       acceptedOrdinal = request.questionOrdinal;
       acceptedSource = source;
@@ -4003,15 +3918,15 @@ async function loadChallengeQuestion() {
   }
 
   if (
-    run.status !== "challenge" ||
-    !run.challenge ||
-    challengeSnapshot.seed !== run.seed ||
-    challengeSnapshot.levelId !== currentLevel.id ||
-    challengeSnapshot.labyrinthNumber !== currentLabyrinthNumber ||
-    challengeSnapshot.wardenId !== run.challenge.wardenId ||
-    challengeSnapshot.attempt !== run.challenge.attempt ||
-    questionRequestKey !== key ||
-    offlineContinuityActive
+    shellState.run.status !== "challenge" ||
+    !shellState.run.challenge ||
+    challengeSnapshot.seed !== shellState.run.seed ||
+    challengeSnapshot.levelId !== shellState.currentLevel.id ||
+    challengeSnapshot.labyrinthNumber !== shellState.currentLabyrinthNumber ||
+    challengeSnapshot.wardenId !== shellState.run.challenge.wardenId ||
+    challengeSnapshot.attempt !== shellState.run.challenge.attempt ||
+    shellState.questionRequestKey !== key ||
+    shellState.offlineContinuityActive
   ) {
     return;
   }
@@ -4021,8 +3936,8 @@ async function loadChallengeQuestion() {
     return;
   }
 
-  questProgress = saveQuestProgress(
-    rememberQuestion(questProgress, acceptedQuestion.id, acceptedOrdinal)
+  shellState.questProgress = saveQuestProgress(
+    rememberQuestion(shellState.questProgress, acceptedQuestion.id, acceptedOrdinal)
   );
 
   elements.challengeSource.textContent = {
@@ -4063,25 +3978,25 @@ function updateInterface() {
   const regionTheme = activeRegionTheme();
   document.body.dataset.regionTheme = regionTheme?.id ?? "";
   setAmbientAudio(
-    run.ruleset.atlasRegionId,
-    !activeFirstLight && run.status === "active" && !document.hidden
+    shellState.run.ruleset.atlasRegionId,
+    !shellState.activeFirstLight && shellState.run.status === "active" && !document.hidden
   );
-  renderer.render(run);
+  renderer.render(shellState.run);
   canvas.setAttribute(
     "aria-label",
-    activeFirstLight
+    shellState.activeFirstLight
       ? "First Light maze. Use arrow keys, WASD, or the touch movement controls to move."
-      : run.signalBells.length > 0
+      : shellState.run.signalBells.length > 0
         ? `Interactive maze with ${
-          run.signalBells.filter((bell) => !bell.spent).length
+          shellState.run.signalBells.filter((bell) => !bell.spent).length
         } unspent visible Signal Bells. Ring Bell appears only while adjacent and Lures revealed ordinary Wardens for one action. Hidden and Gate Wardens are unaffected. Use arrow keys or WASD to move.`
-      : run.tideDoors.length > 0
+      : shellState.run.tideDoors.length > 0
         ? `Interactive maze with visible Tide Doors currently ${
-          run.tideDoors[0]?.open ? "open" : "sealed"
+          shellState.run.tideDoors[0]?.open ? "open" : "sealed"
         }. Explorer and Wardens share this phase for the action; each successful Move or Pulse changes the next phase. Tide Doors remain visible through Fog. Use arrow keys or WASD to move. Press Q or Space to use Pulse.`
-      : run.echoBridges.length > 0
+      : shellState.run.echoBridges.length > 0
         ? `Interactive maze with matching numbered Echo and Echo Bridge marks. ${
-          run.echoBridges
+          shellState.run.echoBridges
             .map((bridge) =>
               `Pair ${bridge.echoIndex + 1} ${
                 bridge.open ? "open" : "sealed"
@@ -4089,15 +4004,15 @@ function updateInterface() {
             )
             .join(", ")
         }. Each Bridge is visible through Fog and works for Explorer and Warden. Use arrow keys or WASD to move. Press Q or Space to use Pulse.`
-      : run.windways.length > 0
+      : shellState.run.windways.length > 0
         ? "Interactive maze with directional Windway source and destination marks. Use arrow keys or WASD to move. Press Q or Space to use Pulse."
         : "Interactive maze. Use arrow keys or WASD to move. Press Q or Space to use Pulse."
   );
-  const collected = run.echoes.filter((echo) => echo.collected).length;
-  const difficultyBand = getDifficultyBand(currentLabyrinthNumber);
-  if (activeDaily || activeFirstLight) {
-    elements.questLevelName.textContent = activeDaily
-      ? `Daily · ${activeDaily.date} UTC`
+  const collected = shellState.run.echoes.filter((echo) => echo.collected).length;
+  const difficultyBand = getDifficultyBand(shellState.currentLabyrinthNumber);
+  if (shellState.activeDaily || shellState.activeFirstLight) {
+    elements.questLevelName.textContent = shellState.activeDaily
+      ? `Daily · ${shellState.activeDaily.date} UTC`
       : "First Light";
   } else {
     // The Quest Level prefix is the part narrow screens drop. Keeping it in
@@ -4105,85 +4020,85 @@ function updateInterface() {
     // the whole Quest identity.
     const questLevelPrefix = document.createElement("span");
     questLevelPrefix.dataset.questLabelPrefix = "";
-    questLevelPrefix.textContent = `Quest Level ${currentLevel.number} · `;
-    const contentPackLabel = getQuestContentPackLabel(questProgress.questId);
+    questLevelPrefix.textContent = `Quest Level ${shellState.currentLevel.number} · `;
+    const contentPackLabel = getQuestContentPackLabel(shellState.questProgress.questId);
     elements.questLevelName.replaceChildren(
       questLevelPrefix,
       document.createTextNode(
-        `${contentPackLabel}${currentLevel.name} · ${currentLearningDeckOption().label}`
+        `${contentPackLabel}${shellState.currentLevel.name} · ${currentLearningDeckOption().label}`
       )
     );
   }
-  elements.questStage.textContent = activeDaily
-    ? `${currentLevel.name} · Labyrinth ${currentLabyrinthNumber} · ${difficultyBand.label}`
-    : activeFirstLight
+  elements.questStage.textContent = shellState.activeDaily
+    ? `${shellState.currentLevel.name} · Labyrinth ${shellState.currentLabyrinthNumber} · ${difficultyBand.label}`
+    : shellState.activeFirstLight
       ? "One Echo · One Warden · One Gate"
-      : `Labyrinth ${currentLabyrinthNumber} of ${QUEST_LABYRINTH_COUNT} · ${formatRunRulesetLabel(run.ruleset, currentLabyrinthNumber)}`;
-  elements.questHeadline.textContent = activeDaily
-    ? `Today’s shared Labyrinth: find ${run.echoes.length} Echoes and outsmart ${run.config.wardenCount} ${run.config.wardenCount === 1 ? "Warden" : "Wardens"}.`
-    : activeFirstLight
+      : `Labyrinth ${shellState.currentLabyrinthNumber} of ${QUEST_LABYRINTH_COUNT} · ${formatRunRulesetLabel(shellState.run.ruleset, shellState.currentLabyrinthNumber)}`;
+  elements.questHeadline.textContent = shellState.activeDaily
+    ? `Today’s shared Labyrinth: find ${shellState.run.echoes.length} Echoes and outsmart ${shellState.run.config.wardenCount} ${shellState.run.config.wardenCount === 1 ? "Warden" : "Wardens"}.`
+    : shellState.activeFirstLight
       ? "First Light: recover one Echo, outsmart one Warden, and reach the Gate."
-      : `Labyrinth ${currentLabyrinthNumber}: find ${run.echoes.length} Echoes and outsmart ${run.config.wardenCount} ${run.config.wardenCount === 1 ? "Warden" : "Wardens"}.`;
-  elements.seedValue.textContent = run.seed;
-  elements.seedCopyHint.textContent = activeDaily
+      : `Labyrinth ${shellState.currentLabyrinthNumber}: find ${shellState.run.echoes.length} Echoes and outsmart ${shellState.run.config.wardenCount} ${shellState.run.config.wardenCount === 1 ? "Warden" : "Wardens"}.`;
+  elements.seedValue.textContent = shellState.run.seed;
+  elements.seedCopyHint.textContent = shellState.activeDaily
     ? "Copy Daily Link"
-    : activeFirstLight
+    : shellState.activeFirstLight
       ? "Practice seed"
       : "Copy Echo Postcard";
-  elements.seedCopy.disabled = activeFirstLight;
-  elements.time.textContent = formatTime(run.elapsedMs);
-  elements.moves.textContent = String(run.moves).padStart(3, "0");
-  elements.echoCount.textContent = `${collected} / ${run.echoes.length}`;
+  elements.seedCopy.disabled = shellState.activeFirstLight;
+  elements.time.textContent = formatTime(shellState.run.elapsedMs);
+  elements.moves.textContent = String(shellState.run.moves).padStart(3, "0");
+  elements.echoCount.textContent = `${collected} / ${shellState.run.echoes.length}`;
   elements.vitalityCount.textContent =
-    `${run.explorer.vitality} / ${run.explorer.maxVitality}`;
-  elements.pulseCount.textContent = String(run.pulses);
-  playerController.updateScore(activeFirstLight ? 0 : run.score);
+    `${shellState.run.explorer.vitality} / ${shellState.run.explorer.maxVitality}`;
+  elements.pulseCount.textContent = String(shellState.run.pulses);
+  playerController.updateScore(shellState.activeFirstLight ? 0 : shellState.run.score);
   elements.pulse.disabled =
-    run.pulses === 0 || run.status !== "active" || run.pulseExpiresAt !== null;
-  const adjacentBell = run.signalBells.find(
+    shellState.run.pulses === 0 || shellState.run.status !== "active" || shellState.run.pulseExpiresAt !== null;
+  const adjacentBell = shellState.run.signalBells.find(
     (bell) =>
       !bell.spent &&
-      Math.abs(bell.row - run.explorer.row) +
-        Math.abs(bell.col - run.explorer.col) === 1
+      Math.abs(bell.row - shellState.run.explorer.row) +
+        Math.abs(bell.col - shellState.run.explorer.col) === 1
   );
   elements.bell.hidden = !adjacentBell;
-  elements.bell.disabled = run.status !== "active";
+  elements.bell.disabled = shellState.run.status !== "active";
   elements.dailyButton.disabled =
-    terminalPresentationPending || run.status === "challenge" || activeFirstLight;
+    shellState.terminalPresentationPending || shellState.run.status === "challenge" || shellState.activeFirstLight;
   elements.atlasButton.disabled =
-    terminalPresentationPending ||
-    run.status === "challenge" ||
-    activeDaily !== null ||
-    activeFirstLight;
+    shellState.terminalPresentationPending ||
+    shellState.run.status === "challenge" ||
+    shellState.activeDaily !== null ||
+    shellState.activeFirstLight;
   elements.journalButton.disabled =
-    terminalPresentationPending || run.status === "challenge" || activeFirstLight;
+    shellState.terminalPresentationPending || shellState.run.status === "challenge" || shellState.activeFirstLight;
   elements.recordsButton.disabled =
-    terminalPresentationPending ||
-    run.status === "challenge" ||
-    activeDaily !== null ||
-    activeFirstLight;
+    shellState.terminalPresentationPending ||
+    shellState.run.status === "challenge" ||
+    shellState.activeDaily !== null ||
+    shellState.activeFirstLight;
   elements.settingsButton.disabled =
-    terminalPresentationPending || run.status === "challenge";
-  elements.newRun.disabled = terminalPresentationPending;
-  elements.newRun.textContent = activeDaily
+    shellState.terminalPresentationPending || shellState.run.status === "challenge";
+  elements.newRun.disabled = shellState.terminalPresentationPending;
+  elements.newRun.textContent = shellState.activeDaily
     ? "Return to Quest"
-    : activeFirstLight
+    : shellState.activeFirstLight
       ? "Choose Quest"
       : "New Quest";
-  elements.pause.textContent = completedQuestIdle
+  elements.pause.textContent = shellState.completedQuestIdle
     ? "Quest complete"
-    : runFinished && !terminalOutcomeRemoved && !elements.resultDialog.open
+    : shellState.runFinished && !shellState.terminalOutcomeRemoved && !elements.resultDialog.open
       ? "Retry summary"
-      : run.status === "paused"
+      : shellState.run.status === "paused"
         ? "Resume"
         : "Pause";
-  elements.pause.disabled = run.status === "challenge" || completedQuestIdle;
-  elements.pause.setAttribute("aria-pressed", String(run.status === "paused"));
-  elements.runState.textContent = completedQuestIdle
+  elements.pause.disabled = shellState.run.status === "challenge" || shellState.completedQuestIdle;
+  elements.pause.setAttribute("aria-pressed", String(shellState.run.status === "paused"));
+  elements.runState.textContent = shellState.completedQuestIdle
     ? "Quest complete"
     : {
-        active: run.gate.open
-          ? run.gate.sealed
+        active: shellState.run.gate.open
+          ? shellState.run.gate.sealed
             ? "Gate sealed"
             : "Gate open"
           : "Exploring",
@@ -4191,39 +4106,39 @@ function updateInterface() {
         challenge: "Brain battle",
         won: "Escaped",
         lost: "Light lost"
-      }[run.status];
-  const wardenMode = summarizeWardenMode(run);
+      }[shellState.run.status];
+  const wardenMode = summarizeWardenMode(shellState.run);
   elements.wardenState.textContent = wardenModeLabel(wardenMode);
   elements.wardenReadout.dataset.mode = wardenMode;
   elements.wardenGuild.textContent = regionTheme
     ? `${regionTheme.wardenGuild} · ${regionTheme.ambientLabel} is optional.`
     : "Universal Warden marks";
-  elements.echoBridgeLegend.hidden = run.echoBridges.length === 0;
-  elements.tideDoorLegend.hidden = run.tideDoors.length === 0;
-  elements.signalBellLegend.hidden = run.signalBells.length === 0;
-  elements.windwayLegend.hidden = run.windways.length === 0;
-  elements.fieldNote.textContent = run.event.message;
-  renderPips(elements.echoMeter, run.echoes.length, collected, "echo-pip");
+  elements.echoBridgeLegend.hidden = shellState.run.echoBridges.length === 0;
+  elements.tideDoorLegend.hidden = shellState.run.tideDoors.length === 0;
+  elements.signalBellLegend.hidden = shellState.run.signalBells.length === 0;
+  elements.windwayLegend.hidden = shellState.run.windways.length === 0;
+  elements.fieldNote.textContent = shellState.run.event.message;
+  renderPips(elements.echoMeter, shellState.run.echoes.length, collected, "echo-pip");
   renderPips(
     elements.vitalityMeter,
-    run.explorer.maxVitality,
-    run.explorer.vitality,
+    shellState.run.explorer.maxVitality,
+    shellState.run.explorer.vitality,
     "vitality-pip"
   );
-  if (activeFirstLight) {
+  if (shellState.activeFirstLight) {
     elements.best.textContent =
       "First Light saves no scores, records, Atlas marks, Journal notes, or Quest progress.";
     renderQuestSyncStatus("local");
-  } else if (activeDaily) {
-    const dailyRecord = loadedDailyShell?.loadDailyRecord(activeDaily.date);
+  } else if (shellState.activeDaily) {
+    const dailyRecord = shellState.loadedDailyShell?.loadDailyRecord(shellState.activeDaily.date);
     elements.best.textContent = dailyRecord?.completed
       ? `Daily Personal Best ${formatTime(dailyRecord.bestElapsedMs ?? 0)} / ${dailyRecord.bestMoves} moves / stored on this device`
       : "Today’s Daily has no escape yet. Your Quest and Run Records stay unchanged.";
   } else {
-    elements.best.textContent = bestEscapeRecord
-      ? `Best ${formatTime(bestEscapeRecord.elapsedMs)} / ${bestEscapeRecord.moves} moves / ${bestEscapeRecord.seed}`
-      : runRecords.length > 0
-        ? `${runRecords.length} ${runRecords.length === 1 ? "attempt" : "attempts"} saved. First escape sets the pace.`
+    elements.best.textContent = shellState.bestEscapeRecord
+      ? `Best ${formatTime(shellState.bestEscapeRecord.elapsedMs)} / ${shellState.bestEscapeRecord.moves} moves / ${shellState.bestEscapeRecord.seed}`
+      : shellState.runRecords.length > 0
+        ? `${shellState.runRecords.length} ${shellState.runRecords.length === 1 ? "attempt" : "attempts"} saved. First escape sets the pace.`
         : "No finished run yet. Escape or defeat saves an attempt.";
   }
   renderStory();
@@ -4231,7 +4146,7 @@ function updateInterface() {
 
 /** @param {boolean} pending */
 function setTerminalPresentationPending(pending) {
-  terminalPresentationPending = pending;
+  shellState.terminalPresentationPending = pending;
   for (const button of [
     elements.atlasButton,
     elements.dailyButton,
@@ -4250,13 +4165,13 @@ function setTerminalPresentationPending(pending) {
  * @returns {Promise<import("./game/shell/run-finish-shell.js").PersistedTerminalOutcome>}
  */
 function persistTerminalOutcome() {
-  if (terminalOutcomePromise) {
-    return terminalOutcomePromise;
+  if (shellState.terminalOutcomePromise) {
+    return shellState.terminalOutcomePromise;
   }
-  const currentRun = run;
+  const currentRun = shellState.run;
   const won = currentRun.status === "won";
   const persisting = (async () => {
-    if (activeFirstLight) {
+    if (shellState.activeFirstLight) {
       if (won) {
         markFirstLightSeen();
       }
@@ -4266,23 +4181,23 @@ function persistTerminalOutcome() {
         won
       });
     }
-    if (activeDaily) {
-      const dailyShell = loadedDailyShell ?? (await ensureDailyShell());
+    if (shellState.activeDaily) {
+      const dailyShell = shellState.loadedDailyShell ?? (await ensureDailyShell());
       const dailyOutcome =
-        dailyShell?.persistDailyOutcome(activeDaily, won) ?? null;
+        dailyShell?.persistDailyOutcome(shellState.activeDaily, won) ?? null;
       return /** @type {const} */ ({
         kind: "daily",
         run: currentRun,
-        activeDaily,
+        activeDaily: shellState.activeDaily,
         won,
         dailyOutcome
       });
     }
 
-    const finishedLabyrinthNumber = currentLabyrinthNumber;
+    const finishedLabyrinthNumber = shellState.currentLabyrinthNumber;
     // A cloud Quest response can replace currentLevel during the awaits below.
-    const finishedLevel = currentLevel;
-    const locator = activeRunLocator;
+    const finishedLevel = shellState.currentLevel;
+    const locator = shellState.activeRunLocator;
     const runId = locator?.runId;
     const echoesCollected = currentRun.echoes.filter(
       (echo) => echo.collected
@@ -4299,27 +4214,27 @@ function persistTerminalOutcome() {
           won
         )) ?? "skipped";
       classroom = verdict !== "skipped";
-      if (currentRun !== run) {
+      if (currentRun !== shellState.run) {
         return /** @type {const} */ ({ kind: "removed", run: currentRun, won });
       }
       if (verdict === "removed") {
         // Authoritative Membership removal: stop here and persist no Class
         // result. Personal Play remains untouched.
-        pendingRunReplay = null;
-        terminalOutcomeRemoved = true;
+        shellState.pendingRunReplay = null;
+        shellState.terminalOutcomeRemoved = true;
         return /** @type {const} */ ({ kind: "removed", run: currentRun, won });
       }
     }
-    const wasOffline = offlineContinuityActive;
-    await offlineContinuityBridgePromise
+    const wasOffline = shellState.offlineContinuityActive;
+    await shellState.offlineContinuityBridgePromise
       ?.then((bridge) => bridge.terminal(wasOffline ? undefined : runId))
       .catch(() => null);
-    if (currentRun !== run) {
+    if (currentRun !== shellState.run) {
       return /** @type {const} */ ({ kind: "removed", run: currentRun, won });
     }
-    const replayToSave = pendingRunReplay;
-    const currentProgress = questProgress;
-    runRecords = saveRunRecord(
+    const replayToSave = shellState.pendingRunReplay;
+    const currentProgress = shellState.questProgress;
+    shellState.runRecords = saveRunRecord(
       {
         elapsedMs: currentRun.elapsedMs,
         moves: currentRun.moves,
@@ -4342,8 +4257,8 @@ function persistTerminalOutcome() {
       undefined,
       runReplayOwnerId ?? undefined
     );
-    pendingRunReplay = null;
-    bestEscapeRecord = bestEscape(runRecords);
+    shellState.pendingRunReplay = null;
+    shellState.bestEscapeRecord = bestEscape(shellState.runRecords);
     if (!wasOffline) {
       if (won) {
         void playerController.submitEscapedRun(
@@ -4360,27 +4275,27 @@ function persistTerminalOutcome() {
           finishedLevel.id,
           finishedLabyrinthNumber
         );
-        questProgress = saveQuestProgress(advanceQuest(questProgress));
+        shellState.questProgress = saveQuestProgress(advanceQuest(shellState.questProgress));
       } else {
-        activeRunLocator = null;
+        shellState.activeRunLocator = null;
         clearActiveRunLocator();
       }
     }
     if (!playerController.hasAuthenticatedUser()) {
       markGuestDemoPendingAuthentication();
-      demoAccessPending = true;
+      shellState.demoAccessPending = true;
       void playerController.isAuthenticated().then((authenticated) => {
         if (authenticated) {
           clearPendingGuestDemo();
-          demoAccessPending = false;
+          shellState.demoAccessPending = false;
           syncDemoAccountAction(true);
           return;
         }
         markGuestDemoComplete();
-        demoAccessPending = true;
+        shellState.demoAccessPending = true;
       });
     }
-    const finishedProgress = questProgress;
+    const finishedProgress = shellState.questProgress;
     if (!wasOffline) {
       await applyPendingDeferredCloudQuest();
       if (won) {
@@ -4388,7 +4303,7 @@ function persistTerminalOutcome() {
       }
     }
     window.history.replaceState({}, "", "/play");
-    const updatedProgress = questProgress;
+    const updatedProgress = shellState.questProgress;
     void loadQuestContinuityController("terminal").then(
       (controller) =>
         controller?.queueTerminal(
@@ -4410,26 +4325,26 @@ function persistTerminalOutcome() {
       echoesCollected,
       regionTheme: activeRegionTheme(),
       oneFreeRunRemaining:
-        latestRunAccess?.state === "free" &&
-        latestRunAccess.freeRunsRemaining === 1
+        shellState.latestRunAccess?.state === "free" &&
+        shellState.latestRunAccess.freeRunsRemaining === 1
     });
   })();
-  terminalOutcomePromise = persisting.catch((error) => {
-    if (terminalOutcomePromise === persisting) {
-      terminalOutcomePromise = null;
+  shellState.terminalOutcomePromise = persisting.catch((error) => {
+    if (shellState.terminalOutcomePromise === persisting) {
+      shellState.terminalOutcomePromise = null;
     }
     throw error;
   });
-  return terminalOutcomePromise;
+  return shellState.terminalOutcomePromise;
 }
 
 async function finishRun() {
-  runFinished = true;
+  shellState.runFinished = true;
   setTerminalPresentationPending(true);
   showEvent("Preparing Run summary…");
   try {
     const persisted = await persistTerminalOutcome();
-    if (persisted.run !== run || !runFinished || persisted.kind === "removed") {
+    if (persisted.run !== shellState.run || !shellState.runFinished || persisted.kind === "removed") {
       return;
     }
     const finishShell = await loadRunFinishShell();
@@ -4449,15 +4364,15 @@ async function finishRun() {
  * @param {boolean} won
  */
 function setSimpleResultCard(won) {
-  runResultState = won ? "gate" : "defeat";
-  elements.resultDialog.dataset.resultState = runResultState;
-  const collected = run.echoes.filter((echo) => echo.collected).length;
-  elements.resultEchoes.textContent = `${collected} of ${run.echoes.length}`;
+  shellState.runResultState = won ? "gate" : "defeat";
+  elements.resultDialog.dataset.resultState = shellState.runResultState;
+  const collected = shellState.run.echoes.filter((echo) => echo.collected).length;
+  elements.resultEchoes.textContent = `${collected} of ${shellState.run.echoes.length}`;
   clearPlaySeed();
 }
 
 function clearPlaySeed() {
-  playSeedTarget = null;
+  shellState.playSeedTarget = null;
   elements.resultPlaySeed.hidden = true;
 }
 
@@ -4469,11 +4384,11 @@ function clearResultCard() {
 
 /** @param {number} now */
 function tick(now) {
-  const deltaMs = Math.min(1000, now - lastTick);
-  lastTick = now;
-  if (!isDemoBlocked() && run.status === "active") {
-    run = applyAction(run, { type: "tick", deltaMs });
-    elements.time.textContent = formatTime(run.elapsedMs);
+  const deltaMs = Math.min(1000, now - shellState.lastTick);
+  shellState.lastTick = now;
+  if (!isDemoBlocked() && shellState.run.status === "active") {
+    shellState.run = applyAction(shellState.run, { type: "tick", deltaMs });
+    elements.time.textContent = formatTime(shellState.run.elapsedMs);
   }
   requestAnimationFrame(tick);
 }
@@ -4516,7 +4431,7 @@ function renderPips(container, total, filled, className) {
 
 /** @param {string} message @param {string} kind */
 function addStory(message, kind) {
-  storyEntries = [...storyEntries, { message, kind }].slice(-4);
+  shellState.storyEntries = [...shellState.storyEntries, { message, kind }].slice(-4);
 }
 
 function renderStory() {
@@ -4524,7 +4439,7 @@ function renderStory() {
     elements.storyLog.scrollTop + elements.storyLog.clientHeight >=
     elements.storyLog.scrollHeight - 1;
   elements.storyLog.replaceChildren(
-    ...storyEntries.map((entry) => {
+    ...shellState.storyEntries.map((entry) => {
       const item = document.createElement("li");
       item.dataset.kind = entry.kind;
       item.textContent = entry.message;
@@ -4538,10 +4453,10 @@ function renderStory() {
 
 /** @param {string} message */
 function showEvent(message) {
-  window.clearTimeout(eventTimer);
+  window.clearTimeout(shellState.eventTimer);
   elements.eventRibbon.textContent = message;
   elements.eventRibbon.classList.add("is-visible");
-  eventTimer = window.setTimeout(() => {
+  shellState.eventTimer = window.setTimeout(() => {
     elements.eventRibbon.classList.remove("is-visible");
   }, 2800);
 }
@@ -4567,163 +4482,3 @@ function announce(message) {
   announceInto(elements.liveRegion, message);
 }
 
-/** @param {unknown} error */
-function errorStatus(error) {
-  return error &&
-    typeof error === "object" &&
-    "status" in error &&
-    typeof error.status === "number"
-    ? error.status
-    : 0;
-}
-
-/** @param {number} elapsedMs */
-function formatTime(elapsedMs) {
-  const totalSeconds = Math.floor(elapsedMs / 1000);
-  return `${String(Math.floor(totalSeconds / 60)).padStart(2, "0")}:${String(totalSeconds % 60).padStart(2, "0")}`;
-}
-
-function createSeed() {
-  const first = ["ASH", "CINDER", "EMBER", "LANTERN", "MOSS", "RUNE", "STONE"];
-  const second = ["CHOIR", "HOLLOW", "KEEP", "PASSAGE", "VAULT", "WATCH"];
-  const bytes = new Uint16Array(3);
-  crypto.getRandomValues(bytes);
-  return `${first[bytes[0] % first.length]}-${second[bytes[1] % second.length]}-${String(bytes[2] % 100).padStart(2, "0")}`;
-}
-
-/** @param {typeof run} gameRun */
-function labyrinthFingerprint(gameRun) {
-  return gameRun.labyrinth.map((row) => row.join("")).join("/");
-}
-
-function seedFromLocation() {
-  return new URL(window.location.href).searchParams.get("seed");
-}
-
-function hasInvalidSharedParameters() {
-  const url = new URL(window.location.href);
-  const seed = url.searchParams.get("seed");
-  const levelId = url.searchParams.get("level");
-  const labyrinthNumber = Number(url.searchParams.get("labyrinth"));
-  const ruleset = rulesetFromLocation(labyrinthNumber);
-  const hasRegion = url.searchParams.has("region");
-  const hasRules = url.searchParams.has("rules");
-  return (
-    !seed ||
-    !/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(seed) ||
-    !["bright-start", "trail-scout", "maze-master"].includes(levelId ?? "") ||
-    !Number.isInteger(labyrinthNumber) ||
-    labyrinthNumber < 1 ||
-    labyrinthNumber > QUEST_LABYRINTH_COUNT ||
-    hasRegion !== hasRules ||
-    (hasRegion && ruleset === null)
-  );
-}
-
-/** @param {number} labyrinthNumber */
-function rulesetFromLocation(labyrinthNumber) {
-  if (
-    !Number.isInteger(labyrinthNumber) ||
-    labyrinthNumber < 1 ||
-    labyrinthNumber > QUEST_LABYRINTH_COUNT
-  ) {
-    return null;
-  }
-  const url = new URL(window.location.href);
-  const atlasRegionId = url.searchParams.get("region");
-  const revision = url.searchParams.get("rules");
-  if (atlasRegionId === null && revision === null) {
-    return getClassicRunRuleset(labyrinthNumber);
-  }
-  if (!atlasRegionId || !revision) {
-    return null;
-  }
-  return normalizeRunRuleset(
-    { atlasRegionId, revision },
-    labyrinthNumber
-  );
-}
-
-/**
- * @param {{ atlasRegionId?: string, rulesetRevision?: string }} locator
- */
-function rulesetIdentityFromLocator(locator) {
-  return locator.atlasRegionId === undefined &&
-    locator.rulesetRevision === undefined
-    ? undefined
-    : {
-        atlasRegionId: locator.atlasRegionId,
-        revision: locator.rulesetRevision
-      };
-}
-
-/**
- * @param {{ revision: string, label: string }} ruleset
- * @param {number} labyrinthNumber
- */
-function formatRunRulesetLabel(ruleset, labyrinthNumber) {
-  const region = getDifficultyBand(labyrinthNumber);
-  return ruleset.revision === CLASSIC_RULESET_REVISION
-    ? `Atlas Region: ${region.label} · Classic Rules`
-    : `Atlas Region: ${region.label} · Trail Twist: ${ruleset.label}`;
-}
-
-function levelFromLocation() {
-  return new URL(window.location.href).searchParams.get("level") ?? "trail-scout";
-}
-
-function labyrinthFromLocation() {
-  const rawValue = new URL(window.location.href).searchParams.get("labyrinth");
-  if (rawValue === null) {
-    return null;
-  }
-  const labyrinthNumber = Number(rawValue);
-  return Number.isInteger(labyrinthNumber) &&
-    labyrinthNumber >= 1 &&
-    labyrinthNumber <= QUEST_LABYRINTH_COUNT
-    ? labyrinthNumber
-    : null;
-}
-
-/** @param {"patrol" | "hunt" | "intercept" | "lured" | "cleared"} mode */
-function wardenModeLabel(mode) {
-  return {
-    cleared: "Path clear",
-    lured: "Lured to Bell",
-    intercept: "Intercept active",
-    hunt: "Hunt active",
-    patrol: "Patrol"
-  }[mode];
-}
-
-/** @param {ReturnType<typeof loadRunRecords>} records */
-function bestEscape(records) {
-  return records.find((record) => record.outcome === "escaped") ?? null;
-}
-
-/** @param {EventTarget | null} target */
-function isNativeControl(target) {
-  return (
-    target instanceof HTMLElement &&
-    target.matches("a, button, input, textarea, select, [contenteditable='true']")
-  );
-}
-
-/**
- * @template {Element} T
- * @param {string} id
- * @param {new () => T} type
- * @returns {T}
- */
-function requiredElement(id, type) {
-  const element = document.getElementById(id);
-  if (!element || !(element instanceof type)) {
-    throw new Error(`Missing required element #${id}`);
-  }
-  return element;
-}
-
-/** @param {number} count */
-function echoesRemain(count) {
-  return `${count} ${count === 1 ? "Echo remains" : "Echoes remain"}.`;
-}

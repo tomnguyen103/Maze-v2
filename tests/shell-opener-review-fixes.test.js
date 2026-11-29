@@ -317,10 +317,10 @@ describe("S0 Access Settings continuity lazy save and retry", () => {
       "utf8"
     );
     expect(mainSource).toMatch(
-      /const authEpoch = \+\+accessSettingsAuthEpoch;\s*if \(signedIn \|\| loadedAccessSettingsContinuity\)/
+      /const authEpoch = \+\+shellState\.accessSettingsAuthEpoch;\s*if \(signedIn \|\| shellState\.loadedAccessSettingsContinuity\)/
     );
     expect(mainSource).toMatch(
-      /if \(!continuity \|\| authEpoch !== accessSettingsAuthEpoch\) \{\s*return;\s*\}/
+      /if \(!continuity \|\| authEpoch !== shellState\.accessSettingsAuthEpoch\) \{\s*return;\s*\}/
     );
 
     /** @type {(value?: unknown) => void} */
@@ -392,7 +392,7 @@ describe("S0 Access Settings continuity lazy save and retry", () => {
       "utf8"
     );
     expect(mainSource).toMatch(
-      /while \(accessSettingsSelectPromise\) \{\s*await accessSettingsSelectPromise;\s*\}\s*const userId =/
+      /while \(shellState\.accessSettingsSelectPromise\) \{\s*await shellState\.accessSettingsSelectPromise;\s*\}\s*const userId =/
     );
     expect(mainSource).toContain(
       "await selectAccessSettingsUser(continuity, userId);"
@@ -464,7 +464,7 @@ describe("S0 Access Settings continuity lazy save and retry", () => {
       "utf8"
     );
     expect(mainSource).toMatch(
-      /if \(userId && syncedAccessSettingsUserId !== userId\) \{\s*await selectAccessSettingsUser\(continuity, userId\);\s*\}\s*while \(accessSettingsSelectPromise\) \{\s*await accessSettingsSelectPromise;\s*\}\s*return continuity\.save\(settings\);/
+      /if \(userId && shellState\.syncedAccessSettingsUserId !== userId\) \{\s*await selectAccessSettingsUser\(continuity, userId\);\s*\}\s*while \(shellState\.accessSettingsSelectPromise\) \{\s*await shellState\.accessSettingsSelectPromise;\s*\}\s*return continuity\.save\(settings\);/
     );
 
     const events = /** @type {string[]} */ ([]);
