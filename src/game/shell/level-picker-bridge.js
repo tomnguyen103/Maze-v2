@@ -11,7 +11,8 @@ import {
   closeDialogs,
   lazyShellView,
   loadShellWithFeedback,
-  openDialog
+  openDialog,
+  updateInterface
 } from "./hud.js";
 import { beginActiveRunRecovery } from "./offline.js";
 import { learningDeckForNewQuest } from "./player.js";
@@ -19,7 +20,7 @@ import {
   applyPendingDeferredCloudQuest,
   loadQuestContinuityController
 } from "./quest-sync-bridge.js";
-import { createFreshLocator, startRun } from "./run-loop.js";
+import { createFreshLocator, startRun, togglePause } from "./run-loop.js";
 import { readRequired, shellState } from "./state.js";
 
 const HIGHEST_PUBLISHED_QUEST_LEVEL_NUMBER = Math.max(
@@ -67,6 +68,8 @@ const createLoadedLevelPickerShell = (
     setRun: (nextRun) => {
       shellState.run = nextRun;
     },
+    togglePause,
+    updateInterface,
     canOpenStartChoice,
     authorizeRunLocator,
     createFreshLocator,
@@ -105,7 +108,7 @@ async function openLevelPicker(requireChoice = false, trigger = null) {
       loadLevelPickerShell,
       "Quest Level Picker"
     );
-    return shell ? await shell.openLevelPicker(requireChoice) : false;
+    return shell ? await shell.openLevelPicker(requireChoice, trigger) : false;
   } finally {
     shellState.levelPickerOpenPending = false;
   }

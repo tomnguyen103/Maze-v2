@@ -20,6 +20,10 @@ import {
  *   run: any,
  *   won: boolean
  * } | {
+ *   kind: "stale",
+ *   run: any,
+ *   won: boolean
+ * } | {
  *   kind: "quest",
  *   run: any,
  *   won: boolean,
@@ -53,7 +57,9 @@ import {
  *   formatTime: (elapsedMs: number) => string,
  *   announce: (message: string) => void,
  *   showEvent: (message: string) => void,
- *   playMotion: (name: string, target: HTMLElement, ...rest: any[]) => void
+ *   playMotion: (name: string, target: HTMLElement, ...rest: any[]) => void,
+ *   clearResultCard?: () => void,
+ *   setResultDialogOpener?: (opener: HTMLElement | null) => void
  * }} RunFinishShellDependencies
  */
 
@@ -143,6 +149,7 @@ export function createRunFinishShell(deps) {
       ? "Choose Quest Level"
       : "Retry First Light";
     elements.freshRun.hidden = false;
+    delete elements.freshRun.dataset.resultAction;
     elements.freshRun.textContent = won
       ? "Replay First Light"
       : "Choose Quest Level";
@@ -167,7 +174,52 @@ export function createRunFinishShell(deps) {
 
   /** @param {PersistedTerminalOutcome} persisted */
   async function finishRun(persisted) {
+    if (persisted.kind === "stale") {
+      return;
+    }
+    if (!elements.resultDialog.open) {
+      const active = document.activeElement;
+      deps.setResultDialogOpener?.(
+        active instanceof HTMLElement && active !== document.body
+          ? active
+          : null
+      );
+    }
     if (persisted.kind === "removed") {
+      deps.clearResultCard?.();
+      elements.resultAtlas.hidden = true;
+      elements.resultPlaySeed.hidden = true;
+      elements.resultAccessNote.hidden = true;
+      elements.resultAccessNote.textContent = "";
+      elements.resultPractice.hidden = true;
+      elements.resultKicker.textContent = "Class Expedition ended";
+      elements.resultTitle.textContent = "Removed from this Class.";
+      elements.resultSummary.textContent =
+        "Your Class membership changed before this Run finished. No Class score was saved; your Personal Quest stays safe.";
+      elements.resultTime.textContent = formatTime(persisted.run.elapsedMs);
+      elements.resultMoves.textContent = String(persisted.run.moves).padStart(
+        3,
+        "0"
+      );
+      elements.resultEchoes.textContent = `${
+        persisted.run.echoes.filter((/** @type {{ collected: boolean }} */ e) => e.collected).length
+      } of ${persisted.run.echoes.length}`;
+      elements.resultSeed.textContent = persisted.run.seed;
+      elements.resultRank.textContent = "Not saved";
+      elements.replay.textContent = "Return to Quest";
+      elements.replay.dataset.resultAction = "daily-return";
+      elements.freshRun.hidden = false;
+      elements.freshRun.textContent = "Close";
+      elements.freshRun.dataset.resultAction = "dismiss-access";
+      if (!elements.resultDialog.open) {
+        elements.resultDialog.showModal();
+      }
+      requestAnimationFrame(() => {
+        elements.resultTitle.focus({ preventScroll: true });
+      });
+      announce(
+        "Class Expedition ended. Removed from this Class. No Class score was saved."
+      );
       return;
     }
     if (persisted.kind === "first-light") {
@@ -175,6 +227,7 @@ export function createRunFinishShell(deps) {
       return;
     }
     elements.resultAtlas.hidden = false;
+    delete elements.freshRun.dataset.resultAction;
     elements.freshRun.textContent = "New Quest";
     if (persisted.kind === "daily") {
       const dailyShell = await ensureDailyShell();
@@ -342,6 +395,12 @@ export function createRunFinishShell(deps) {
     if (!elements.resultDialog.open) {
       elements.resultDialog.showModal();
     }
+    requestAnimationFrame(() => {
+      elements.resultTitle.focus({ preventScroll: true });
+    });
+    announce(
+      `${elements.resultTitle.textContent ?? ""} ${elements.resultSummary.textContent ?? ""}`.trim()
+    );
     if (sigilCeremony) {
       playMotion("ceremonyPopUp", elements.resultDialog);
     }

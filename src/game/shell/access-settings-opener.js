@@ -11,6 +11,7 @@ let resumeAfterAccessSettings = false;
  *   getRun: () => { status: string },
  *   togglePause: () => void,
  *   announce: (message: string) => void,
+ *   onLoadPending?: (pending: boolean) => void
  * } & Pick<AccessSettingsOptions, "onApply" | "onSave">} deps
  * @param {HTMLElement} trigger
  */
@@ -24,6 +25,14 @@ export async function openAccessSettings(deps, trigger) {
   if (resumeAfterAccessSettings) {
     togglePause();
   }
+  deps.onLoadPending?.(true);
+  let loadPending = true;
+  const clearLoadPending = () => {
+    if (loadPending) {
+      loadPending = false;
+      deps.onLoadPending?.(false);
+    }
+  };
   const retrying = accessSettingsViewRetry;
   try {
     if (!accessSettingsViewPromise) {
@@ -51,6 +60,7 @@ export async function openAccessSettings(deps, trigger) {
     accessSettingsView.show(trigger);
   } catch {
     accessSettingsViewPromise = null;
+    clearLoadPending();
     if (resumeAfterAccessSettings && getRun().status === "paused") {
       togglePause();
     }
@@ -61,6 +71,7 @@ export async function openAccessSettings(deps, trigger) {
         : "Explorer Access Settings are unavailable. Try again."
     );
   } finally {
+    clearLoadPending();
     accessSettingsOpening = false;
   }
 }

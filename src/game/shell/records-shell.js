@@ -49,17 +49,25 @@ export function createRecordsShell(deps) {
     );
   }
 
+  let recordsOpener = /** @type {HTMLElement | null} */ (null);
+
   async function openRecords() {
     const rendered = await renderRunRecords();
     // A Warden challenge can start while the Records render loads.
     if (!rendered || shellState.run.status === "challenge") {
       return;
     }
+    recordsOpener =
+      document.activeElement instanceof HTMLElement &&
+      document.activeElement !== document.body
+        ? document.activeElement
+        : elements.recordsButton;
     shellState.resumeAfterRecords = shellState.run.status === "active";
     if (shellState.resumeAfterRecords) {
       togglePause();
     }
     elements.recordsDialog.showModal();
+    elements.recordsClose.focus({ preventScroll: true });
   }
 
   /** @param {MouseEvent} event */
@@ -135,6 +143,15 @@ export function createRecordsShell(deps) {
       togglePause();
     }
     shellState.resumeAfterRecords = false;
+    const opener = recordsOpener;
+    recordsOpener = null;
+    if (
+      opener instanceof HTMLElement &&
+      opener.isConnected &&
+      !document.querySelector("dialog[open]")
+    ) {
+      opener.focus({ preventScroll: true });
+    }
   });
 
   return {

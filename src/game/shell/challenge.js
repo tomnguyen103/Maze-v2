@@ -49,6 +49,24 @@ function claimMixedTrailNotice() {
   return `${currentLearningDeckOption().label} is out of reviewed Questions here. Mixed Trail continues this Quest.`;
 }
 
+const QUESTION_FETCH_TIMEOUT_MS = 8000;
+let renderedChoiceKey = "";
+
+function renderChallengeRecoveryControls() {
+  renderedChoiceKey = "";
+  const retryBtn = document.createElement("button");
+  retryBtn.type = "button";
+  retryBtn.className = "secondary-button";
+  retryBtn.dataset.challengeRetry = "true";
+  retryBtn.textContent = "Retry question";
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "secondary-button";
+  closeBtn.dataset.challengeClose = "true";
+  closeBtn.textContent = "Close";
+  elements.challengeChoices.replaceChildren(retryBtn, closeBtn);
+}
+
 function syncChallengeDialog() {
   if (shellState.run.status === "challenge") {
     shellState.questionNarrationPromise ??= import(
@@ -58,6 +76,7 @@ function syncChallengeDialog() {
       .catch(() => null);
   }
   if (shellState.run.status !== "challenge" || !shellState.run.challenge) {
+    renderedChoiceKey = "";
     shellState.stagedGateWardenId = null;
     shellState.gateStagingComplete = false;
     elements.gateStagingSkip.hidden = true;
@@ -104,6 +123,7 @@ function syncChallengeDialog() {
     : "Think carefully. Your timer is paused.";
 
   if (!question) {
+    renderedChoiceKey = "";
     shellState.hintVisible = false;
     hideSkipWarning();
     elements.challengeQuestion.textContent = feedback
@@ -171,27 +191,34 @@ function syncChallengeDialog() {
   elements.skipQuestion.textContent = shellState.run.freeQuestionSkipAvailable
     ? "Skip free"
     : "Skip · 1 Vitality";
-  elements.challengeChoices.replaceChildren(
-    ...(firstLightNeedsHint ? [] : question.choices).map((choice) => {
-      const button = document.createElement("button");
-      const marker = document.createElement("span");
-      const label = document.createElement("strong");
-      button.type = "button";
-      button.className = "challenge-choice";
-      button.dataset.answer = choice.id;
-      marker.textContent = choice.id.toUpperCase();
-      marker.setAttribute("aria-hidden", "true");
-      label.textContent = choice.label;
-      button.append(marker, label);
-      return button;
-    })
-  );
-  requestAnimationFrame(() => {
-    (firstLightNeedsHint
-      ? elements.hintButton
-      : elements.challengeQuestion
-    ).focus({ preventScroll: true });
-  });
+  const nextChoiceKey = `${question.id}:${firstLightNeedsHint ? "gated" : "open"}`;
+  if (
+    renderedChoiceKey !== nextChoiceKey ||
+    elements.challengeChoices.querySelector("[data-challenge-retry]")
+  ) {
+    renderedChoiceKey = nextChoiceKey;
+    elements.challengeChoices.replaceChildren(
+      ...(firstLightNeedsHint ? [] : question.choices).map((choice) => {
+        const button = document.createElement("button");
+        const marker = document.createElement("span");
+        const label = document.createElement("strong");
+        button.type = "button";
+        button.className = "challenge-choice";
+        button.dataset.answer = choice.id;
+        marker.textContent = choice.id.toUpperCase();
+        marker.setAttribute("aria-hidden", "true");
+        label.textContent = choice.label;
+        button.append(marker, label);
+        return button;
+      })
+    );
+    requestAnimationFrame(() => {
+      (firstLightNeedsHint
+        ? elements.hintButton
+        : elements.challengeQuestion
+      ).focus({ preventScroll: true });
+    });
+  }
 }
 
 /**
@@ -351,6 +378,9 @@ async function loadChallengeQuestion() {
   if (shellState.activeDaily) {
     const dailyShell = shellState.loadedDailyShell ?? (await ensureDailyShell());
     if (!dailyShell) {
+      elements.challengeSource.textContent =
+        "Daily question service is unavailable. Try again.";
+      renderChallengeRecoveryControls();
       return;
     }
     const question = dailyShell.nextQuestion(shellState.activeDaily);
@@ -364,6 +394,7 @@ async function loadChallengeQuestion() {
   let acceptedOrdinal = challengeSnapshot.questionOrdinal;
   let acceptedSource = "bundled";
   let acceptedDeckSource = "mixed";
+  let questionServiceFailed = false;
   for (let offset = 0; offset < 20; offset += 1) {
     const request = {
       ...challengeSnapshot,
@@ -379,43 +410,60 @@ async function loadChallengeQuestion() {
     let question;
     let source = "bundled";
     let deckSource;
-    try {
-      // The Quest's used-Question ledger travels with the request: it is the
-      // only way the service knows which of a focused Region's finite
-      // reviewed pool this Quest has already spent. It carries Question
-      // identifiers only, never answers.
-      const response = await fetch("/api/question", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          levelId: request.levelId,
-          seed: request.seed,
-          wardenId: request.wardenId,
-          attempt: request.attempt,
-          labyrinthNumber: request.labyrinthNumber,
-          questionOrdinal: request.questionOrdinal,
-          challengeKind: request.challengeKind,
-          questId: readRequired("questProgress").questId,
-          learningDeckId: shellState.questProgress.learningDeckId,
-          learningDeckRevision: shellState.questProgress.learningDeckRevision,
-          usedQuestionIds: shellState.questProgress.usedQuestionIds
-        })
-      });
-      if (!response.ok) {
-        throw new Error("Question service unavailable.");
-      }
-      const payload = await response.json();
-      question = normalizeQuestion(payload.question);
-      source = payload.source;
-      deckSource = payload.learningDeckSource ?? "mixed";
-    } catch {
+    if (questionServiceFailed) {
       question = getBundledQuestion(request);
-      // The service could not answer, so this card is ordinary Mixed content
-      // whatever Deck the Quest is on. Saying so keeps the Deck label honest.
       deckSource =
         shellState.questProgress.learningDeckId === getDefaultLearningDeckOption().deckId
           ? "mixed"
           : "mixed-fallback";
+    } else {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(
+        () => controller.abort(),
+        QUESTION_FETCH_TIMEOUT_MS
+      );
+      try {
+        // The Quest's used-Question ledger travels with the request: it is the
+        // only way the service knows which of a focused Region's finite
+        // reviewed pool this Quest has already spent. It carries Question
+        // identifiers only, never answers.
+        const response = await fetch("/api/question", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            levelId: request.levelId,
+            seed: request.seed,
+            wardenId: request.wardenId,
+            attempt: request.attempt,
+            labyrinthNumber: request.labyrinthNumber,
+            questionOrdinal: request.questionOrdinal,
+            challengeKind: request.challengeKind,
+            questId: readRequired("questProgress").questId,
+            learningDeckId: shellState.questProgress.learningDeckId,
+            learningDeckRevision: shellState.questProgress.learningDeckRevision,
+            usedQuestionIds: shellState.questProgress.usedQuestionIds
+          })
+        });
+        if (!response.ok) {
+          throw new Error("Question service unavailable.");
+        }
+        const payload = await response.json();
+        question = normalizeQuestion(payload.question);
+        source = payload.source;
+        deckSource = payload.learningDeckSource ?? "mixed";
+      } catch {
+        questionServiceFailed = true;
+        question = getBundledQuestion(request);
+        // The service could not answer, so this card is ordinary Mixed content
+        // whatever Deck the Quest is on. Saying so keeps the Deck label honest.
+        deckSource =
+          shellState.questProgress.learningDeckId === getDefaultLearningDeckOption().deckId
+            ? "mixed"
+            : "mixed-fallback";
+      } finally {
+        clearTimeout(timeoutId);
+      }
     }
 
     if (!shellState.questProgress.usedQuestionIds.includes(question.id)) {
@@ -443,6 +491,7 @@ async function loadChallengeQuestion() {
   if (!acceptedQuestion) {
     elements.challengeSource.textContent =
       "No fresh question card was available. Start a new Quest to reset the Question deck.";
+    renderChallengeRecoveryControls();
     return;
   }
 
@@ -489,6 +538,23 @@ function initChallengeListeners() {
     event.preventDefault();
   });
   elements.challengeChoices.addEventListener("click", (event) => {
+    const recoveryButton =
+      event.target instanceof Element
+        ? event.target.closest("button[data-challenge-retry], button[data-challenge-close]")
+        : null;
+    if (recoveryButton instanceof HTMLButtonElement) {
+      if (recoveryButton.dataset.challengeRetry === "true") {
+        shellState.questionRequestKey = "";
+        elements.challengeSource.textContent = "Retrying question card…";
+        void loadChallengeQuestion();
+        return;
+      }
+      if (recoveryButton.dataset.challengeClose === "true") {
+        elements.challengeDialog.close();
+        canvas.focus({ preventScroll: true });
+        return;
+      }
+    }
     const button =
       event.target instanceof Element
         ? event.target.closest("button[data-answer]")

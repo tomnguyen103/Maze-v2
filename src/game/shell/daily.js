@@ -29,7 +29,11 @@ function bindDailyHandlers(handlers) {
   Object.assign(dailyHandlers, handlers);
 }
 
-const rawDailyParam = new URL(window.location.href).searchParams.get("daily");
+const dailyQueryValue = new URL(window.location.href).searchParams.get("daily");
+const rawDailyParam =
+  dailyQueryValue && /^\d{4}-\d{2}-\d{2}$/.test(dailyQueryValue)
+    ? dailyQueryValue
+    : null;
 /** @type {{ status: string, requestedDate: string | null }} */
 shellState.dailyRequest = {
   status: rawDailyParam === null ? "none" : "pending",

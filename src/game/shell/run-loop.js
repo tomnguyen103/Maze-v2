@@ -391,10 +391,13 @@ async function startSharedRun(
       reportActiveRunRecoveryUnavailable(true);
     }
   }
-  if (showAdjustedNotice) {
+  if (showAdjustedNotice && !shellState.activeRunRecoveryUnavailableReported) {
     showEvent("This share link was adjusted to a safe Labyrinth.");
   }
-  if (shellState.echoPostcardRequest) {
+  if (
+    shellState.echoPostcardRequest &&
+    !shellState.activeRunRecoveryUnavailableReported
+  ) {
     showEvent(
       "Echo Postcard opened. No Explorer identity, result, or route was shared."
     );
@@ -513,6 +516,7 @@ function togglePause() {
     return;
   }
   if (
+    shellState.modalLoadPending ||
     isDemoBlocked() ||
     shellState.completedQuestIdle ||
     !shellState.activeFirstLight && shellState.activeDaily === null && shellState.activeRunLocator?.pending ||
@@ -711,7 +715,7 @@ function persistTerminalOutcome() {
     }
 
     const finishedLabyrinthNumber = shellState.currentLabyrinthNumber;
-    // A cloud Quest response can replace currentLevel during the awaits below.
+    // A cloud Quest response can replace currentLevel or run during the awaits below.
     const finishedLevel = shellState.currentLevel;
     const locator = shellState.activeRunLocator;
     const runId = locator?.runId;
@@ -719,6 +723,9 @@ function persistTerminalOutcome() {
       (echo) => echo.collected
     ).length;
     const runReplayOwnerId = playerController.getAuthenticatedUserId();
+    const oneFreeRunRemaining =
+      shellState.latestRunAccess?.state === "free" &&
+      shellState.latestRunAccess.freeRunsRemaining === 1;
     let classroom = false;
     const classPlayLoading = loadClassExpeditionPlay();
     if (classPlayLoading && locator) {
@@ -731,7 +738,7 @@ function persistTerminalOutcome() {
         )) ?? "skipped";
       classroom = verdict !== "skipped";
       if (currentRun !== shellState.run) {
-        return /** @type {const} */ ({ kind: "removed", run: currentRun, won });
+        return /** @type {const} */ ({ kind: "stale", run: currentRun, won });
       }
       if (verdict === "removed") {
         // Authoritative Membership removal: stop here and persist no Class
@@ -746,7 +753,7 @@ function persistTerminalOutcome() {
       ?.then((bridge) => bridge.terminal(wasOffline ? undefined : runId))
       .catch(() => null);
     if (currentRun !== shellState.run) {
-      return /** @type {const} */ ({ kind: "removed", run: currentRun, won });
+      return /** @type {const} */ ({ kind: "stale", run: currentRun, won });
     }
     const replayToSave = shellState.pendingRunReplay;
     const currentProgress = shellState.questProgress;
@@ -814,6 +821,9 @@ function persistTerminalOutcome() {
     const finishedProgress = shellState.questProgress;
     if (!wasOffline) {
       await applyPendingDeferredCloudQuest();
+      if (currentRun !== shellState.run) {
+        return /** @type {const} */ ({ kind: "stale", run: currentRun, won });
+      }
       if (won) {
         saveNextBoundaryLocator();
       }
@@ -840,9 +850,7 @@ function persistTerminalOutcome() {
       labyrinthNumber: finishedLabyrinthNumber,
       echoesCollected,
       regionTheme: activeRegionTheme(),
-      oneFreeRunRemaining:
-        shellState.latestRunAccess?.state === "free" &&
-        shellState.latestRunAccess.freeRunsRemaining === 1
+      oneFreeRunRemaining
     });
   })();
   shellState.terminalOutcomePromise = persisting.catch((error) => {
@@ -860,7 +868,7 @@ async function finishRun() {
   showEvent("Preparing Run summary…");
   try {
     const persisted = await persistTerminalOutcome();
-    if (persisted.run !== shellState.run || !shellState.runFinished || persisted.kind === "removed") {
+    if (persisted.run !== shellState.run || !shellState.runFinished || persisted.kind === "stale") {
       return;
     }
     const finishShell = await runLoopDeps.loadRunFinishShell();

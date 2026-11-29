@@ -17,6 +17,7 @@ import { formatRunRulesetLabel, formatTime } from "./helpers.js";
 import {
   addStory,
   announce,
+  clearResultCard,
   lazyShellView,
   loadShellWithFeedback,
   openDialog,
@@ -74,7 +75,11 @@ const createLoadedRunFinishShell = (
     formatTime,
     announce,
     showEvent,
-    playMotion
+    playMotion,
+    clearResultCard,
+    setResultDialogOpener: (opener) => {
+      shellState.resultDialogOpener = opener;
+    }
   });
 
 const loadRunFinishShell = lazyShellView(
@@ -323,10 +328,52 @@ function initFirstLightAndRecordsListeners() {
   });
 
   elements.runRecords.addEventListener("click", async (event) => {
+    const btn =
+      event.target instanceof Element
+        ? event.target.closest("button[data-seed]")
+        : null;
+    if (
+      btn instanceof HTMLButtonElement &&
+      btn.dataset.recordAction === "replay" &&
+      shellState.runRecordReplayPending
+    ) {
+      return;
+    }
     const shell = await loadRecordsShell();
     await shell?.handleRunRecordClick(event);
   });
+  elements.resultDialog.addEventListener("close", () => {
+    updateInterface();
+    if (
+      !shellState.runFinished ||
+      (shellState.run.status !== "won" && shellState.run.status !== "lost") ||
+      document.querySelector("dialog[open]")
+    ) {
+      shellState.resultDialogOpener = null;
+      return;
+    }
+    const opener = shellState.resultDialogOpener;
+    shellState.resultDialogOpener = null;
+    if (
+      opener instanceof HTMLElement &&
+      opener !== canvas &&
+      opener.isConnected &&
+      !("disabled" in opener && opener.disabled)
+    ) {
+      opener.focus({ preventScroll: true });
+    } else if (!elements.pause.disabled) {
+      elements.pause.focus({ preventScroll: true });
+    } else if (!elements.newRun.disabled) {
+      elements.newRun.focus({ preventScroll: true });
+    } else {
+      canvas.focus({ preventScroll: true });
+    }
+  });
   elements.freshRun.addEventListener("click", async () => {
+    if (elements.freshRun.dataset.resultAction === "dismiss-access") {
+      elements.resultDialog.close();
+      return;
+    }
     if (shellState.resultCardStartPending) {
       return;
     }
