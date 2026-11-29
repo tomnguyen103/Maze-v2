@@ -17,9 +17,10 @@ const root = fileURLToPath(new URL("../", import.meta.url));
  * here instead: `npm run check` runs the test suite, so a violation still
  * fails the gate. Move it into `eslint.config.mjs` once that hook allows it.
  */
-const CORE = globSync(["src/game/**/*.js", "shared/**/*.js"], {
-  cwd: root
-}).map((path) => path.replaceAll("\\", "/"));
+const CORE = globSync(
+  ["src/game/**/*.js", "shared/**/*.js", "server/run-replay.js"],
+  { cwd: root }
+).map((path) => path.replaceAll("\\", "/"));
 
 /** The single declared entropy seam, documented in the file itself. */
 const ENTROPY_SEAM = "src/game/unique-id.js";
@@ -46,6 +47,8 @@ describe("the deterministic core", () => {
   it("covers the modules a Run is reproduced from", () => {
     expect(CORE).toContain("src/game/game-session.js");
     expect(CORE).toContain("shared/offline-receipt.js");
+    // R-04: the server replay belongs to the core, so a clock or entropy read there fails too.
+    expect(CORE).toContain("server/run-replay.js");
     expect(CORE.length).toBeGreaterThan(10);
   });
 

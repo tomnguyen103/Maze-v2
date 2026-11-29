@@ -1,4 +1,4 @@
-import { applyAction, createRun } from "./game-session.js";
+import { applyAction, createRun, isCorrectAnswer } from "./game-session.js";
 import { normalizeQuestion } from "../questions/question-contract.js";
 import { getLabyrinthConfig } from "../questions/quest-levels.js";
 import { createTerminalRunReplay } from "./run-replay-contract.js";
@@ -444,8 +444,10 @@ function recoveryEntry(previous, action, next) {
     ) &&
     next !== previous
   ) {
-    const correct =
-      action.answerId === previous.challenge.question.answerId;
+    const correct = isCorrectAnswer(
+      previous.challenge.question,
+      action.answerId
+    );
     return {
       type: "challenge-outcome",
       outcome: correct ? "correct" : "wrong",

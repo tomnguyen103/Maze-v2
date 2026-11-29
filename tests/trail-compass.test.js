@@ -42,6 +42,29 @@ describe("Trail Compass descriptions", () => {
     expect(text).toContain(`Pulses ${run.pulses}`);
   });
 
+  describe("R-08 the Trail Compass names an entity only on a revealed tile (B-05)", () => {
+    const run = () => runFixture({ wardenCount: 1, echoCount: 1 });
+    /** @param {ReturnType<typeof runFixture>} base @param {string[]} revealed */
+    const fogged = (base, revealed) => ({ ...base, revealed, pulseVisible: [] });
+    const cases = /** @type {const} */ ([
+      ["Warden", "warden", (/** @type {any} */ r) => r.wardens[0], /Warden/],
+      ["Gate", "gate", (/** @type {any} */ r) => r.gate, /Gate/],
+      ["Echo", "echo", (/** @type {any} */ r) => r.echoes[0], /Echo 1/]
+    ]);
+
+    it.each(cases)("hides the %s under Fog and names it once revealed", (_label, kind, pick, sentence) => {
+      const base = run();
+      const at = pick(base);
+      const key = `${at.row},${at.col}`;
+      const unseen = fogged(base, []);
+      expect(describeListenTargets(unseen).filter((t) => t.kind === kind)).toEqual([]);
+      expect(describeCompassState(unseen)).not.toMatch(sentence);
+      const seen = fogged(base, [key]);
+      expect(describeListenTargets(seen).filter((t) => t.kind === kind)).toHaveLength(1);
+      expect(describeCompassState(seen)).toMatch(sentence);
+    });
+  });
+
   it("never describes a Fog-hidden Echo, Warden, or Gate", () => {
     const run = runFixture();
     const revealed = new Set([...run.revealed, ...run.pulseVisible]);

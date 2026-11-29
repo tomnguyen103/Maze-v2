@@ -101,6 +101,7 @@ tests/active-run-recovery.test.js > Active Run Recovery preserves exact Region r
 tests/active-run-recovery.test.js > Active Run Recovery reconstructs the Gate Warden seal and defeat state
 tests/active-run-recovery.test.js > Active Run Recovery reconstructs the exact opened Echo Bridge pair in a retained Replay
 tests/active-run-recovery.test.js > Active Run Recovery reconstructs wrong answers, replacements, both Skips, and Warden defeat
+tests/active-run-recovery.test.js > Active Run Recovery records each answer with the same rule as applyAction
 tests/active-run-recovery.test.js > Active Run Recovery recovers exact spent Bell and one-action Lured Warden state
 tests/active-run-recovery.test.js > Active Run Recovery recovers the exact Tide Door phase after a successful action
 tests/active-run-recovery.test.js > Active Run Recovery rejects impossible replay divergence instead of installing state
@@ -418,6 +419,13 @@ tests/canvas-follow.test.js > board tile floor and follow offset (B-10) scrolls 
 tests/canvas-renderer.test.js > Canvas renderer A-40 covers the whole board on pause and draws no mark under the cover
 tests/canvas-renderer.test.js > Canvas renderer B-10 follows the Explorer on a move and keeps a manual scroll through an appearance repaint
 tests/canvas-renderer.test.js > Canvas renderer B-89 keeps the cached palette across frames and reads it again on a repaint attribute
+tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) R-05 the Gate paints nothing while its tile is in Fog
+tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) R-05 the Gate paints once its tile is revealed
+tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) R-06 an Echo paints nothing while its tile is in Fog
+tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) R-06 an Echo paints once its tile is revealed
+tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) R-06 numbers an Echo only once its tile is revealed
+tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) R-07 a Warden paints nothing while its tile is in Fog
+tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) R-07 a Warden paints once its tile is revealed
 tests/canvas-renderer.test.js > Canvas renderer US-01.2 doubles the Coastline where Land is paper: each daylight.css mode that sets Land to paper, and not forced colours
 tests/canvas-renderer.test.js > Canvas renderer US-01.2 snaps Land cards and Passages to the tile edges at a fractional tile size
 tests/canvas-renderer.test.js > Canvas renderer US-02.1 clamps the Warden danger ring inside its tile at the large mark scale
@@ -1004,6 +1012,56 @@ tests/game-session.test.js > GameSession unseals the Gate after the Gate Warden 
 tests/game-session.test.js > GameSession uses Pulse once and reveals a temporary wider area
 tests/game-session.test.js > GameSession uses open Echo Bridges for Warden movement
 tests/gate-legend.test.js > Gate legend names distinct non-color marks for locked, sealed, and open Gates
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.1: every Signal Bells log holds a ring-bell action
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.1: records at least three logs for every revision, legacy windways-v1 included
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.2: stores a hash at each tenth action and at the end
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.3: classic-v1-1 replays through the engine to every stored hash
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.3: classic-v1-2 replays through the engine to every stored hash
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.3: classic-v1-3 replays through the engine to every stored hash
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.3: classic-v1-4 replays through the engine to every stored hash
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.3: echo-bridges-v1-1 replays through the engine to every stored hash
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.3: echo-bridges-v1-2 replays through the engine to every stored hash
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.3: echo-bridges-v1-3 replays through the engine to every stored hash
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.3: echo-hush-v1-1 replays through the engine to every stored hash
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.3: echo-hush-v1-2 replays through the engine to every stored hash
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.3: echo-hush-v1-3 replays through the engine to every stored hash
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.3: names the first diverging field when one projection field changes
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.3: tide-doors-v1-1 replays through the engine to every stored hash
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.3: tide-doors-v1-2 replays through the engine to every stored hash
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.3: tide-doors-v1-3 replays through the engine to every stored hash
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.3: warden-bells-v1-1 replays through the engine to every stored hash
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.3: warden-bells-v1-2 replays through the engine to every stored hash
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.3: warden-bells-v1-3 replays through the engine to every stored hash
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.3: windways-v1-1 replays through the engine to every stored hash
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.3: windways-v1-2 replays through the engine to every stored hash
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.3: windways-v1-3 replays through the engine to every stored hash
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.3: windways-v2-1 replays through the engine to every stored hash
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.3: windways-v2-2 replays through the engine to every stored hash
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.3: windways-v2-3 replays through the engine to every stored hash
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.4: a Trail Twist revision log round-trips through the v2 verifier
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.4: classic-v1-1 replays on the device to the same hashes as on the server
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.4: classic-v1-2 replays on the device to the same hashes as on the server
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.4: classic-v1-3 replays on the device to the same hashes as on the server
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.4: classic-v1-4 replays on the device to the same hashes as on the server
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.4: echo-bridges-v1-1 replays on the device to the same hashes as on the server
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.4: echo-bridges-v1-2 replays on the device to the same hashes as on the server
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.4: echo-bridges-v1-3 replays on the device to the same hashes as on the server
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.4: echo-hush-v1-1 replays on the device to the same hashes as on the server
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.4: echo-hush-v1-2 replays on the device to the same hashes as on the server
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.4: echo-hush-v1-3 replays on the device to the same hashes as on the server
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.4: tide-doors-v1-1 replays on the device to the same hashes as on the server
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.4: tide-doors-v1-2 replays on the device to the same hashes as on the server
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.4: tide-doors-v1-3 replays on the device to the same hashes as on the server
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.4: warden-bells-v1-1 replays on the device to the same hashes as on the server
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.4: warden-bells-v1-2 replays on the device to the same hashes as on the server
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.4: warden-bells-v1-3 replays on the device to the same hashes as on the server
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.4: windways-v1-1 replays on the device to the same hashes as on the server
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.4: windways-v1-2 replays on the device to the same hashes as on the server
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.4: windways-v1-3 replays on the device to the same hashes as on the server
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.4: windways-v2-1 replays on the device to the same hashes as on the server
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.4: windways-v2-2 replays on the device to the same hashes as on the server
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.4: windways-v2-3 replays on the device to the same hashes as on the server
+tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.5: the generator output matches the committed files
 tests/guest-demo-store.test.js > guest demo store admits the first unique Run and stores only opaque hashes
 tests/guest-demo-store.test.js > guest demo store blocks a second unique Run in the same daily address bucket
 tests/guest-demo-store.test.js > guest demo store does not let one admitted Run id authorize changed Run facts
@@ -1443,14 +1501,14 @@ tests/no-soft-lock.test.js > US-01 no trapped Labyrinth US-01.1/US-01.2: every r
 tests/no-soft-lock.test.js > US-01 no trapped Labyrinth US-01.1/US-01.2: every reachable state of windways-v2 reaches the Gate with every Echo
 tests/no-soft-lock.test.js > US-01 no trapped Labyrinth US-01.2: the sweep covers every Atlas Region at its shipped sizes
 tests/no-soft-lock.test.js > US-01 no trapped Labyrinth US-01.3: the pinned seed traps under windways-v1 and not under the current ruleset
-tests/no-soft-lock.test.js > US-01 real engine cross-check US-01.1: applyAction leaves no trapped state in classic-v1
-tests/no-soft-lock.test.js > US-01 real engine cross-check US-01.1: applyAction leaves no trapped state in echo-bridges-v1
-tests/no-soft-lock.test.js > US-01 real engine cross-check US-01.1: applyAction leaves no trapped state in echo-hush-v1
-tests/no-soft-lock.test.js > US-01 real engine cross-check US-01.1: applyAction leaves no trapped state in tide-doors-v1
-tests/no-soft-lock.test.js > US-01 real engine cross-check US-01.1: applyAction leaves no trapped state in warden-bells-v1
-tests/no-soft-lock.test.js > US-01 real engine cross-check US-01.1: applyAction leaves no trapped state in windways-v2
-tests/no-soft-lock.test.js > US-01 real engine cross-check US-01.2: windways-v2 places two Windways on every shipped Developing Labyrinth
-tests/no-soft-lock.test.js > US-01 real engine cross-check US-01.3: applyAction traps the pinned seed under windways-v1
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.1: the sampled engine cross-check finds no trapped state in classic-v1
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.1: the sampled engine cross-check finds no trapped state in echo-bridges-v1
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.1: the sampled engine cross-check finds no trapped state in echo-hush-v1
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.1: the sampled engine cross-check finds no trapped state in tide-doors-v1
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.1: the sampled engine cross-check finds no trapped state in warden-bells-v1
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.1: the sampled engine cross-check finds no trapped state in windways-v2
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.2: windways-v2 places two Windways on every shipped Developing Labyrinth
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.3: applyAction traps the pinned seed under windways-v1
 tests/no-soft-lock.test.js > US-01 shortcut placement check US-01.1: accepts the Labyrinth when no crossing leads into the pocket
 tests/no-soft-lock.test.js > US-01 shortcut placement check US-01.1: rejects a crossing whose far side has no base-graph path to the Gate
 tests/offline-cloud-outcome.test.js > Offline replay cloud boundary applies the compact Journal summary idempotently
@@ -2087,6 +2145,63 @@ tests/request-log.test.js > request id keeps a valid inbound x-request-id
 tests/request-log.test.js > request id replaces an invalid inbound id instead of trusting it
 tests/request-log.test.js > request logging middleware echoes the request id and logs one line with route, status, duration
 tests/request-log.test.js > request logging middleware logs exactly one line per request even if finish fires twice
+tests/restriction-guards.test.js > B-131 an answer is correct only for a non-empty string answerId equal to the Question's baseline checks: answerId "b" is wrong
+tests/restriction-guards.test.js > B-131 an answer is correct only for a non-empty string answerId equal to the Question's baseline checks: answerId 7 is wrong
+tests/restriction-guards.test.js > B-131 an answer is correct only for a non-empty string answerId equal to the Question's baseline checks: answerId null is wrong
+tests/restriction-guards.test.js > B-131 an answer is correct only for a non-empty string answerId equal to the Question's defeats the Warden for the matching answerId
+tests/restriction-guards.test.js > B-131 an answer is correct only for a non-empty string answerId equal to the Question's never matches a Question whose answerId is ""
+tests/restriction-guards.test.js > B-131 an answer is correct only for a non-empty string answerId equal to the Question's never matches a Question whose answerId is undefined
+tests/restriction-guards.test.js > B-131 an answer is correct only for a non-empty string answerId equal to the Question's treats answerId "" as wrong
+tests/restriction-guards.test.js > B-131 an answer is correct only for a non-empty string answerId equal to the Question's treats answerId undefined as wrong
+tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs derives the constants from the largest Echo count and the largest reachable score
+tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs echoTotal -1 is accepted: false
+tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs echoTotal 0 is accepted: false
+tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs echoTotal 1 is accepted: true
+tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs echoTotal 8 is accepted: true
+tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs echoTotal 9 is accepted: false
+tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs keeps a maximum-score Run on the largest shipped config within the constants
+tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs score -1 is accepted: false
+tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs score 0 is accepted: true
+tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs score 1500 is accepted: true
+tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs score 1501 is accepted: false
+tests/restriction-guards.test.js > R-09 reveal radius and monotone reveal (B-35) reveals the radius-2 diamond around every tile the Explorer stood on, and never forgets one
+tests/restriction-guards.test.js > R-11 and R-14 the server rejects a bad version 1 log with its exact reason (B-32, B-136) R-11 rejects an action after the terminal state
+tests/restriction-guards.test.js > R-11 and R-14 the server rejects a bad version 1 log with its exact reason (B-32, B-136) R-11 rejects time that advances during a Warden Challenge
+tests/restriction-guards.test.js > R-11 and R-14 the server rejects a bad version 1 log with its exact reason (B-32, B-136) R-14 rejects a no-op action
+tests/restriction-guards.test.js > R-11 and R-14 the server rejects a bad version 1 log with its exact reason (B-32, B-136) accepts the golden log
+tests/restriction-guards.test.js > R-13 the server rejects a bad version 2 log with its exact reason (B-123, B-136) accepts the golden log
+tests/restriction-guards.test.js > R-13 the server rejects a bad version 2 log with its exact reason (B-123, B-136) rejects a no-op action
+tests/restriction-guards.test.js > R-13 the server rejects a bad version 2 log with its exact reason (B-123, B-136) rejects an action after the terminal state
+tests/restriction-guards.test.js > R-13 the server rejects a bad version 2 log with its exact reason (B-123, B-136) rejects time that advances during a Warden Challenge
+tests/restriction-guards.test.js > R-17 generation 1 Warden spawn minimum (B-124) spawns every Warden at least floor(0.6 x size) steps from the start on a 15 board
+tests/restriction-guards.test.js > R-17 generation 1 Warden spawn minimum (B-124) spawns every Warden at least floor(0.6 x size) steps from the start on a 21 board
+tests/restriction-guards.test.js > R-19 start Vitality clamp (B-125) starts a Run with Vitality 0 at 1
+tests/restriction-guards.test.js > R-19 start Vitality clamp (B-125) starts a Run with Vitality 1 at 1
+tests/restriction-guards.test.js > R-19 start Vitality clamp (B-125) starts a Run with Vitality 10 at 9
+tests/restriction-guards.test.js > R-19 start Vitality clamp (B-125) starts a Run with Vitality 9 at 9
+tests/restriction-guards.test.js > R-23 device-local replay guards (B-33) builds the timeline of the golden log
+tests/restriction-guards.test.js > R-23 device-local replay guards (B-33) rejects a defeat that keeps Vitality
+tests/restriction-guards.test.js > R-23 device-local replay guards (B-33) rejects a log that stops before the terminal state
+tests/restriction-guards.test.js > R-23 device-local replay guards (B-33) rejects a terminal that claims an escape without every Echo
+tests/restriction-guards.test.js > R-23 device-local replay guards (B-33) rejects a time advance after the terminal state with the terminal message
+tests/restriction-guards.test.js > R-23 device-local replay guards (B-33) rejects an action after the terminal state
+tests/restriction-guards.test.js > R-23 device-local replay guards (B-33) rejects an impossible action
+tests/restriction-guards.test.js > R-25 the Gate stays closed until every Echo is collected (B-36) opens the Gate only on the Move that collects the last Echo
+tests/restriction-guards.test.js > R-28 a terminal Run accepts no Move (B-38) returns the same lost Run for every Move
+tests/restriction-guards.test.js > R-28 a terminal Run accepts no Move (B-38) returns the same won Run for every Move
+tests/restriction-guards.test.js > R-31 a tick with a non-finite deltaMs is a no-op (B-130) adds a finite tick and floors a negative tick at zero
+tests/restriction-guards.test.js > R-31 a tick with a non-finite deltaMs is a no-op (B-130) ignores a tick of -Infinity
+tests/restriction-guards.test.js > R-31 a tick with a non-finite deltaMs is a no-op (B-130) ignores a tick of Infinity
+tests/restriction-guards.test.js > R-31 a tick with a non-finite deltaMs is a no-op (B-130) ignores a tick of NaN
+tests/restriction-guards.test.js > createRun option validation accepts absent options and keeps the range clamps
+tests/restriction-guards.test.js > createRun option validation rejects a echoCount that is not a finite number
+tests/restriction-guards.test.js > createRun option validation rejects a gateWarden that is not a boolean
+tests/restriction-guards.test.js > createRun option validation rejects a pulses that is not a finite number
+tests/restriction-guards.test.js > createRun option validation rejects a size that is not a finite number
+tests/restriction-guards.test.js > createRun option validation rejects a vitality that is not a finite number
+tests/restriction-guards.test.js > createRun option validation rejects a wardenCount that is not a finite number
+tests/restriction-guards.test.js > createRun option validation rejects an unknown option
+tests/restriction-guards.test.js > createRun option validation rejects an unknown ruleset revision
 tests/reviewed-content-hash.test.js > Reviewed Question Revision content identity is stable across key order and changes when its Echo Lens changes
 tests/run-access.test.js > browser Run Access identity creates an opaque bounded admission id
 tests/run-access.test.js > browser Run Access identity matches a direct-link refresh only when every Run fact is identical
@@ -2283,6 +2398,9 @@ tests/trail-compass.test.js > Trail Compass Listen and Bell status a Ring Bell w
 tests/trail-compass.test.js > Trail Compass Listen and Bell status a new Listen, a Run change, or hide cancels queued tones
 tests/trail-compass.test.js > Trail Compass Listen and Bell status says every Signal Bell has rung
 tests/trail-compass.test.js > Trail Compass controller describes on demand, listens on demand, and dispatches no Run action
+tests/trail-compass.test.js > Trail Compass descriptions R-08 the Trail Compass names an entity only on a revealed tile (B-05) hides the Echo under Fog and names it once revealed
+tests/trail-compass.test.js > Trail Compass descriptions R-08 the Trail Compass names an entity only on a revealed tile (B-05) hides the Gate under Fog and names it once revealed
+tests/trail-compass.test.js > Trail Compass descriptions R-08 the Trail Compass names an entity only on a revealed tile (B-05) hides the Warden under Fog and names it once revealed
 tests/trail-compass.test.js > Trail Compass descriptions describes each Trail Twist state without leaking hidden geometry
 tests/trail-compass.test.js > Trail Compass descriptions describes the current tile, legal revealed exits, and resources
 tests/trail-compass.test.js > Trail Compass descriptions never describes a Fog-hidden Echo, Warden, or Gate

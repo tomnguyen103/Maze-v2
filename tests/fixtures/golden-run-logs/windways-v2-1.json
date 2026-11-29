@@ -1,0 +1,44 @@
+{
+  "name": "windways-v2-1",
+  "revision": "windways-v2",
+  "levelId": "bright-start",
+  "labyrinthNumber": 5,
+  "atlasRegionId": "developing",
+  "seed": "GOLDEN-WINDWAYS-V2-1",
+  "logVersion": 2,
+  "policy": "correct",
+  "outcome": "won",
+  "log": {
+    "version": 2,
+    "actions": [
+      {"type":"move","direction":"down","elapsedMs":400},
+      {"type":"move","direction":"down","elapsedMs":950},
+      {"type":"pulse","elapsedMs":1650},
+      {"type":"move","direction":"down","elapsedMs":1900},
+      {"type":"move","direction":"down","elapsedMs":2300},
+      {"type":"move","direction":"down","elapsedMs":2850},
+      {"type":"move","direction":"down","elapsedMs":3550},
+      {"type":"move","direction":"right","elapsedMs":3800},
+      {"type":"move","direction":"right","elapsedMs":4200},
+      {"type":"move","direction":"right","elapsedMs":4750},
+      {"type":"answer-question","questionRevisionId":"golden-question","optionId":"a","elapsedMs":4750},
+      {"type":"move","direction":"right","elapsedMs":5000},
+      {"type":"move","direction":"down","elapsedMs":5400},
+      {"type":"move","direction":"down","elapsedMs":5950},
+      {"type":"move","direction":"right","elapsedMs":6650},
+      {"type":"move","direction":"right","elapsedMs":6900},
+      {"type":"move","direction":"left","elapsedMs":7300},
+      {"type":"move","direction":"left","elapsedMs":7850},
+      {"type":"pulse","elapsedMs":8550},
+      {"type":"move","direction":"left","elapsedMs":8800},
+      {"type":"move","direction":"left","elapsedMs":9200},
+      {"type":"move","direction":"left","elapsedMs":9750},
+      {"type":"move","direction":"left","elapsedMs":10450}
+    ]
+  },
+  "checkpoints": [
+      {"at":10,"hash":"5d87ffeede91fc35be4c4dbd5544268520e81615c3bf89952a0f81f9efad9f26","fields":["3df343d3","4b227777","4b227777","187e87df","2d51cc96","86e3aafd","fcb51ac2","5d33a346","54f3037c","38095792","74234e98","4f2b621b","85c01102","b5bea41b","5cf84bd7","1a656259","8d609bc1","a360748e"]},
+      {"at":20,"hash":"a8ebb00fce9b56c0e7af9febd5637a658e75e4762f488fa9391ff27e17174062","fields":["f7d18e89","4b227777","4b227777","6157fe4c","773715c4","1796e8a0","2aa42d46","4f53cda1","54f3037c","b8ad4fd0","74234e98","4f2b621b","74234e98","b5bea41b","d1a261f5","27badc98","db0fb2bf","747edaa6"]},
+      {"at":23,"hash":"ace46a89e76dc4d27e572ebe52f49eee104e2b06da3e26e5286239078a8242ed","fields":["28055ecd","4b227777","4b227777","6157fe4c","630e8c95","86e3aafd","2aa42d46","4f53cda1","54f3037c","b8ad4fd0","74234e98","4f2b621b","74234e98","b5bea41b","bf7dc627","99ee5022","bdb49492","294230e5"]}
+  ]
+}

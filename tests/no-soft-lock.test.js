@@ -26,11 +26,14 @@ import {
 /** @typedef {ReturnType<typeof createRun>} TestRun */
 /** @typedef {[row: number, col: number, mask: number, phase: number]} OracleState */
 
-// Gate sample: 20 seeds per size. The real engine search takes the first
-// configuration per size and one Gate Warden milestone per revision.
-// `npm run sweep` runs 300 seeds and every configuration
-// (tests/sweep/no-soft-lock.sweep.test.js). The whole file measures about 28 s.
+// Gate sample: 20 seeds per size. The real engine search keeps the Wardens. It
+// takes the first configuration per size up to 15 cells and one Gate Warden
+// milestone per revision, and plays 5 seeds of each.
+// `npm run sweep` runs 300 seeds, every configuration and every size
+// (tests/sweep/no-soft-lock.sweep.test.js). The whole file measures about 24 s.
 const SEEDS_PER_SIZE = 20;
+// The real engine search keeps the Wardens and plays this many seeds per configuration.
+const ENGINE_SEEDS_PER_CONFIG = 5;
 
 describe("US-01 no trapped Labyrinth", () => {
   const questGroups = shippedConfigsBySize(getQuestRunRuleset);
@@ -118,18 +121,18 @@ describe("US-01 shortcut placement check", () => {
   });
 });
 
-describe("US-01 real engine cross-check", () => {
+describe("US-01 sampled engine cross-check", () => {
   const revisions = [
     ...shippedConfigsBySize(getQuestRunRuleset),
     ...shippedConfigsBySize(getClassicRunRuleset)
   ];
 
   it.each([...new Set(revisions.map((group) => group.ruleset.revision))])(
-    "US-01.1: applyAction leaves no trapped state in %s",
+    "US-01.1: the sampled engine cross-check finds no trapped state in %s",
     (revision) => {
       const results = engineSampleConfigs(
         revisions.filter((item) => item.ruleset.revision === revision)
-      ).map(({ group, configs }) => engineCrossCheck(group, configs));
+      ).map(({ group, configs }) => engineCrossCheck(group, configs, ENGINE_SEEDS_PER_CONFIG));
       expect(results.flatMap((result) => result.traps)).toEqual([]);
       // Each revision ships Gate Warden milestones, so the sample reaches the Challenge branch.
       expect(results.reduce((sum, result) => sum + result.challenges, 0)).toBeGreaterThan(0);

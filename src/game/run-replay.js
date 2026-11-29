@@ -65,15 +65,12 @@ export function buildRunReplayTimeline(record) {
   }];
 
   for (const [index, entry] of replay.actions.entries()) {
-    if (run.status === "won" || run.status === "lost") {
-      throw new RunReplayError(
-        "Run Replay contains actions after its terminal state."
-      );
-    }
     if (entry.elapsedMs > run.elapsedMs) {
       if (run.status !== "active") {
         throw new RunReplayError(
-          "Run Replay advances time during a Warden Challenge."
+          run.status === "won" || run.status === "lost"
+            ? "Run Replay contains actions after its terminal state."
+            : "Run Replay advances time during a Warden Challenge."
         );
       }
       run = applyAction(run, {
@@ -110,12 +107,6 @@ export function buildRunReplayTimeline(record) {
     });
   }
 
-  if (
-    run.status !== "won" &&
-    run.status !== "lost"
-  ) {
-    throw new RunReplayError("Run Replay does not reach a terminal state.");
-  }
   const terminal = terminalFacts(run);
   if (JSON.stringify(terminal) !== JSON.stringify(replay.terminal)) {
     throw new RunReplayError(

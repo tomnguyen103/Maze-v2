@@ -1,5 +1,20 @@
+import { QUEST_LEVELS } from "../questions/quest-levels.js";
+
 export const RUN_REPLAY_MAX_ACTIONS = 2048;
 export const RUN_REPLAY_MAX_BYTES = 192 * 1024;
+
+export const RUN_REPLAY_MAX_ECHOES = Math.max(
+  ...QUEST_LEVELS.flatMap((level) => level.progression.echoCounts)
+);
+const MAX_WARDENS = Math.max(
+  ...QUEST_LEVELS.flatMap((level) => level.progression.wardenCounts)
+);
+const MAX_VITALITY = Math.max(
+  ...QUEST_LEVELS.map((level) => level.config.vitality)
+);
+// 50 per Echo, 100 per Warden and 500 for the Gate, as the engine scores them.
+export const RUN_REPLAY_MAX_SCORE =
+  RUN_REPLAY_MAX_ECHOES * 50 + MAX_WARDENS * 100 + 500;
 
 const REPLAY_KEYS = ["version", "actions", "terminal"];
 const TERMINAL_KEYS = [
@@ -230,15 +245,15 @@ function normalizeTerminal(value) {
     0,
     Number.MAX_SAFE_INTEGER
   );
-  const echoTotal = safeInteger(candidate.echoTotal, 1, 20);
+  const echoTotal = safeInteger(candidate.echoTotal, 1, RUN_REPLAY_MAX_ECHOES);
   const echoesCollected = safeInteger(
     candidate.echoesCollected,
     0,
     echoTotal ?? -1
   );
-  const wardensDefeated = safeInteger(candidate.wardensDefeated, 0, 20);
-  const score = safeInteger(candidate.score, 0, 100000);
-  const vitality = safeInteger(candidate.vitality, 0, 20);
+  const wardensDefeated = safeInteger(candidate.wardensDefeated, 0, MAX_WARDENS);
+  const score = safeInteger(candidate.score, 0, RUN_REPLAY_MAX_SCORE);
+  const vitality = safeInteger(candidate.vitality, 0, MAX_VITALITY);
   if (
     (candidate.outcome !== "escaped" && candidate.outcome !== "defeated") ||
     moves === null ||

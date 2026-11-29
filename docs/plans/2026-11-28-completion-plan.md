@@ -107,8 +107,8 @@ These steps need the owner. The plan does not run them. Each release condition i
 
 | Step | Needs |
 | --- | --- |
-| Database integration lane, then V1b, V2b, V3b and the file `0038` | A test database URL, or Docker Desktop with a PostgreSQL image |
-| Apply `0038` to production | The owner, with `DATABASE_ADMIN_URL` |
+| File `0038`, then the database integration lane, then V1b, V2b, and V3b | A test database URL, or Docker Desktop with a PostgreSQL image |
+| Apply `0038` to production (after V3b) | The owner, with `DATABASE_ADMIN_URL` |
 | Set `RULESET_GENERATION_2_FROM` and `RULESET_GENERATION_2_DAILY_FROM` in production | The owner, after V3b and `0038` |
 | Gate run on Node 22 | The owner permits the Node 22 install |
 | Backlog list items 1 to 7 of rebuild §8 (A-11, the platform rows, B-115, B-114) | An owner decision for each item |
