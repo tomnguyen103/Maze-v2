@@ -13,6 +13,9 @@ import {
 /** @typedef {[row: number, col: number, mask: number, phase: number]} OracleState */
 
 export const LABYRINTH_COUNT = 20;
+/** Enough Vitality that Warden contact never defeats the Explorer during the search. */
+const ENGINE_VITALITY = 99;
+const GATE_ENGINE_MAX_SIZE = 15;
 export const MOVES = /** @type {const} */ ([
   ["up", -1, 0],
   ["right", 0, 1],
@@ -223,9 +226,11 @@ export function sweep(groups, seedsPerSize) {
 
 /**
  * Real engine search for US-01. Each state is a Run that `applyAction` returns.
- * The search removes Wardens, because a Warden never changes which tile a Move
- * reaches. A Gate Warden Challenge gets one correct answer, which is the
- * shortest rescue. A Pulse turns the Tide, so the search expands it where Tide
+ * The search keeps the Wardens, so hunting, contact, and the Gate Warden
+ * Challenge run as shipped. The caller gives the Explorer enough Vitality that
+ * contact never defeats it: a defeat is not a trap. The state key leaves out
+ * Warden positions, so each key follows the first path that reaches it. A Gate
+ * Warden Challenge gets one correct answer, which is the shortest rescue. A Pulse turns the Tide, so the search expands it where Tide
  * Doors exist. A state that reaches no won state is a trap.
  *
  * @param {TestRun} start
@@ -321,7 +326,11 @@ export function engineTrap(start) {
  * @returns {Array<{ group: ReturnType<typeof shippedConfigsBySize>[number], configs: ReturnType<typeof shippedConfigsBySize>[number]["configs"] }>}
  */
 export function engineSampleConfigs(groups) {
-  const bySize = [...groups].sort((left, right) => left.size - right.size);
+  // The search cost grows steeply with board size once Wardens stay in play.
+  // The gate samples the boards up to this size; the sweep runs every size.
+  const bySize = groups
+    .filter((group) => group.size <= GATE_ENGINE_MAX_SIZE)
+    .sort((left, right) => left.size - right.size);
   const milestoneGroup = bySize.find((group) =>
     group.configs.some(({ labyrinthNumber }) => labyrinthNumber % 4 === 0)
   );
@@ -343,20 +352,23 @@ export function engineSampleConfigs(groups) {
  *
  * @param {ReturnType<typeof shippedConfigsBySize>[number]} group
  * @param {ReturnType<typeof shippedConfigsBySize>[number]["configs"]} configs
+ * @param {number} [seedsPerConfig] how many seeds each configuration plays
  * @returns {{ traps: string[], challenges: number }}
  */
-export function engineCrossCheck(group, configs) {
+export function engineCrossCheck(group, configs, seedsPerConfig = 1) {
   /** @type {string[]} */
   const traps = [];
   let challenges = 0;
   for (const { levelId, labyrinthNumber, config } of configs) {
-    const seed = `ENGINE-${levelId}-${labyrinthNumber}`;
-    const run = createRun(seed, { ...config, ruleset: group.ruleset });
-    const result = engineTrap({ ...run, wardens: [] });
-    expect(result.won).toBe(true);
-    if (result.challenged) challenges += 1;
-    if (result.trap) {
-      traps.push(`${group.ruleset.revision} size ${group.size} seed ${seed} ${result.trap}`);
+    for (let index = 0; index < seedsPerConfig; index += 1) {
+      const seed = `ENGINE-${levelId}-${labyrinthNumber}${index === 0 ? "" : `-${index}`}`;
+      const run = createRun(seed, { ...config, ruleset: group.ruleset });
+      const result = engineTrap({ ...run, explorer: { ...run.explorer, vitality: ENGINE_VITALITY } });
+      expect(result.won).toBe(true);
+      if (result.challenged) challenges += 1;
+      if (result.trap) {
+        traps.push(`${group.ruleset.revision} size ${group.size} seed ${seed} ${result.trap}`);
+      }
     }
   }
   return { traps, challenges };

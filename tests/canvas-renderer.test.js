@@ -1042,6 +1042,41 @@ describe("Canvas renderer", () => {
     expect(cross[0].path[0]).toMatch(/^moveTo\(/);
   });
 
+  describe("R-05, R-06 and R-07 an entity under Fog is never painted (B-34)", () => {
+    /** @param {Record<string, unknown>} overrides */
+    const paintCalls = (overrides) => {
+      const { calls, labels, renderer } = stubCanvas();
+      renderer.render(board(overrides));
+      return { calls: [...calls], labels: [...labels] };
+    };
+    const echo = { echoes: [{ row: 1, col: 1, collected: false }] };
+    const warden = { wardens: [{ row: 1, col: 1, id: 0, mode: "patrol" }] };
+    const gate = { gate: { row: 1, col: 1, open: false } };
+    const hidden = { echoes: [], wardens: [], gate: { row: 9, col: 9, open: false } };
+
+    it.each([
+      ["R-05 the Gate", gate],
+      ["R-06 an Echo", echo],
+      ["R-07 a Warden", warden]
+    ])("%s paints nothing while its tile is in Fog", (_name, entity) => {
+      expect(paintCalls({ ...entity, revealed: [] }).calls).toEqual(paintCalls({ ...hidden, revealed: [] }).calls);
+    });
+
+    it.each([
+      ["R-05 the Gate", gate],
+      ["R-06 an Echo", echo],
+      ["R-07 a Warden", warden]
+    ])("%s paints once its tile is revealed", (_name, entity) => {
+      const seen = paintCalls({ ...entity, revealed: ["1,1"] }).calls;
+      expect(seen.length).toBeGreaterThan(paintCalls({ ...hidden, revealed: ["1,1"] }).calls.length);
+    });
+
+    it("R-06 numbers an Echo only once its tile is revealed", () => {
+      expect(paintCalls({ ...echo, revealed: [] }).labels).toEqual([]);
+      expect(paintCalls({ ...echo, revealed: ["1,1"] }).labels).toEqual(["1"]);
+    });
+  });
+
   it("US-02.1 clamps the Warden danger ring inside its tile at the large mark scale", () => {
     document.body.style.setProperty("--maze-mark-scale", "1.22");
     document.body.style.setProperty("--color-danger-line", "rgb(3, 3, 3)");

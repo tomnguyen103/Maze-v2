@@ -382,7 +382,7 @@ export function applyAction(run, action) {
   }
 
   if (action.type === "tick") {
-    if (run.status !== "active") {
+    if (run.status !== "active" || !Number.isFinite(action.deltaMs)) {
       return run;
     }
     return {
@@ -500,7 +500,11 @@ export function applyAction(run, action) {
     run.challenge?.question
   ) {
     const question = run.challenge.question;
-    if (action.answerId !== question.answerId) {
+    const correct =
+      typeof action.answerId === "string" &&
+      action.answerId !== "" &&
+      action.answerId === question.answerId;
+    if (!correct) {
       const vitality = Math.max(0, run.explorer.vitality - 1);
       if (vitality === 0) {
         return {
@@ -1189,11 +1193,37 @@ function cloneRun(run) {
   };
 }
 
+const NUMERIC_RUN_OPTIONS = ["size", "echoCount", "wardenCount", "vitality", "pulses"];
+const RUN_OPTION_KEYS = new Set([...NUMERIC_RUN_OPTIONS, "gateWarden", "ruleset"]);
+
+/** @param {unknown} input */
+function validateRunOptions(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new Error("createRun options must be an object.");
+  }
+  const options = /** @type {Record<string, unknown>} */ (input);
+  for (const name of Object.keys(options)) {
+    if (!RUN_OPTION_KEYS.has(name)) {
+      throw new Error(`createRun does not know the option "${name}".`);
+    }
+  }
+  for (const name of NUMERIC_RUN_OPTIONS) {
+    const value = options[name];
+    if (value !== undefined && !Number.isFinite(value)) {
+      throw new Error(`createRun option "${name}" must be a finite number.`);
+    }
+  }
+  if (options.gateWarden !== undefined && typeof options.gateWarden !== "boolean") {
+    throw new Error('createRun option "gateWarden" must be a boolean.');
+  }
+}
+
 /**
  * @param {RunConfigInput} input
  * @returns {RunConfig}
  */
 function normalizeConfig(input) {
+  validateRunOptions(input);
   const ruleset =
     input.ruleset === undefined
       ? getClassicRunRuleset(1)

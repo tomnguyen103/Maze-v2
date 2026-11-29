@@ -12,6 +12,10 @@ import {
 // The exhaustive US-01 cases. `npm run sweep` runs them; the gate runs a
 // sample of the same cases in tests/no-soft-lock.test.js.
 const SEEDS_PER_SIZE = 300;
+// The real engine search keeps the Wardens and plays one seed per configuration.
+// With Wardens kept, one tide-doors-v1 pass takes several minutes; more seeds
+// belong in the gate sample (tests/no-soft-lock.test.js), which caps the board size.
+const ENGINE_SEEDS_PER_CONFIG = 1;
 
 describe("US-01 sweep: no trapped Labyrinth", () => {
   const questGroups = shippedConfigsBySize(getQuestRunRuleset);
@@ -49,9 +53,9 @@ describe("US-01 sweep: real engine cross-check", () => {
     (revision) => {
       const traps = revisions
         .filter((item) => item.ruleset.revision === revision)
-        .flatMap((group) => engineCrossCheck(group, group.configs).traps);
+        .flatMap((group) => engineCrossCheck(group, group.configs, ENGINE_SEEDS_PER_CONFIG).traps);
       expect(traps).toEqual([]);
     },
-    600_000
+    1_800_000
   );
 });
