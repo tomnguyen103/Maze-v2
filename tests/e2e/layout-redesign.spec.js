@@ -354,37 +354,42 @@ test.describe("layout redesign & edge viewports", () => {
 
     // Check direction buttons have active press state
     const downButton = page.locator("[data-move='down']");
-    if (await downButton.isVisible()) {
-      // page.mouse presses at viewport coordinates. On a short viewport
-      // (iPhone 14: 664 px) the pad starts below the fold.
-      await downButton.scrollIntoViewIfNeeded();
-      const box = await downButton.boundingBox();
-      if (box) {
-        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-        await page.waitForTimeout(100);
-        const hoverBackground = await downButton.evaluate(
-          (el) => window.getComputedStyle(el).backgroundColor
-        );
-        await page.mouse.down();
-        try {
-          await expect
-            .poll(() =>
-              downButton.evaluate((el, hover) => ({
-                isActive: el.matches(":active"),
-                bgChanged: window.getComputedStyle(el).backgroundColor !== hover
-              }), hoverBackground)
-            )
-            .toEqual({ isActive: true, bgChanged: true });
-        } finally {
-          await page.mouse.up();
-        }
-      }
+    await expect(downButton).toBeVisible();
+    // page.mouse presses at viewport coordinates. On a short viewport
+    // (iPhone 14: 664 px) the pad starts below the fold.
+    await downButton.scrollIntoViewIfNeeded();
+    const box = await downButton.boundingBox();
+    expect(box).not.toBeNull();
+    if (!box) {
+      throw new Error("Expected a bounding box for [data-move='down'].");
+    }
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await expect
+      .poll(() => downButton.evaluate((el) => el.matches(":hover")))
+      .toBe(true);
+    const hoverBackground = await downButton.evaluate(
+      (el) => window.getComputedStyle(el).backgroundColor
+    );
+    await page.mouse.down();
+    try {
+      await expect
+        .poll(() =>
+          downButton.evaluate((el, hover) => ({
+            isActive: el.matches(":active"),
+            bgChanged: window.getComputedStyle(el).backgroundColor !== hover
+          }), hoverBackground)
+        )
+        .toEqual({ isActive: true, bgChanged: true });
+    } finally {
+      await page.mouse.up();
     }
   });
 
   test("captures layout screenshots across key viewports", async ({ page }, testInfo) => {
-    // Only capture on desktop project to avoid duplicate work
-    if (testInfo.project.name !== "desktop") return;
+    test.skip(
+      testInfo.project.name !== "desktop",
+      "Desktop project samples all six layout audit viewports once."
+    );
 
     const sampleViewports = [
       { name: "desktop-1440x900", width: 1440, height: 900 },
@@ -399,6 +404,16 @@ test.describe("layout redesign & edge viewports", () => {
       await page.setViewportSize({ width: sv.width, height: sv.height });
       await page.goto("/?seed=AUDIT-SHOTS&level=trail-scout");
       await expectGameReady(page);
+      const overflow = await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth
+      );
+      expect(overflow, `${sv.name} horizontal overflow`).toBeLessThanOrEqual(0);
+      const canvasBox = await page.locator("#maze-canvas").boundingBox();
+      expect(canvasBox, `${sv.name} maze canvas box`).not.toBeNull();
+      expect(canvasBox?.width ?? 0).toBeGreaterThan(0);
+      expect(canvasBox?.height ?? 0).toBeGreaterThan(0);
       await page.screenshot({
         path: `.scratch/layout-audit/${sv.name}.png`,
         fullPage: false

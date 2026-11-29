@@ -151,6 +151,12 @@ export const budgets = [
     maxKb: 1
   },
   {
+    label: "Access Settings continuity JavaScript",
+    prefix: "access-settings-continuity-",
+    suffix: ".js",
+    maxKb: 2
+  },
+  {
     label: "Daily Constellation board JavaScript",
     prefix: "daily-constellation-board-",
     suffix: ".js",

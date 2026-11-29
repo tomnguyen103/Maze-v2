@@ -419,6 +419,7 @@ tests/canvas-follow.test.js > board tile floor and follow offset (B-10) scrolls 
 tests/canvas-renderer.test.js > Canvas renderer A-40 covers the whole board on pause and draws no mark under the cover
 tests/canvas-renderer.test.js > Canvas renderer B-10 follows the Explorer on a move and keeps a manual scroll through an appearance repaint
 tests/canvas-renderer.test.js > Canvas renderer B-89 keeps the cached palette across frames and reads it again on a repaint attribute
+tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) R-05 paints no Gate fill while its tile is in Fog
 tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) R-05 the Gate paints nothing while its tile is in Fog
 tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) R-05 the Gate paints once its tile is revealed
 tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) R-06 an Echo paints nothing while its tile is in Fog
@@ -776,6 +777,11 @@ tests/data-export.test.js > buildUserExport wraps every user-owned table in the 
 tests/data-export.test.js > exportUserSnapshot destroys the pooled client when snapshot rollback fails
 tests/data-export.test.js > exportUserSnapshot rolls back and releases when a section read fails
 tests/data-export.test.js > exportUserSnapshot wraps every section read in one repeatable-read snapshot
+tests/database-lane.test.js > H6 database lane migration order pin fails verifyMigrationOrder when 0018 verified_daily_entries is missing
+tests/database-lane.test.js > H6 database lane migration order pin fails verifyMigrationOrder when score_entries_ruleset_partition_check is unvalidated or lacks windways-v2
+tests/database-lane.test.js > H6 database lane migration order pin orders 0018 (in tx), 0019 (non-tx), 0037 (non-tx), and the windways-v2 score verify step when armed
+tests/database-lane.test.js > H6 database lane migration order pin returns no migration order steps when the PostgreSQL lane is dark
+tests/database-lane.test.js > H6 database lane migration order pin verifies 0018, 0037 constraint, and windways-v2 score insert inside BEGIN and ROLLBACK
 tests/database-lane.test.js > database lane execution fails loudly when Vitest emitted no summary at all
 tests/database-lane.test.js > database lane execution fails when every test in the lane was skipped
 tests/database-lane.test.js > database lane execution passes when the lane actually ran
@@ -840,6 +846,12 @@ tests/deterministic-core.test.js > the deterministic core keeps `shared/` at the
 tests/deterministic-core.test.js > the deterministic core orders by code unit, never by the runtime's collation data
 tests/deterministic-core.test.js > the deterministic core reads no clock outside an injectable seam
 tests/deterministic-core.test.js > the deterministic core reads no entropy outside the one declared seam
+tests/e2e-skip-check.test.js > check-e2e-skips fails when conditional Clerk skips exceed 2
+tests/e2e-skip-check.test.js > check-e2e-skips fails when non-Clerk skips drop to 9
+tests/e2e-skip-check.test.js > check-e2e-skips fails when non-Clerk skips increase to 11
+tests/e2e-skip-check.test.js > check-e2e-skips passes with exact 10 pinned and 0 conditional Clerk skips
+tests/e2e-skip-check.test.js > check-e2e-skips passes with exact 10 pinned and 2 conditional Clerk skips
+tests/e2e-skip-check.test.js > check-e2e-skips recognizes Clerk skip annotations regardless of nested suite depth
 tests/echo-fossil-migration.test.js > Echo Fossil migration creates a personal forced-RLS collection with a bounded payload
 tests/echo-fossil-route.test.js > Echo Fossil API does not leak storage errors or accept unsupported methods
 tests/echo-fossil-route.test.js > Echo Fossil API reads and saves only normalized Personal Fossil data
@@ -863,6 +875,13 @@ tests/echo-postcard.test.js > Echo Postcard contract ignores unrelated query dat
 tests/echo-postcard.test.js > Echo Postcard contract keeps only the invitation contract and never exposes personal or replay fields
 tests/echo-postcard.test.js > Echo Postcard contract rejects invalid values when creating a Postcard
 tests/echo-postcard.test.js > Echo Postcard contract returns null for missing or mismatched Postcard fields
+tests/entitlement-pin.test.js > H6 / N-09 entitlement pin (§2.6) admits 3 free Personal Runs and blocks the 4th when enforcement is on
+tests/entitlement-pin.test.js > H6 / N-09 entitlement pin (§2.6) admits a Lifetime Member in good standing unlimited times without consuming free Runs
+tests/entitlement-pin.test.js > H6 / N-09 entitlement pin (§2.6) admits the 4th Personal Run when enforcement is off without consuming a grant
+tests/entitlement-pin.test.js > H6 / N-09 entitlement pin (§2.6) keeps Daily, First Light, and Tactics Lab outside /api/access/runs entitlement gates
+tests/entitlement-pin.test.js > H6 / N-09 entitlement pin (§2.6) keeps offline continuation read-only via getRunGrant without spending a Run
+tests/entitlement-pin.test.js > H6 / N-09 entitlement pin (§2.6) keeps one guest Run free and enforces/allows the 2nd according to guestDemoEnforcementEnabled
+tests/entitlement-pin.test.js > H6 / N-09 entitlement pin (§2.6) pins FREE_RUN_LIMIT to exactly 3
 tests/explorer-figure.test.js > Explorer Figure storage gives Clover for the bad stored value ""
 tests/explorer-figure.test.js > Explorer Figure storage gives Clover for the bad stored value "\"pip\""
 tests/explorer-figure.test.js > Explorer Figure storage gives Clover for the bad stored value "wolf"
@@ -1854,8 +1873,10 @@ tests/practice-intention.test.js > Practice Intention contract publishes exactly
 tests/practice-intention.test.js > Practice Intention contract rejects undeclared intention values
 tests/pre-push-hook.test.js > pre-push hook exits with the status the step exited with
 tests/pre-push-hook.test.js > pre-push hook names the step that failed
-tests/pre-push-hook.test.js > pre-push hook runs exactly the steps `npm run check` runs, in the same order
-tests/pre-push-hook.test.js > pre-push hook still exits zero when every step passes
+tests/pre-push-hook.test.js > pre-push hook refuses to push when a pushed SHA differs from HEAD, and ignores deletes
+tests/pre-push-hook.test.js > pre-push hook refuses to push when tracked files or index have uncommitted changes
+tests/pre-push-hook.test.js > pre-push hook runs the `npm run check` steps followed by `test:e2e`, in order
+tests/pre-push-hook.test.js > pre-push hook still exits zero when every step passes and tracked tree matches HEAD
 tests/pre-push-hook.test.js > pre-push hook stops at the first failure
 tests/product-events.test.js > privacy-minimized product events drops inherited object keys instead of treating them as event schemas
 tests/product-events.test.js > privacy-minimized product events drops unknown event names instead of logging arbitrary data
@@ -2302,6 +2323,11 @@ tests/service-worker.test.js > Service worker dependency budget is hand-written 
 tests/shell-opener-review-fixes.test.js > Quest Atlas projection retry keeps the first-try import after a successful projection import
 tests/shell-opener-review-fixes.test.js > Quest Atlas projection retry switches to the retry chunk only after the import fails
 tests/shell-opener-review-fixes.test.js > Run Replay opener keeps the accepted request's resume flag when a second request is ignored
+tests/shell-opener-review-fixes.test.js > S0 Access Settings continuity lazy save and retry drains a replacement selectUser started while the first save-triggered selection is pending
+tests/shell-opener-review-fixes.test.js > S0 Access Settings continuity lazy save and retry ignores a stale continuity import if authentication signs out before the chunk arrives
+tests/shell-opener-review-fixes.test.js > S0 Access Settings continuity lazy save and retry keeps the dialog open with a retry notice when continuity fails, then retries ?retry=1
+tests/shell-opener-review-fixes.test.js > S0 Access Settings continuity lazy save and retry serializes onSave behind an in-flight selectUser switch
+tests/shell-opener-review-fixes.test.js > S0 Access Settings continuity lazy save and retry shows the saving wait state while the continuity chunk import is pending
 tests/shell-opener-review-fixes.test.js > Workshop opener does nothing when the Journal closed before a Journal request starts
 tests/storage.test.js > best run storage ignores malformed stored data
 tests/storage.test.js > best run storage keeps the faster completed passage
@@ -2514,6 +2540,7 @@ tests/vitest-gate.test.js > test identity US-03.3: a partly armed run normalizes
 tests/vitest-gate.test.js > test identity US-03.3: an armed lane ignores the skip mark of lane files only
 tests/vitest-gate.test.js > test identity US-03.3: arms each lane on its own flag and URLs
 tests/vitest-gate.test.js > test identity US-03.3: holds an arming rule for every lane file
+tests/vitest-gate.test.js > test identity US-03.3: pins lint zero-warning check and scripts typecheck inclusion
 tests/vitest-gate.test.js > test identity US-03.3: reports a lane as armed when any lane flag is set
 tests/vitest-gate.test.js > test identity US-03.4: a child that wrote no report leaves a null report
 tests/vitest-gate.test.js > test identity US-03.4: a cut-off report is a null report

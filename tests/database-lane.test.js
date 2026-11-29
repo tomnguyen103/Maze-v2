@@ -1,11 +1,13 @@
 import { readdir, readFile } from "node:fs/promises";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   assertLaneExecuted,
   AUDIT_SINK_LANE_ENV,
   DATABASE_LANE_ENV,
   missingEnv,
-  planDatabaseLane
+  planDatabaseLane,
+  planMigrationOrder,
+  verifyMigrationOrder
 } from "../scripts/run-database-lane.mjs";
 
 const FULL_DATABASE_ENV = {
@@ -123,5 +125,107 @@ describe("the documented operator command", () => {
     ]) {
       expect(runbook).toContain(name);
     }
+  });
+});
+
+describe("H6 database lane migration order pin", () => {
+  it("orders 0018 (in tx), 0019 (non-tx), 0037 (non-tx), and the windways-v2 score verify step when armed", () => {
+    expect(planMigrationOrder(FULL_DATABASE_ENV)).toEqual([
+      { file: "0018_verified_daily_entries.sql", inTransaction: true },
+      { file: "0019_score_entry_ruleset_partitions.sql", inTransaction: false },
+      { file: "0037_windways_v2_score_partition.sql", inTransaction: false },
+      { verify: "windways-v2-score-insert", inTransaction: true }
+    ]);
+  });
+
+  it("returns no migration order steps when the PostgreSQL lane is dark", () => {
+    expect(planMigrationOrder({})).toEqual([]);
+  });
+
+  it("fails verifyMigrationOrder when 0018 verified_daily_entries is missing", async () => {
+    const query = vi.fn(async () => ({ rows: [{ rel: null }] }));
+    await expect(
+      verifyMigrationOrder({ query }, planMigrationOrder(FULL_DATABASE_ENV))
+    ).rejects.toThrow(/verified_daily_entries.*missing/i);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails verifyMigrationOrder when score_entries_ruleset_partition_check is unvalidated or lacks windways-v2", async () => {
+    const unvalidatedQuery = vi.fn(async (/** @type {string} */ sql) => {
+      if (sql.includes("to_regclass")) {
+        return { rows: [{ rel: "public.verified_daily_entries" }] };
+      }
+      return {
+        rows: [
+          {
+            convalidated: false,
+            def: "CHECK (atlas_region_id = 'developing' AND ruleset_revision IN ('classic-v1', 'windways-v1', 'windways-v2'))"
+          }
+        ]
+      };
+    });
+    await expect(
+      verifyMigrationOrder(
+        { query: unvalidatedQuery },
+        planMigrationOrder(FULL_DATABASE_ENV)
+      )
+    ).rejects.toThrow(/score_entries_ruleset_partition_check/i);
+
+    const missingRevisionQuery = vi.fn(async (/** @type {string} */ sql) => {
+      if (sql.includes("to_regclass")) {
+        return { rows: [{ rel: "public.verified_daily_entries" }] };
+      }
+      return {
+        rows: [
+          {
+            convalidated: true,
+            def: "CHECK (atlas_region_id = 'developing' AND ruleset_revision IN ('classic-v1', 'windways-v1'))"
+          }
+        ]
+      };
+    });
+    await expect(
+      verifyMigrationOrder(
+        { query: missingRevisionQuery },
+        planMigrationOrder(FULL_DATABASE_ENV)
+      )
+    ).rejects.toThrow(/windways-v2/i);
+  });
+
+  it("verifies 0018, 0037 constraint, and windways-v2 score insert inside BEGIN and ROLLBACK", async () => {
+    /** @type {string[]} */
+    const queries = [];
+    const query = vi.fn(async (/** @type {string} */ sql) => {
+      queries.push(sql);
+      if (sql.includes("to_regclass")) {
+        return { rows: [{ rel: "public.verified_daily_entries" }] };
+      }
+      if (sql.includes("pg_constraint")) {
+        return {
+          rows: [
+            {
+              convalidated: true,
+              def: "CHECK (atlas_region_id = 'developing' AND ruleset_revision IN ('classic-v1', 'windways-v1', 'windways-v2'))"
+            }
+          ]
+        };
+      }
+      return { rows: [] };
+    });
+
+    await verifyMigrationOrder(
+      { query },
+      planMigrationOrder(FULL_DATABASE_ENV)
+    );
+
+    expect(queries).toHaveLength(6);
+    expect(queries[0]).toContain("to_regclass('public.verified_daily_entries')");
+    expect(queries[1]).toContain("score_entries_ruleset_partition_check");
+    expect(queries[2]).toBe("BEGIN");
+    expect(queries[3]).toContain("INSERT INTO players");
+    expect(queries[4]).toContain("INSERT INTO score_entries");
+    expect(queries[4]).toContain("'windways-v2'");
+    expect(queries[4]).toContain("'H6-VERIFY'");
+    expect(queries[5]).toBe("ROLLBACK");
   });
 });

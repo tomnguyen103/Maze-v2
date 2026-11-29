@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { Client } from "pg";
 import { parseVitestSummary } from "./vitest-gate.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -51,6 +52,124 @@ const AUDIT_SINK_LANE_PATTERN =
  */
 export function missingEnv(env, required) {
   return Object.keys(required).filter((name) => !env[name]);
+}
+
+/**
+ * Defines the operator migration sequence and drives `verifyMigrationOrder`
+ * when the PostgreSQL integration lane is armed: `0018` in a transaction,
+ * `0019` and `0037` outside a wrapping transaction (`CREATE INDEX CONCURRENTLY`
+ * / `VALIDATE CONSTRAINT`), followed by one `windways-v2` score insert check
+ * inside a rolled-back transaction.
+ *
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {Array<{ file?: string, verify?: string, inTransaction: boolean }>}
+ */
+export function planMigrationOrder(env = {}) {
+  if (!planDatabaseLane(env).patterns.includes(DATABASE_LANE_PATTERN)) {
+    return [];
+  }
+  return [
+    { file: "0018_verified_daily_entries.sql", inTransaction: true },
+    { file: "0019_score_entry_ruleset_partitions.sql", inTransaction: false },
+    { file: "0037_windways_v2_score_partition.sql", inTransaction: false },
+    { verify: "windways-v2-score-insert", inTransaction: true }
+  ];
+}
+
+/**
+ * Verifies the live PostgreSQL schema matches the planned migration order:
+ * `0018` table exists, `0019`/`0037` partition check is validated with
+ * `windways-v2`, and a throwaway `windways-v2` score insert rolls back cleanly.
+ *
+ * @param {{ query: (text: string, values?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }> }} client
+ * @param {ReturnType<typeof planMigrationOrder>} plan
+ */
+export async function verifyMigrationOrder(client, plan) {
+  if (!Array.isArray(plan) || plan.length === 0) {
+    return;
+  }
+  const hasPartitionUpgrade = plan.some(
+    (step) => step.file === "0037_windways_v2_score_partition.sql"
+  );
+  for (const step of plan) {
+    if (step.file === "0018_verified_daily_entries.sql") {
+      const relResult = await client.query(
+        "SELECT to_regclass('public.verified_daily_entries') AS rel"
+      );
+      if (!relResult.rows[0]?.rel) {
+        throw new Error(
+          "Migration order check failed: public.verified_daily_entries (0018) is missing."
+        );
+      }
+    } else if (
+      step.file === "0037_windways_v2_score_partition.sql" ||
+      (step.file === "0019_score_entry_ruleset_partitions.sql" &&
+        !hasPartitionUpgrade)
+    ) {
+      const constraintResult = await client.query(
+        "SELECT convalidated, pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conrelid = 'score_entries'::regclass AND conname = 'score_entries_ruleset_partition_check'"
+      );
+      const row = constraintResult.rows[0];
+      const def = typeof row?.def === "string" ? row.def : "";
+      if (
+        !row ||
+        row.convalidated !== true ||
+        (step.file === "0037_windways_v2_score_partition.sql" &&
+          !def.includes("'windways-v2'"))
+      ) {
+        throw new Error(
+          "Migration order check failed: score_entries_ruleset_partition_check is not validated with windways-v2."
+        );
+      }
+    } else if (step.verify === "windways-v2-score-insert") {
+      const tag = `h6_${Date.now().toString(36)}`;
+      await client.query("BEGIN");
+      try {
+        await client.query(
+          `INSERT INTO players (clerk_user_id, username, username_key)
+           VALUES ($1, $2, $3)`,
+          [tag, tag, tag]
+        );
+        await client.query(
+          `INSERT INTO score_entries (
+             player_id,
+             idempotency_key,
+             labyrinth_number,
+             atlas_region_id,
+             ruleset_revision,
+             level_id,
+             seed,
+             wardens_defeated,
+             echoes_collected,
+             moves,
+             elapsed_ms,
+             score,
+             escaped
+           )
+           VALUES (
+             $1,
+             $2,
+             5,
+             'developing',
+             'windways-v2',
+             'trail-scout',
+             'H6-VERIFY',
+             0,
+             1,
+             1,
+             1000,
+             550,
+             TRUE
+           )`,
+          [tag, `${tag}_score`]
+        );
+        await client.query("ROLLBACK");
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+      }
+    }
+  }
 }
 
 /**
@@ -122,6 +241,19 @@ async function main() {
   if (patterns.length === 0) {
     process.exitCode = 1;
     return;
+  }
+
+  const migrationPlan = planMigrationOrder(process.env);
+  if (migrationPlan.length > 0) {
+    const client = new Client({
+      connectionString: process.env.DATABASE_ADMIN_URL
+    });
+    await client.connect();
+    try {
+      await verifyMigrationOrder(client, migrationPlan);
+    } finally {
+      await client.end();
+    }
   }
 
   const output = await new Promise((resolveRun, rejectRun) => {

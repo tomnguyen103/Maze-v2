@@ -20,14 +20,24 @@ function hookSteps() {
   return declared ? declared[1].trim().split(/\s+/) : [];
 }
 
+const DEFAULT_SHA = "1111111111111111111111111111111111111111";
+const ZERO_SHA = "0000000000000000000000000000000000000000";
+
 /**
- * Runs the hook against a stub `npm` that fails on one named step, so the
- * assertion is about the hook's reporting rather than about a real gate.
+ * Runs the hook against stub `npm` and `git` scripts so assertions test the
+ * hook's reporting and ref/tree checks in isolation from the repo state.
  *
  * @param {string | null} failingStep
- * @param {number} [failureStatus]
+ * @param {number | { failureStatus?: number, dirtyTracked?: boolean, dirtyStaged?: boolean, headSha?: string, stdin?: string }} [options]
  */
-function runHookWithStubbedNpm(failingStep, failureStatus = 1) {
+function runHookWithStubbedNpm(failingStep, options = {}) {
+  const {
+    failureStatus = 1,
+    dirtyTracked = false,
+    dirtyStaged = false,
+    headSha = DEFAULT_SHA,
+    stdin = `refs/heads/main ${DEFAULT_SHA} refs/heads/main ${ZERO_SHA}\n`
+  } = typeof options === "number" ? { failureStatus: options } : options;
   if (shell === undefined) {
     throw new Error(
       "The pre-push hook tests need a POSIX shell (`sh` or `bash`) on PATH. Install Git for Windows or add its bash to PATH."
@@ -48,12 +58,38 @@ function runHookWithStubbedNpm(failingStep, failureStatus = 1) {
     ].join("\n"),
     { mode: 0o755 }
   );
+  const gitStubPath = join(directory, "git");
+  writeFileSync(
+    gitStubPath,
+    [
+      "#!/bin/sh",
+      'if [ "$1" = "diff" ]; then',
+      '  if [ "${2:-}" = "--cached" ]; then',
+      `    exit ${dirtyStaged ? 1 : 0}`,
+      "  fi",
+      `  exit ${dirtyTracked ? 1 : 0}`,
+      "fi",
+      'if [ "$1" = "rev-parse" ] && [ "${2:-}" = "HEAD" ]; then',
+      `  printf '%s\\n' "${headSha}"`,
+      "  exit 0",
+      "fi",
+      "exit 0",
+      ""
+    ].join("\n"),
+    { mode: 0o755 }
+  );
   try {
     return spawnSync(shell, [".githooks/pre-push"], {
       encoding: "utf8",
+      input: stdin,
       // Node resolves the shell from this PATH first, so it needs the platform
       // delimiter. Git's shell converts a Windows PATH to its own form at start.
-      env: { ...process.env, PATH: `${directory}${delimiter}${process.env.PATH ?? ""}` }
+      env: {
+        ...process.env,
+        ECHO_MAZE_PRE_PUSH_GIT: gitStubPath.replace(/\\/g, "/"),
+        WSLENV: `${process.env.WSLENV ? `${process.env.WSLENV}:` : ""}ECHO_MAZE_PRE_PUSH_GIT/p`,
+        PATH: `${directory}${delimiter}${process.env.PATH ?? ""}`
+      }
     });
   } finally {
     rmSync(directory, { force: true, recursive: true });
@@ -61,20 +97,31 @@ function runHookWithStubbedNpm(failingStep, failureStatus = 1) {
 }
 
 /**
- * The gate is documented as PowerShell, where `sh` is usually absent but Git's
- * `bash` is on PATH. Falls back through both rather than skipping on Windows.
+ * The gate is documented as PowerShell, where `sh` is usually absent while
+ * Git for Windows provides `sh.exe` (and `System32\bash.exe` may be WSL).
+ * Prefer `sh`, then Git for Windows's `sh.exe`, then `bash`.
  */
-const shell = ["sh", "bash"].find(
+const shellCandidates = [
+  "sh",
+  ...(process.platform === "win32"
+    ? [
+        join(process.env.ProgramFiles ?? "C:\\Program Files", "Git", "bin", "sh.exe"),
+        join(process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)", "Git", "bin", "sh.exe")
+      ]
+    : []),
+  "bash"
+];
+const shell = shellCandidates.find(
   (candidate) =>
     spawnSync(candidate, ["-c", "exit 0"], { encoding: "utf8" }).status === 0
 );
 
 describe("pre-push hook", () => {
-  it("runs exactly the steps `npm run check` runs, in the same order", () => {
+  it("runs the `npm run check` steps followed by `test:e2e`, in order", () => {
     // The hook exists to name the failing step, which means owning the list.
     // If `check` gains a step, the hook must gain it too, or a push would sail
     // past a gate the repo believes it runs.
-    expect(hookSteps()).toEqual(checkSteps());
+    expect(hookSteps()).toEqual([...checkSteps(), "test:e2e"]);
   });
 
   it("names the step that failed", () => {
@@ -92,7 +139,7 @@ describe("pre-push hook", () => {
     const output = `${result.stdout}${result.stderr}`;
     expect(result.status).not.toBe(0);
     // A push blocked by lint should not also report any later step as run.
-    for (const later of ["typecheck", "test", "build", "check:bundle"]) {
+    for (const later of ["typecheck", "test", "build", "check:bundle", "test:e2e"]) {
       expect(output).not.toContain(later);
     }
   });
@@ -103,8 +150,36 @@ describe("pre-push hook", () => {
     expect(runHookWithStubbedNpm("build", 7).status).toBe(7);
   });
 
-  it("still exits zero when every step passes", () => {
+  it("refuses to push when tracked files or index have uncommitted changes", () => {
+    const unstaged = runHookWithStubbedNpm(null, { dirtyTracked: true });
+    expect(unstaged.status).toBe(1);
+    expect(`${unstaged.stdout}${unstaged.stderr}`).toContain("uncommitted changes");
+    expect(unstaged.stdout).not.toContain("pre-push: lint");
+
+    const staged = runHookWithStubbedNpm(null, { dirtyStaged: true });
+    expect(staged.status).toBe(1);
+    expect(`${staged.stdout}${staged.stderr}`).toContain("uncommitted changes");
+  });
+
+  it("refuses to push when a pushed SHA differs from HEAD, and ignores deletes", () => {
+    const mismatch = runHookWithStubbedNpm(null, {
+      headSha: DEFAULT_SHA,
+      stdin: `refs/heads/main 2222222222222222222222222222222222222222 refs/heads/main ${ZERO_SHA}\n`
+    });
+    expect(mismatch.status).toBe(1);
+    expect(`${mismatch.stdout}${mismatch.stderr}`).toContain("differs from HEAD");
+    expect(mismatch.stdout).not.toContain("pre-push: lint");
+
+    const deletePush = runHookWithStubbedNpm(null, {
+      headSha: DEFAULT_SHA,
+      stdin: `refs/heads/old ${ZERO_SHA} refs/heads/old ${DEFAULT_SHA}\n`
+    });
+    expect(deletePush.status).toBe(0);
+  });
+
+  it("still exits zero when every step passes and tracked tree matches HEAD", () => {
     const result = runHookWithStubbedNpm(null);
     expect(result.status).toBe(0);
+    expect(result.stdout).toContain("pre-push: test:e2e");
   });
 });

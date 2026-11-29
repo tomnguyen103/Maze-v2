@@ -4,7 +4,7 @@ import {
   deletedUserHash
 } from "./deleted-user-guard.js";
 
-const FREE_RUN_LIMIT = 3;
+export const FREE_RUN_LIMIT = 3;
 
 export class RunAccessConflictError extends Error {
   constructor() {

@@ -135,19 +135,18 @@ test("opens the maintained Clerk SignIn dialog when configured", async ({
   await page.goto("/");
   const signIn = page.locator("#landing-sign-in");
 
-  // A deadline loop rather than a throwing poll: a Clerk development
-  // instance that hangs (or throttles) leaves the control on "loading"
-  // forever, and that external outage must reach the skip below, not fail
-  // the gate.
-  for (
-    let waited = 0;
-    waited < 10_000 &&
-    !(await signIn.isEnabled()) &&
-    (await signIn.textContent()) !== "Sign-in unavailable";
-    waited += 250
-  ) {
-    await page.waitForTimeout(250);
-  }
+  // A non-throwing poll: a Clerk development instance that hangs (or throttles)
+  // leaves the control on "loading" forever, and that external outage must
+  // reach the skip below, not fail the gate.
+  await expect
+    .poll(
+      async () =>
+        (await signIn.isEnabled()) ||
+        (await signIn.textContent()) === "Sign-in unavailable",
+      { timeout: 10_000 }
+    )
+    .toBe(true)
+    .catch(() => false);
   test.skip(
     !(await signIn.isEnabled()),
     "Clerk could not initialize during this browser run."
@@ -170,13 +169,12 @@ test("opens the maintained Clerk SignIn dialog when configured", async ({
   // from Clerk throttling its development instance, so an exhausted deadline
   // skips exactly like the detectable failures above rather than failing the
   // gate on an external outage.
-  for (
-    let waited = 0;
-    waited < 20_000 && !(await dialog.isVisible()) && !clerkUiUnavailable;
-    waited += 250
-  ) {
-    await page.waitForTimeout(250);
-  }
+  await expect
+    .poll(async () => (await dialog.isVisible()) || clerkUiUnavailable, {
+      timeout: 20_000
+    })
+    .toBe(true)
+    .catch(() => false);
   test.skip(
     !(await dialog.isVisible()),
     "Clerk UI could not load during this browser run."
@@ -226,6 +224,7 @@ test("completes First Light without writing product progress", async ({
     }
   });
 
+  await page.clock.install();
   await page.goto("/play");
   await expectGameReady(page);
 
@@ -272,7 +271,7 @@ test("completes First Light without writing product progress", async ({
   await expect(page.locator(".challenge-choice")).toHaveCount(0);
   await expect(page.locator("#skip-question")).toBeHidden();
   const challengeTime = await page.locator("#time-value").textContent();
-  await page.waitForTimeout(1100);
+  await page.clock.runFor(1100);
   await expect(page.locator("#time-value")).toHaveText(challengeTime ?? "");
   await page.getByRole("button", { name: "Show Hint" }).click();
   await expect(page.locator("#question-hint")).toHaveText(
@@ -879,20 +878,20 @@ test("hands the top layer from the demo gate to Clerk account creation", async (
   const createAccountHeading = page.getByRole("heading", {
     name: "Create your account"
   });
-  // A deadline loop rather than a throwing poll: a hanging Clerk development
-  // instance leaves this on "loading" forever, and that external outage must
-  // reach the skip below, not fail the gate.
-  for (
-    let waited = 0;
-    waited < 15_000 &&
-    !(await createAccountHeading.isVisible()) &&
-    !(await page.locator("#result-summary").textContent())?.includes(
-      "Account creation is unavailable"
-    );
-    waited += 250
-  ) {
-    await page.waitForTimeout(250);
-  }
+  // A non-throwing poll: a hanging Clerk development instance leaves this on
+  // "loading" forever, and that external outage must reach the skip below, not
+  // fail the gate.
+  await expect
+    .poll(
+      async () =>
+        (await createAccountHeading.isVisible()) ||
+        (
+          (await page.locator("#result-summary").textContent()) ?? ""
+        ).includes("Account creation is unavailable"),
+      { timeout: 15_000 }
+    )
+    .toBe(true)
+    .catch(() => false);
   test.skip(
     !(await createAccountHeading.isVisible()),
     "Clerk could not initialize during this browser run."

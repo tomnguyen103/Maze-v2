@@ -253,11 +253,17 @@ export function engineTrap(start) {
       Boolean(run.challenge),
       run.pulses
     ]);
-  /** @type {Map<string, TestRun>} */
-  const states = new Map([[stateKey(start), start]]);
+  const startKey = stateKey(start);
+  /** @type {Set<string>} */
+  const seen = new Set([startKey]);
+  /** @type {Set<string>} */
+  const won = new Set(start.status === "won" ? [startKey] : []);
+  let challenged = start.status === "challenge";
   /** @type {Map<string, string[]>} */
   const parents = new Map();
+  /** @type {Array<TestRun | undefined>} */
   const queue = [start];
+  let head = 0;
   /** @param {TestRun} run */
   const successors = (run) => {
     if (run.status === "challenge") {
@@ -290,21 +296,28 @@ export function engineTrap(start) {
       .map(([, next]) => next);
     return [...moves, ...turns];
   };
-  while (queue.length > 0) {
-    const run = /** @type {TestRun} */ (queue.shift());
+  while (head < queue.length) {
+    const run = /** @type {TestRun} */ (queue[head]);
+    queue[head] = undefined;
+    head += 1;
     const key = stateKey(run);
     for (const next of successors(run)) {
       const nextKey = stateKey(next);
-      parents.set(nextKey, [...(parents.get(nextKey) ?? []), key]);
-      if (!states.has(nextKey)) {
-        states.set(nextKey, next);
+      let list = parents.get(nextKey);
+      if (!list) {
+        list = [];
+        parents.set(nextKey, list);
+      }
+      list.push(key);
+      if (!seen.has(nextKey)) {
+        seen.add(nextKey);
+        if (next.status === "won") won.add(nextKey);
+        if (next.status === "challenge") challenged = true;
         queue.push(next);
       }
     }
   }
-  const rescued = new Set(
-    [...states].filter(([, run]) => run.status === "won").map(([key]) => key)
-  );
+  const rescued = new Set(won);
   const pending = [...rescued];
   while (pending.length > 0) {
     for (const parent of parents.get(/** @type {string} */ (pending.pop())) ?? []) {
@@ -315,8 +328,8 @@ export function engineTrap(start) {
   }
   return {
     won: rescued.size > 0,
-    trap: [...states.keys()].find((key) => !rescued.has(key)) ?? null,
-    challenged: [...states.values()].some((run) => run.status === "challenge")
+    trap: [...seen].find((key) => !rescued.has(key)) ?? null,
+    challenged
   };
 }
 

@@ -309,13 +309,13 @@ function fetchFromPinnedVersion(request, state) {
     ? caches.open(cacheName(version, ACCOUNT_SCOPED, accountScope))
     : Promise.resolve(null)
   )
-    .then((cache) => cache?.match(request))
+    .then((cache) => cache?.match(request, { ignoreVary: true }))
     .then(
       (hit) =>
         hit ??
         caches
           .open(cacheName(version, PUBLIC_SCOPED))
-          .then((cache) => cache.match(request))
+          .then((cache) => cache.match(request, { ignoreVary: true }))
           .then((publicHit) => publicHit ?? fetch(request))
     );
 }
