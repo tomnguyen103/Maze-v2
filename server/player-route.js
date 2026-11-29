@@ -16,6 +16,7 @@ import {
   ClassroomContextError,
   classroomIdFromRequest
 } from "./classroom-context.js";
+import { getDifficultyBand } from "../src/questions/quest-levels.js";
 import { createOfflineContentPack } from "./offline-content-pack.js";
 import {
   RUN_REPLAY_LIMITS,
@@ -25,8 +26,7 @@ import {
   verifyOfflineRunReplay
 } from "./run-replay.js";
 
-// A Run Action Log v2 body carries up to 512 KiB of actions (ADR 0068).
-const MAX_BODY_BYTES = RUN_REPLAY_LIMITS.maxOfflineBytes;
+const MAX_BODY_BYTES = 16 * 1024;
 const GUEST_REPLAY_OWNER_ID = "guest-replay";
 
 /** A refusal with a stable machine code for the client. */
@@ -64,15 +64,18 @@ function sendJson(response, status, body) {
   response.end(JSON.stringify(body));
 }
 
-/** @param {import("node:http").IncomingMessage} request */
-async function readJsonBody(request) {
+/**
+ * @param {import("node:http").IncomingMessage} request
+ * @param {number} [maxBytes]
+ */
+async function readJsonBody(request, maxBytes = MAX_BODY_BYTES) {
   /** @type {Buffer[]} */
   const chunks = [];
   let bytes = 0;
   for await (const chunk of request) {
     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     bytes += buffer.length;
-    if (bytes > MAX_BODY_BYTES) {
+    if (bytes > maxBytes) {
       throw new InputError("Request body is too large.");
     }
     chunks.push(buffer);
@@ -151,7 +154,12 @@ function isUniqueViolation(error) {
  *       userId: string,
  *       classroomId: string,
  *       runId: string
- *     ) => Promise<{ runId: string, labyrinthNumber: number } | null>
+ *     ) => Promise<{
+ *       runId: string,
+ *       labyrinthNumber: number,
+ *       status: string,
+ *       levelId: string
+ *     } | null>
  *   },
  *   getUserId: (
  *     request: import("node:http").IncomingMessage
@@ -168,7 +176,10 @@ function isUniqueViolation(error) {
  *     levelId: string,
  *     labyrinthNumber: number
  *   } | null>,
- *   questionPackFor?: (actionLog: unknown) => Promise<{
+ *   questionPackFor?: (
+ *     actionLog: unknown,
+ *     scope: { levelId: string, difficultyBand: string }
+ *   ) => Promise<{
  *     questionForRevision: (revisionId: string) => unknown
  *   }>
  * }} dependencies
@@ -181,13 +192,14 @@ export function createPlayerApiHandler({
   accessFor = async () => ({ role: "player", permissions: [] }),
   enforcementEnabled = false,
   getRunGrant = async () => null,
-  questionPackFor = async () => createOfflineContentPack("score-replay")
+  questionPackFor = async (_actionLog, scope) =>
+    createOfflineContentPack("score-replay", [], scope)
 }) {
   /**
    * B-31 and V1b: with enforcement on, a Run needs the grant that admitted it.
    *
    * @param {string} userId
-   * @param {ReturnType<typeof validateScoreSubmission>} submission
+   * @param {Extract<ReturnType<typeof validateScoreSubmission>, { kind: "replay" }>} submission
    * @param {string | null} classroomId
    */
   async function assertRunGrant(userId, submission, classroomId) {
@@ -200,7 +212,12 @@ export function createPlayerApiHandler({
         classroomId,
         submission.runId
       );
-      if (!grant || grant.labyrinthNumber !== submission.labyrinthNumber) {
+      if (
+        !grant ||
+        grant.status === "defeated" ||
+        grant.labyrinthNumber !== submission.labyrinthNumber ||
+        grant.levelId !== submission.levelId
+      ) {
         throw runGrantMissing();
       }
       return;
@@ -224,7 +241,11 @@ export function createPlayerApiHandler({
   async function replayScore(submission) {
     let replay;
     try {
-      const pack = await questionPackFor(submission.actionLog);
+      const difficultyBand = getDifficultyBand(submission.labyrinthNumber).id;
+      const pack = await questionPackFor(submission.actionLog, {
+        levelId: submission.levelId,
+        difficultyBand
+      });
       replay = verifyOfflineRunReplay(submission.actionLog, {
         seed: submission.seed,
         config: offlineReplayConfigFor(
@@ -387,7 +408,9 @@ export function createPlayerApiHandler({
         });
         return;
       }
-      const submission = validateScoreSubmission(await readJsonBody(request));
+      const submission = validateScoreSubmission(
+        await readJsonBody(request, RUN_REPLAY_LIMITS.maxOfflineBytes)
+      );
       const classroomId = classroomIdFromRequest(request);
       if (
         submission.kind === "replay" &&
@@ -401,7 +424,7 @@ export function createPlayerApiHandler({
           "This Run Replay belongs to a guest or another Explorer."
         );
       }
-      if (enforcementEnabled) {
+      if (enforcementEnabled && submission.kind === "replay") {
         await assertRunGrant(userId, submission, classroomId);
       }
       const run =
@@ -410,7 +433,11 @@ export function createPlayerApiHandler({
           : submission.run;
       const result = await store.submitScore(userId, run, classroomId);
       const verification =
-        submission.kind === "replay" ? "verified-replay-v2" : "casual-v1";
+        submission.kind === "replay"
+          ? result.duplicate
+            ? "existing-entry"
+            : "verified-replay-v2"
+          : "casual-v1";
       await recordAudit(request, {
         actorId: userId,
         action: "score.submit",

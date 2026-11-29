@@ -1,6 +1,8 @@
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import { createOfflineContentPack } from "../server/offline-content-pack.js";
+import { databaseQuestionRevisions } from "../server/player-api.js";
 import { createPlayerApiHandler } from "../server/player-route.js";
 import {
   TrustedReplayContentError,
@@ -77,7 +79,7 @@ function createStore() {
       return { entries: [], globalMaxScore: 0 };
     },
     getClassroomRunGrant: vi.fn(
-      /** @returns {Promise<{ runId: string, labyrinthNumber: number } | null>} */
+      /** @returns {Promise<{ runId: string, labyrinthNumber: number, status: string, levelId: string } | null>} */
       async () => null
     ),
     /**
@@ -94,18 +96,20 @@ function createStore() {
 
 /**
  * @param {Parameters<typeof createPlayerApiHandler>[0]} dependencies
+ * @param {string} path
+ * @param {string} method
  * @param {Record<string, unknown>} body
  * @param {Record<string, string>} [headers]
  */
-async function postScore(dependencies, body, headers = {}) {
+async function sendJsonRequest(dependencies, path, method, body, headers = {}) {
   const handler = createPlayerApiHandler(dependencies);
   const server = createServer((request, response) => handler(request, response, undefined));
   await new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(undefined)));
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Test server did not start.");
   try {
-    const response = await fetch(`http://127.0.0.1:${address.port}/api/scores`, {
-      method: "POST",
+    const response = await fetch(`http://127.0.0.1:${address.port}${path}`, {
+      method,
       headers: { "content-type": "application/json", ...headers },
       body: JSON.stringify(body)
     });
@@ -113,6 +117,15 @@ async function postScore(dependencies, body, headers = {}) {
   } finally {
     await new Promise((resolve) => server.close(() => resolve(undefined)));
   }
+}
+
+/**
+ * @param {Parameters<typeof createPlayerApiHandler>[0]} dependencies
+ * @param {Record<string, unknown>} body
+ * @param {Record<string, string>} [headers]
+ */
+function postScore(dependencies, body, headers = {}) {
+  return sendJsonRequest(dependencies, "/api/scores", "POST", body, headers);
 }
 
 describe("V1 PR 1 score replay (B-04)", () => {
@@ -239,7 +252,7 @@ describe("V1 PR 1 score replay (B-04)", () => {
     }
   });
 
-  it("US-01.6 accepts a body above 16 KiB and refuses one above 512 KiB", async () => {
+  it("US-01.6 accepts a score body above 16 KiB up to 512 KiB while keeping profiles at 16 KiB", async () => {
     const store = createStore();
     const large = await postScore(
       { store, getUserId: () => "user_123" },
@@ -253,6 +266,97 @@ describe("V1 PR 1 score replay (B-04)", () => {
     );
     expect(tooLarge.status).toBe(400);
     expect(tooLarge.body.error).toBe("Request body is too large.");
+
+    const largeProfile = await sendJsonRequest(
+      { store: createStore(), getUserId: () => "user_123" },
+      "/api/profile",
+      "PUT",
+      {
+        username: "Moss Runner",
+        explorerPalette: "teal",
+        playgroundPalette: "daylight",
+        padding: "x".repeat(17 * 1024)
+      }
+    );
+    expect(largeProfile.status).toBe(400);
+    expect(largeProfile.body.error).toBe("Request body is too large.");
+  });
+
+  it("labels duplicate replays as existing-entry instead of verified-replay-v2", async () => {
+    const store = createStore();
+    store.submitScore = async (userId, run, classroomId = null) => {
+      store.submittedRun = { ...run, userId, classroomId };
+      return { entry: { username: "Moss Runner", ...run }, duplicate: true };
+    };
+    const recordAudit = vi.fn(async () => {});
+    const result = await postScore(
+      { store, getUserId: () => "user_123", recordAudit, questionPackFor: goldenPack() },
+      replayBody()
+    );
+
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({ duplicate: true, verification: "existing-entry" });
+    expect(recordAudit).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        after: expect.objectContaining({ duplicate: true, verification: "existing-entry" })
+      })
+    );
+  });
+
+  it("skips database revisions past SMALLINT bounds and resolves them to 400 replay-rejected", async () => {
+    const overSmallint = `database:q1:v32768`;
+    const maxSmallint = `database:q1:v32767`;
+    expect(
+      databaseQuestionRevisions({
+        actions: [
+          { type: "answer-question", questionRevisionId: overSmallint, optionId: "a", elapsedMs: 10 },
+          { type: "answer-question", questionRevisionId: maxSmallint, optionId: "a", elapsedMs: 20 }
+        ]
+      })
+    ).toEqual([{ questionId: "q1", version: 32_767 }]);
+
+    /** @param {string} questionRevisionId */
+    const withRevision = (questionRevisionId) => ({
+      version: 2,
+      actions: /** @type {Record<string, unknown>[]} */ (golden.log.actions).map(
+        (action) =>
+          "questionRevisionId" in action ? { ...action, questionRevisionId } : action
+      )
+    });
+
+    const result = await postScore(
+      { store: createStore(), getUserId: () => "user_123" },
+      replayBody({ actionLog: withRevision(overSmallint) })
+    );
+    expect(result.status).toBe(400);
+    expect(result.body.code).toBe("replay-rejected");
+  });
+
+  it("scopes question packs to the submitted levelId and difficultyBand", async () => {
+    const scoped = createOfflineContentPack("score-replay", [], {
+      levelId: "maze-master",
+      difficultyBand: "foundation"
+    });
+    expect(scoped.questionForRevision("bright-foundation-0")).toBeNull();
+    expect(scoped.questionForRevision("capstone-bright-start-foundation")).toBeNull();
+    expect(scoped.questionForRevision("master-foundation-0")).not.toBeNull();
+
+    const masterLog = {
+      version: 2,
+      actions: /** @type {Record<string, unknown>[]} */ (golden.log.actions).map(
+        (action) =>
+          "questionRevisionId" in action
+            ? { ...action, questionRevisionId: "bright-foundation-0" }
+            : action
+      )
+    };
+    const result = await postScore(
+      { store: createStore(), getUserId: () => "user_123" },
+      replayBody({ levelId: "maze-master", labyrinthNumber: 1, actionLog: masterLog })
+    );
+    expect(result.status).toBe(400);
+    expect(result.body.code).toBe("replay-rejected");
   });
 });
 
@@ -304,7 +408,7 @@ describe("V1 PR 1 Personal Run Grant enforcement (B-31)", () => {
     }
   });
 
-  it("refuses a legacy body with no Run id when enforcement is on", async () => {
+  it("keeps legacy score submissions accepted during PR 1 rollout even when enforcement is on", async () => {
     const store = createStore();
     const result = await postScore(
       {
@@ -316,9 +420,9 @@ describe("V1 PR 1 Personal Run Grant enforcement (B-31)", () => {
       LEGACY_BODY
     );
 
-    expect(result.status).toBe(403);
-    expect(result.body.code).toBe("run-grant-missing");
-    expect(store.submittedRun).toBeNull();
+    expect(result.status).toBe(201);
+    expect(result.body.verification).toBe("casual-v1");
+    expect(store.submittedRun).toMatchObject({ seed: LEGACY_BODY.seed });
   });
 
   it("stores a replay that matches its Personal Run Grant", async () => {
@@ -378,30 +482,44 @@ describe("V1b Classroom Run Grant enforcement (US-01.5)", () => {
     expect(store.submittedRun).toBeNull();
   });
 
-  it("refuses a Classroom Run Grant for another Labyrinth", async () => {
-    const store = createStore();
-    store.getClassroomRunGrant.mockResolvedValue({ runId: RUN_ID, labyrinthNumber: 3 });
-    const result = await postScore(
-      {
-        store,
-        getUserId: () => "user_123",
-        questionPackFor: goldenPack(),
-        enforcementEnabled: true
-      },
-      replayBody(),
-      { "x-echo-maze-classroom-id": CLASSROOM_ID }
-    );
+  it("refuses a Classroom Run Grant for another Labyrinth, another Level, or a defeated Run", async () => {
+    const baseGrant = {
+      runId: RUN_ID,
+      labyrinthNumber: golden.labyrinthNumber,
+      status: "escaped",
+      levelId: golden.levelId
+    };
+    for (const override of [
+      { labyrinthNumber: 3 },
+      { levelId: "maze-master" },
+      { status: "defeated" }
+    ]) {
+      const store = createStore();
+      store.getClassroomRunGrant.mockResolvedValue({ ...baseGrant, ...override });
+      const result = await postScore(
+        {
+          store,
+          getUserId: () => "user_123",
+          questionPackFor: goldenPack(),
+          enforcementEnabled: true
+        },
+        replayBody(),
+        { "x-echo-maze-classroom-id": CLASSROOM_ID }
+      );
 
-    expect(result.status).toBe(403);
-    expect(result.body.code).toBe("run-grant-missing");
-    expect(store.submittedRun).toBeNull();
+      expect(result.status).toBe(403);
+      expect(result.body.code).toBe("run-grant-missing");
+      expect(store.submittedRun).toBeNull();
+    }
   });
 
   it("stores a granted Class Play replay under its Classroom", async () => {
     const store = createStore();
     store.getClassroomRunGrant.mockResolvedValue({
       runId: RUN_ID,
-      labyrinthNumber: golden.labyrinthNumber
+      labyrinthNumber: golden.labyrinthNumber,
+      status: "issued",
+      levelId: golden.levelId
     });
     const result = await postScore(
       {

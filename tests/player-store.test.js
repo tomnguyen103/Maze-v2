@@ -32,7 +32,14 @@ function tenantPool(query) {
 describe("player store", () => {
   it("V1b reads a Classroom Run Grant by Run id inside the tenant context", async () => {
     const query = vi.fn().mockResolvedValue({
-      rows: [{ run_id: "class_run_01J1MOSS", labyrinth_number: 3, status: "escaped" }]
+      rows: [
+        {
+          run_id: "class_run_01J1MOSS",
+          labyrinth_number: 3,
+          status: "escaped",
+          level_id: "trail-scout"
+        }
+      ]
     });
     const pool = tenantPool(query);
     const store = createPlayerStore(pool);
@@ -42,7 +49,8 @@ describe("player store", () => {
     ).resolves.toEqual({
       runId: "class_run_01J1MOSS",
       labyrinthNumber: 3,
-      status: "escaped"
+      status: "escaped",
+      levelId: "trail-scout"
     });
     expect(pool.clientQuery).toHaveBeenCalledWith(
       expect.stringContaining("set_config"),
@@ -50,6 +58,7 @@ describe("player store", () => {
     );
     const [sql, values] = query.mock.calls[0];
     expect(sql).toContain("FROM classroom_run_grants");
+    expect(sql).toContain("INNER JOIN class_expeditions");
     expect(sql).toContain("clerk_user_id = $1");
     expect(sql).toContain("classroom_id = $2");
     expect(sql).toContain("run_id = $3");

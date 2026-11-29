@@ -1782,18 +1782,21 @@ tests/player-route.test.js > player API keeps the leaderboard public without exp
 tests/player-route.test.js > player API requires authentication for profile access
 tests/player-route.test.js > player API submits a bounded escaped run with a server-computed score
 tests/player-score-replay.test.js > V1 PR 1 Personal Run Grant enforcement (B-31) asks for no grant when enforcement is off
+tests/player-score-replay.test.js > V1 PR 1 Personal Run Grant enforcement (B-31) keeps legacy score submissions accepted during PR 1 rollout even when enforcement is on
 tests/player-score-replay.test.js > V1 PR 1 Personal Run Grant enforcement (B-31) refuses a grant that names another seed or Labyrinth
-tests/player-score-replay.test.js > V1 PR 1 Personal Run Grant enforcement (B-31) refuses a legacy body with no Run id when enforcement is on
 tests/player-score-replay.test.js > V1 PR 1 Personal Run Grant enforcement (B-31) refuses a replay with no Personal Run Grant when enforcement is on
 tests/player-score-replay.test.js > V1 PR 1 Personal Run Grant enforcement (B-31) stores a replay that matches its Personal Run Grant
 tests/player-score-replay.test.js > V1 PR 1 score replay (B-04) US-01.1 stores the replayed counts and score, never the client claim
 tests/player-score-replay.test.js > V1 PR 1 score replay (B-04) US-01.3 refuses a Question Revision outside the reviewed pack
 tests/player-score-replay.test.js > V1 PR 1 score replay (B-04) US-01.3 refuses a forged correct answer and stores nothing
-tests/player-score-replay.test.js > V1 PR 1 score replay (B-04) US-01.6 accepts a body above 16 KiB and refuses one above 512 KiB
+tests/player-score-replay.test.js > V1 PR 1 score replay (B-04) US-01.6 accepts a score body above 16 KiB up to 512 KiB while keeping profiles at 16 KiB
 tests/player-score-replay.test.js > V1 PR 1 score replay (B-04) keeps a gap in server content retryable with status 503
+tests/player-score-replay.test.js > V1 PR 1 score replay (B-04) labels duplicate replays as existing-entry instead of verified-replay-v2
 tests/player-score-replay.test.js > V1 PR 1 score replay (B-04) refuses no-op, post-terminal, and non-escaped replays (R-11, R-13, R-14)
+tests/player-score-replay.test.js > V1 PR 1 score replay (B-04) scopes question packs to the submitted levelId and difficultyBand
+tests/player-score-replay.test.js > V1 PR 1 score replay (B-04) skips database revisions past SMALLINT bounds and resolves them to 400 replay-rejected
 tests/player-score-replay.test.js > V1 PR 1 score replay (B-04) treats a guest or foreign replay owner as non-submissible
-tests/player-score-replay.test.js > V1b Classroom Run Grant enforcement (US-01.5) refuses a Classroom Run Grant for another Labyrinth
+tests/player-score-replay.test.js > V1b Classroom Run Grant enforcement (US-01.5) refuses a Classroom Run Grant for another Labyrinth, another Level, or a defeated Run
 tests/player-score-replay.test.js > V1b Classroom Run Grant enforcement (US-01.5) refuses an ungranted Class Play Run and reads the grant in the Classroom
 tests/player-score-replay.test.js > V1b Classroom Run Grant enforcement (US-01.5) stores a granted Class Play replay under its Classroom
 tests/player-state.test.js > player session state keeps a saved profile and clears the first-login requirement

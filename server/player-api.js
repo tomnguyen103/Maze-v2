@@ -154,7 +154,7 @@ const DATABASE_REVISION_PATTERN = /^database:(.+):v([1-9]\d*)$/;
  *
  * @param {unknown} actionLog
  */
-function databaseQuestionRevisions(actionLog) {
+export function databaseQuestionRevisions(actionLog) {
   if (
     !actionLog ||
     typeof actionLog !== "object" ||
@@ -178,7 +178,8 @@ function databaseQuestionRevisions(actionLog) {
       continue;
     }
     const version = Number(match[2]);
-    if (!Number.isSafeInteger(version)) {
+    // PostgreSQL `question_versions.version` is SMALLINT (1..32767).
+    if (!Number.isSafeInteger(version) || version > 32_767) {
       continue;
     }
     const questionId = match[1];
@@ -455,7 +456,7 @@ export function createPlayerApi(env = process.env) {
   const loadQuestionPack = async (
     /** @type {unknown} */ actionLog,
     /** @type {string} */ contentPackHash,
-    /** @type {{ throwOnDatabaseError: boolean }} */ options
+    /** @type {{ throwOnDatabaseError: boolean, scope?: { levelId: string, difficultyBand: string } | null }} */ options
   ) => {
     /** @type {Awaited<ReturnType<typeof questionBankStore.publishedQuestionRevisions>>} */
     let publishedQuestionRevisions = [];
@@ -479,7 +480,8 @@ export function createPlayerApi(env = process.env) {
     }
     return createOfflineContentPack(
       contentPackHash,
-      publishedQuestionRevisions
+      publishedQuestionRevisions,
+      options.scope ?? null
     );
   };
   const offlineSubmissionHandler =
@@ -544,11 +546,11 @@ export function createPlayerApi(env = process.env) {
     accessFor,
     enforcementEnabled: enforcementDecision.enabled,
     getRunGrant: (userId, runId) => accessStore.getRunGrant(userId, runId),
-    questionPackFor: (actionLog) =>
+    questionPackFor: (actionLog, scope) =>
       loadQuestionPack(
         actionLog,
         offlineContinuityConfig?.contentPackHash ?? "score-replay",
-        { throwOnDatabaseError: true }
+        { throwOnDatabaseError: true, scope }
       )
   });
   const dailyHandler = createDailyHandler({

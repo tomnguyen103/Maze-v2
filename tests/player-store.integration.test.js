@@ -242,7 +242,12 @@ describe.runIf(runTenantIntegration)("V1b Classroom Run Grant read on PostgreSQL
       const store = createPlayerStore(runtimePool);
       await expect(
         store.getClassroomRunGrant(studentId, classroomA, runId)
-      ).resolves.toEqual({ runId, labyrinthNumber: 1, status: "escaped" });
+      ).resolves.toEqual({
+        runId,
+        labyrinthNumber: 1,
+        status: "escaped",
+        levelId: "bright-start"
+      });
       // Another Classroom of the same Explorer sees no grant.
       await expect(
         store.getClassroomRunGrant(studentId, classroomB, runId)

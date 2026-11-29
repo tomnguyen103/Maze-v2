@@ -249,11 +249,18 @@ export function createPlayerStore(pool) {
         { explorerId: userId, classroomId },
         async (database) => {
           const result = await database.query(
-            `SELECT run_id, labyrinth_number, status
-             FROM classroom_run_grants
-             WHERE clerk_user_id = $1
-               AND classroom_id = $2
-               AND run_id = $3
+            `SELECT
+               cg.run_id,
+               cg.labyrinth_number,
+               cg.status,
+               ce.level_id
+             FROM classroom_run_grants cg
+             INNER JOIN class_expeditions ce
+               ON ce.id = cg.expedition_id
+              AND ce.classroom_id = cg.classroom_id
+             WHERE cg.clerk_user_id = $1
+               AND cg.classroom_id = $2
+               AND cg.run_id = $3
              LIMIT 1`,
             [userId, classroomId, runId]
           );
@@ -262,7 +269,8 @@ export function createPlayerStore(pool) {
             ? {
                 runId: String(row.run_id),
                 labyrinthNumber: Number(row.labyrinth_number),
-                status: String(row.status)
+                status: String(row.status),
+                levelId: String(row.level_id)
               }
             : null;
         }
