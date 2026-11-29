@@ -1036,4 +1036,68 @@ describe("P2 shell storage, recovery, and access contracts", () => {
     expect(el2.resultRank.textContent).not.toBe("Personal #1");
     expect(el2.resultRank.textContent).toBe("Not in saved records");
   });
+
+  it("tags guest escaped runs with GUEST_REPLAY_OWNER_ID in submitEscapedRun payload (4733483131)", async () => {
+    vi.resetModules();
+    setupP2Dom();
+    const submitEscapedRun = vi.fn(async () => {});
+    vi.doMock("../src/game/shell/player.js", () => ({
+      currentLearningDeckOption: () => ({ deckId: "mixed", revision: "1", label: "Mixed Trail" }),
+      playerController: {
+        getAuthenticatedUserId: () => null,
+        hasAuthenticatedUser: () => false,
+        isAuthenticated: async () => false,
+        submitEscapedRun,
+        updateScore: vi.fn()
+      }
+    }));
+    vi.doMock("../src/game/shell/quest-sync-bridge.js", () => ({
+      applyPendingDeferredCloudQuest: async () => false,
+      loadQuestContinuityController: async () => null,
+      replayPendingQuestSyncEvent: async () => {},
+      saveNextBoundaryLocator: vi.fn()
+    }));
+
+    const { createQuestProgress } = await import("../src/game/quest-progress.js");
+    const { getQuestLevel } = await import("../src/questions/quest-levels.js");
+    const { GUEST_REPLAY_OWNER_ID } = await import("../src/game/storage.js");
+    const { shellState } = await import("../src/game/shell/state.js");
+    const runLoop = await import("../src/game/shell/run-loop.js");
+
+    shellState.currentLevel = getQuestLevel("bright-start");
+    shellState.questProgress = createQuestProgress("bright-start", 1, "quest_guest_test");
+    shellState.currentLabyrinthNumber = 1;
+    shellState.activeRunLocator = {
+      version: 3,
+      runId: "run_guest_escape_1234",
+      pending: false,
+      seed: "GUEST-18",
+      levelId: "bright-start",
+      labyrinthNumber: 1,
+      atlasRegionId: "foundation",
+      rulesetRevision: "classic-v1",
+      questId: "quest_guest_test"
+    };
+    shellState.run = {
+      ...createRun("GUEST-18", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 }),
+      status: "won"
+    };
+    shellState.pendingRunActionLogV2 = {
+      version: 2,
+      actions: [{ type: "move", direction: "right", elapsedMs: 120 }]
+    };
+    shellState.runFinished = true;
+
+    const outcome = await runLoop.persistTerminalOutcome();
+    expect(outcome.kind).toBe("quest");
+    expect(submitEscapedRun).toHaveBeenCalledTimes(1);
+    expect(submitEscapedRun).toHaveBeenCalledWith(
+      expect.objectContaining({
+        runId: "run_guest_escape_1234",
+        replayOwnerId: GUEST_REPLAY_OWNER_ID
+      }),
+      "bright-start",
+      1
+    );
+  });
 });

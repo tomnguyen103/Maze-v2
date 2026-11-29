@@ -2,6 +2,7 @@ import {
   createPlayerApiClient,
   createRunIdempotencyKey
 } from "../src/player/player-client.js";
+import { validateScoreSubmission } from "../server/player-validation.js";
 import {
   applyPlayerPalettes,
   DEFAULT_PLAYER_PROFILE
@@ -780,6 +781,35 @@ describe("player client", () => {
     expect(fetchImpl.mock.calls[2][1]).toEqual(
       expect.objectContaining({ method: "DELETE" })
     );
+  });
+
+  it("rounds fractional elapsedMs in createRunIdempotencyKey to satisfy server IDEMPOTENCY_PATTERN (Engine 1 High)", () => {
+    const key = createRunIdempotencyKey(
+      {
+        seed: "MOSS-WATCH-11",
+        moves: 81,
+        elapsedMs: 92345.67,
+        score: 850,
+        atlasRegionId: "foundation",
+        rulesetRevision: "echo-hush-v1"
+      },
+      "trail-scout",
+      4
+    );
+    expect(key).toMatch(/^[a-zA-Z0-9_-]{8,128}$/);
+    expect(key.endsWith("_81_92346")).toBe(true);
+    expect(() =>
+      validateScoreSubmission({
+        idempotencyKey: key,
+        runId: "access_01J1MOSSWATCH",
+        levelId: "trail-scout",
+        labyrinthNumber: 4,
+        seed: "MOSS-WATCH-11",
+        atlasRegionId: "foundation",
+        rulesetRevision: "echo-hush-v1",
+        actionLog: { version: 2, actions: [] }
+      })
+    ).not.toThrow();
   });
 });
 

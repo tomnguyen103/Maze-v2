@@ -92,11 +92,13 @@ tests/active-run-recovery.test.js > Active Run Recovery clears recovery at the a
 tests/active-run-recovery.test.js > Active Run Recovery clears terminal recovery and selected answer identifiers
 tests/active-run-recovery.test.js > Active Run Recovery clears unknown version safely
 tests/active-run-recovery.test.js > Active Run Recovery compacts a resolved Challenge to outcome-only recovery data
+tests/active-run-recovery.test.js > Active Run Recovery continues in-memory actionLogV2 capture after Recovery stops on 2,048-action or storage limit
 tests/active-run-recovery.test.js > Active Run Recovery enforces the 2,048-action and 256-KiB serialized bounds
 tests/active-run-recovery.test.js > Active Run Recovery fails open when an accepted Question cannot be normalized
 tests/active-run-recovery.test.js > Active Run Recovery fails storage writes safely without blocking current-tab state
 tests/active-run-recovery.test.js > Active Run Recovery ignores blocked and no-op actions without creating false checkpoints
 tests/active-run-recovery.test.js > Active Run Recovery keeps an optional Quest identity bound through recovery
+tests/active-run-recovery.test.js > Active Run Recovery persists and resumes optional actionLogV2 across Campfire Resume through terminal capture (V1 PR 2)
 tests/active-run-recovery.test.js > Active Run Recovery pins the exact reviewed Question and Hint state without a provider
 tests/active-run-recovery.test.js > Active Run Recovery preserves exact Region rules through recovery reconstruction
 tests/active-run-recovery.test.js > Active Run Recovery preserves in-memory terminal replay after storage quota or size limits disable durable recovery (B-75)
@@ -111,9 +113,11 @@ tests/active-run-recovery.test.js > Active Run Recovery removes a partial write 
 tests/active-run-recovery.test.js > Active Run Recovery replays the exact alternating Tide Door phase through terminal state
 tests/active-run-recovery.test.js > Active Run Recovery reports a failed checkpoint deletion instead of claiming it cleared
 tests/active-run-recovery.test.js > Active Run Recovery restores acknowledged movement, Pulse state, and durable elapsed time exactly
+tests/active-run-recovery.test.js > Active Run Recovery resumes pre-V1 logless envelopes without crashing and returns no actionLogV2 at terminal escape
 tests/active-run-recovery.test.js > Active Run Recovery retains Ring Bell, spent state, and Lured outcome in Watch Trail
 tests/active-run-recovery.test.js > Active Run Recovery returns an outcome-only escape Replay with equal terminal facts
 tests/active-run-recovery.test.js > Active Run Recovery scrubs Challenge content when deletion is denied but overwrite works
+tests/active-run-recovery.test.js > Active Run Recovery scrubs envelopes with malformed actionLogV2 payloads
 tests/active-run-recovery.test.js > Active Run Recovery stores only bounded Run identity, canonical actions, and reviewed content
 tests/active-run-recovery.test.js > Active Run Recovery treats a denied global storage getter as unavailable
 tests/admin-access.test.js > resolveAdminAccess confirms an admin mirror against the profile before allowing
@@ -1749,6 +1753,7 @@ tests/player-client.test.js > player client reads and revision-saves Explorer Ac
 tests/player-client.test.js > player client reads the server enforcement flag without waiting for a Clerk token
 tests/player-client.test.js > player client reads, saves, and clears the authenticated learning Journal
 tests/player-client.test.js > player client requests one exact public scoreboard partition
+tests/player-client.test.js > player client rounds fractional elapsedMs in createRunIdempotencyKey to satisfy server IDEMPOTENCY_PATTERN (Engine 1 High)
 tests/player-client.test.js > player client submits an Offline Run without attaching a Classroom scope
 tests/player-client.test.js > player client surfaces the API error message
 tests/player-client.test.js > player client times out while reading a response body
@@ -1765,16 +1770,23 @@ tests/player-controller.test.js > Player Profile dialog does not render a stale 
 tests/player-controller.test.js > Player Profile dialog initializes Clerk before creating authenticated Checkout
 tests/player-controller.test.js > Player Profile dialog initializes Clerk before reading and saving Cloud Quest Progress
 tests/player-controller.test.js > Player Profile dialog keeps Guest Daily submissions casual without calling the verified route
+tests/player-controller.test.js > Player Profile dialog keeps saved profile intact when a slow getProfile resolves null after saveProfile (4733483136)
 tests/player-controller.test.js > Player Profile dialog loads the public Daily board and verifies an authenticated Profile result
 tests/player-controller.test.js > Player Profile dialog re-enables auth and syncs account state when a later cloud call succeeds after initial failure (4732976830)
 tests/player-controller.test.js > Player Profile dialog reads the authenticated allowance status
 tests/player-controller.test.js > Player Profile dialog reads the server-owned enforcement state
+tests/player-controller.test.js > Player Profile dialog rejects guest-tagged escape payload even if Clerk signs in concurrently during submitEscapedRun (4733483131)
 tests/player-controller.test.js > Player Profile dialog reports the initial identity and its explicit sign-out
 tests/player-controller.test.js > Player Profile dialog reports when Clerk removes the active account identity
 tests/player-controller.test.js > Player Profile dialog requires a Player Profile before submitting a verified Daily result
 tests/player-controller.test.js > Player Profile dialog retries a pending authenticated Journal clear after reconnect
-tests/player-controller.test.js > Player Profile dialog submits an escaped Run with its exact Region and ruleset
+tests/player-controller.test.js > Player Profile dialog retries profile sync in ensureClerkAvailable after a transient getProfile failure before submitEscapedRun (Engine 1 Medium)
+tests/player-controller.test.js > Player Profile dialog serializes ensureClerkAvailable with syncAuthenticatedPlayer so authorizeRun and submitEscapedRun never race getProfile
+tests/player-controller.test.js > Player Profile dialog settles signOut without deadlocking when clerkBrowser.signOut awaits onChange (Engine 2 P1)
+tests/player-controller.test.js > Player Profile dialog submits an escaped Run with its runId, actionLog, and replayOwnerId (V1 PR 2)
+tests/player-controller.test.js > Player Profile dialog suppresses /api/scores submission for guest-replay or missing actionLog/runId
 tests/player-controller.test.js > Player Profile dialog warns before signing out when an offline result is unverified
+tests/player-controller.test.js > Player Profile dialog wraps localStorage safely when creating getClassroomId under restricted storage (C3 watch)
 tests/player-route.test.js > player API binds a Class Play Score to the selected Classroom
 tests/player-route.test.js > player API creates and reads the authenticated player's profile
 tests/player-route.test.js > player API does not log raw player-service error details
@@ -2404,6 +2416,7 @@ tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and ac
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts retries loading active-run-recovery after an import rejection (B-74) and surfaces limit reason warnings cleanly (B-75)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts rolls back !previousLocator on denied admission, avoids overwriting mid-await locator/auth changes, and gives feedback on freeRunsRemaining === 1 chunk failure (B-03)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts surfaces localStorage warnings when installCloudQuestProgress has startRecoveredRun === false, scopes resultStandingFor by questId, and survives throwing localStorage across boot modules (Round 1)
+tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts tags guest escaped runs with GUEST_REPLAY_OWNER_ID in submitEscapedRun payload (4733483131)
 tests/shell-p3-audio-copy-atlas.test.js > P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focus falls back to non-disabled controls or canvas when closing #records-dialog from a closed dialog opener (C1 watch item #1)
 tests/shell-p3-audio-copy-atlas.test.js > P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focus gates playEventSound inside eventChanged and strips First Light rewards on fieldNote and ribbon (B-61/A-34, B-63)
 tests/shell-p3-audio-copy-atlas.test.js > P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focus persists sound preference across boots, serializes #sound-toggle double clicks, and announces unavailable audio (B-65, B-66, B-68)

@@ -1,6 +1,12 @@
 import { applyAction, createRun, isCorrectAnswer } from "./game-session.js";
 import { normalizeQuestion } from "../questions/question-contract.js";
 import { getLabyrinthConfig } from "../questions/quest-levels.js";
+import {
+  createRunActionLogV2,
+  RUN_ACTION_LOG_V2_MAX_ACTIONS,
+  RUN_ACTION_LOG_V2_VERSION,
+  tryAppendRunActionV2
+} from "./run-action-log-v2.js";
 import { createTerminalRunReplay } from "./run-replay-contract.js";
 import { normalizeRunRuleset } from "./run-ruleset.js";
 import {
@@ -41,7 +47,8 @@ export const ACTIVE_RUN_RECOVERY_MAX_BYTES = 256 * 1024;
  *   version: 1,
  *   identity: RecoveryIdentity,
  *   actions: RecoveryAction[],
- *   checkpoint: Record<string, unknown> | null
+ *   checkpoint: Record<string, unknown> | null,
+ *   actionLogV2?: ReturnType<typeof createRunActionLogV2> | null
  * }} RecoveryEnvelope
  */
 
@@ -66,6 +73,7 @@ const ENVELOPE_KEYS = [
   "actions",
   "checkpoint"
 ];
+const OPTIONAL_ENVELOPE_KEYS = [...ENVELOPE_KEYS, "actionLogV2"];
 
 /** @param {{ storage?: StorageLike }} [options] */
 export function createActiveRunRecoveryController(options = {}) {
@@ -80,7 +88,33 @@ export function createActiveRunRecoveryController(options = {}) {
   }
   /** @type {RecoveryEnvelope | null} */
   let envelope = null;
+  /** @type {ReturnType<typeof createRunActionLogV2> | null} */
+  let actionLogV2 = null;
+  let actionLogV2Overflowed = false;
   let storageDisabled = false;
+
+  /**
+   * @param {ReturnType<typeof createRun>} previous
+   * @param {Parameters<typeof applyAction>[1]} action
+   * @param {ReturnType<typeof createRun>} next
+   */
+  function appendActionLogV2(previous, action, next) {
+    if (!actionLogV2 || actionLogV2Overflowed) {
+      return;
+    }
+    try {
+      const nextLog = tryAppendRunActionV2(actionLogV2, previous, action, next);
+      if (nextLog) {
+        actionLogV2 = nextLog;
+      } else {
+        actionLogV2 = null;
+        actionLogV2Overflowed = true;
+      }
+    } catch {
+      actionLogV2 = null;
+      actionLogV2Overflowed = true;
+    }
+  }
 
   /**
    * @param {ReturnType<typeof createRun>} previous
@@ -128,6 +162,8 @@ export function createActiveRunRecoveryController(options = {}) {
         actions: [],
         checkpoint: null
       };
+      actionLogV2 = createRunActionLogV2();
+      actionLogV2Overflowed = false;
       if (!storage || (clearStored && !scrubActiveRunRecovery(storage))) {
         storageDisabled = true;
         return { status: "unavailable", reason: "storage" };
@@ -145,6 +181,7 @@ export function createActiveRunRecoveryController(options = {}) {
       if (!envelope) {
         return { status: "inactive" };
       }
+      appendActionLogV2(previous, action, next);
       if (next.status === "won" || next.status === "lost") {
         /** @type {ReturnType<typeof createTerminalRunReplay>} */
         let replay;
@@ -157,16 +194,24 @@ export function createActiveRunRecoveryController(options = {}) {
         } catch {
           replay = null;
         }
+        const terminalActionLogV2 = actionLogV2;
         const cleared = scrubActiveRunRecovery(storage);
         const alreadyDisabled = storageDisabled;
         envelope = null;
+        actionLogV2 = null;
+        actionLogV2Overflowed = false;
         storageDisabled = false;
         return cleared || alreadyDisabled
           ? {
               status: "terminal",
-              ...(replay ? { replay } : {})
+              ...(replay ? { replay } : {}),
+              ...(terminalActionLogV2 ? { actionLogV2: terminalActionLogV2 } : {})
             }
-          : { status: "unavailable", reason: "storage" };
+          : {
+              status: "unavailable",
+              reason: "storage",
+              ...(terminalActionLogV2 ? { actionLogV2: terminalActionLogV2 } : {})
+            };
       }
       if (storageDisabled) {
         appendInMemoryAction(previous, action, next);
@@ -186,7 +231,8 @@ export function createActiveRunRecoveryController(options = {}) {
         candidate = {
           ...envelope,
           actions: appendRecoveryEntry(envelope.actions, entry),
-          checkpoint: checkpointForRun(next)
+          checkpoint: checkpointForRun(next),
+          ...(actionLogV2 ? { actionLogV2 } : {})
         };
         bounds = recoveryPayloadWithinBounds(candidate);
       } catch {
@@ -253,7 +299,14 @@ export function createActiveRunRecoveryController(options = {}) {
           throw new Error(bounds.reason);
         }
         const run = replayEnvelope(normalized);
-        envelope = normalized;
+        actionLogV2 = normalized.actionLogV2 ?? null;
+        actionLogV2Overflowed = false;
+        envelope = {
+          version: normalized.version,
+          identity: normalized.identity,
+          actions: normalized.actions,
+          checkpoint: normalized.checkpoint
+        };
         storageDisabled = false;
         return {
           status: "recovered",
@@ -265,6 +318,8 @@ export function createActiveRunRecoveryController(options = {}) {
       } catch {
         scrubActiveRunRecovery(storage);
         envelope = null;
+        actionLogV2 = null;
+        actionLogV2Overflowed = false;
         return { status: "invalid", reason: "corrupt" };
       }
     },
@@ -272,6 +327,8 @@ export function createActiveRunRecoveryController(options = {}) {
     clear() {
       const cleared = scrubActiveRunRecovery(storage);
       envelope = null;
+      actionLogV2 = null;
+      actionLogV2Overflowed = false;
       storageDisabled = !cleared;
       return cleared
         ? { status: "cleared" }
@@ -669,7 +726,8 @@ function normalizeEnvelope(value) {
   if (
     !value ||
     typeof value !== "object" ||
-    !hasOnlyKeys(value, ENVELOPE_KEYS)
+    (!hasOnlyKeys(value, ENVELOPE_KEYS) &&
+      !hasOnlyKeys(value, OPTIONAL_ENVELOPE_KEYS))
   ) {
     return null;
   }
@@ -690,14 +748,122 @@ function normalizeEnvelope(value) {
   if (actions.some((action) => action === null)) {
     return null;
   }
+  let actionLogV2 = null;
+  if (Object.hasOwn(candidate, "actionLogV2")) {
+    actionLogV2 = normalizeActionLogV2(candidate.actionLogV2);
+    if (!actionLogV2) {
+      return null;
+    }
+  }
   return {
     version: 1,
     identity,
     actions: /** @type {RecoveryAction[]} */ (actions),
     checkpoint: /** @type {Record<string, unknown>} */ (
       candidate.checkpoint
-    )
+    ),
+    ...(actionLogV2 ? { actionLogV2 } : {})
   };
+}
+
+/**
+ * @param {unknown} value
+ * @returns {ReturnType<typeof createRunActionLogV2> | null}
+ */
+function normalizeActionLogV2(value) {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !hasOnlyKeys(value, ["version", "actions"])
+  ) {
+    return null;
+  }
+  const candidate = /** @type {{ version?: unknown, actions?: unknown }} */ (
+    value
+  );
+  if (
+    candidate.version !== RUN_ACTION_LOG_V2_VERSION ||
+    !Array.isArray(candidate.actions) ||
+    candidate.actions.length === 0 ||
+    candidate.actions.length > RUN_ACTION_LOG_V2_MAX_ACTIONS
+  ) {
+    return null;
+  }
+  const entries = [];
+  for (const raw of candidate.actions) {
+    const entry = normalizeActionLogV2Entry(raw);
+    if (!entry) {
+      return null;
+    }
+    entries.push(entry);
+  }
+  return { version: RUN_ACTION_LOG_V2_VERSION, actions: entries };
+}
+
+/**
+ * @param {unknown} value
+ * @returns {import("./run-action-log-v2.js").RunActionV2Entry | null}
+ */
+function normalizeActionLogV2Entry(value) {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+  const candidate = /** @type {Record<string, unknown>} */ (value);
+  const elapsedMs = normalizeElapsed(candidate.elapsedMs);
+  if (elapsedMs === null) {
+    return null;
+  }
+  if (
+    candidate.type === "move" &&
+    hasOnlyKeys(value, ["type", "direction", "elapsedMs"]) &&
+    typeof candidate.direction === "string" &&
+    ["up", "right", "down", "left"].includes(candidate.direction)
+  ) {
+    return {
+      type: "move",
+      direction: /** @type {"up" | "right" | "down" | "left"} */ (
+        candidate.direction
+      ),
+      elapsedMs
+    };
+  }
+  if (
+    (candidate.type === "pulse" || candidate.type === "ring-bell") &&
+    hasOnlyKeys(value, ["type", "elapsedMs"])
+  ) {
+    return { type: candidate.type, elapsedMs };
+  }
+  if (
+    (candidate.type === "reveal-hint" || candidate.type === "skip-question") &&
+    hasOnlyKeys(value, ["type", "questionRevisionId", "elapsedMs"]) &&
+    typeof candidate.questionRevisionId === "string" &&
+    candidate.questionRevisionId.length > 0 &&
+    candidate.questionRevisionId.length <= 256
+  ) {
+    return {
+      type: candidate.type,
+      questionRevisionId: candidate.questionRevisionId,
+      elapsedMs
+    };
+  }
+  if (
+    candidate.type === "answer-question" &&
+    hasOnlyKeys(value, ["type", "questionRevisionId", "optionId", "elapsedMs"]) &&
+    typeof candidate.questionRevisionId === "string" &&
+    candidate.questionRevisionId.length > 0 &&
+    candidate.questionRevisionId.length <= 256 &&
+    typeof candidate.optionId === "string" &&
+    candidate.optionId.length > 0 &&
+    candidate.optionId.length <= 32
+  ) {
+    return {
+      type: "answer-question",
+      questionRevisionId: candidate.questionRevisionId,
+      optionId: candidate.optionId,
+      elapsedMs
+    };
+  }
+  return null;
 }
 
 /**

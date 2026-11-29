@@ -161,6 +161,8 @@ export const shellState = {
   activeRunRecoveryUnavailableReported: false,
   pendingRunReplay:
     /** @type {import("../run-replay-contract.js").RunReplay | null} */ (null),
+  pendingRunActionLogV2:
+    /** @type {import("../run-action-log-v2.js").RunActionLogV2 | null} */ (null),
   latestRunAccess:
     /** @type {{ freeRunsRemaining: number, state: string } | null} */ (null),
   lifetimeReturnConfirmed: false,

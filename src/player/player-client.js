@@ -522,12 +522,13 @@ function classroomDomainFrom(payload) {
  * @param {number} labyrinthNumber
  */
 export function createRunIdempotencyKey(run, levelId, labyrinthNumber) {
+  const elapsedMs = Math.max(0, Math.round(Number(run.elapsedMs) || 0));
   const source = [
     run.seed,
     levelId,
     labyrinthNumber,
     run.moves,
-    run.elapsedMs,
+    elapsedMs,
     run.score,
     ...(run.atlasRegionId && run.rulesetRevision
       ? [run.atlasRegionId, run.rulesetRevision]
@@ -538,7 +539,7 @@ export function createRunIdempotencyKey(run, levelId, labyrinthNumber) {
     hash ^= character.charCodeAt(0);
     hash = Math.imul(hash, 16777619);
   }
-  return `run_${Math.abs(hash).toString(36).padStart(8, "0")}_${run.moves}_${run.elapsedMs}`
+  return `run_${Math.abs(hash).toString(36).padStart(8, "0")}_${run.moves}_${elapsedMs}`
     .toLowerCase()
     .slice(0, 128);
 }

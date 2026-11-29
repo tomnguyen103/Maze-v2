@@ -14,6 +14,8 @@ import { createClerkBrowser } from "./clerk-browser.js";
 import { createLanternJournal } from "../learning/lantern-journal.js";
 import { loadSelectedClassroom } from "../classroom/classroom-selection.js";
 import { hasUnverifiedOfflineResult } from "../game/offline-local-scrub.js";
+import { GUEST_REPLAY_OWNER_ID } from "../game/storage.js";
+import { resolveStorage } from "../game/storage-safe.js";
 
 /**
  * @typedef {{
@@ -87,15 +89,20 @@ export function createPlayerController({
   let authenticationReported = false;
   let reportedUserId = "";
   let leaderboardRefreshId = 0;
+  let profileSaveGeneration = 0;
   const clerkBrowser =
     injectedDependencies?.clerkBrowser ??
     createClerkBrowser({
-      onChange: () => {
-        clerkAvailable = true;
-        return syncAuthenticatedPlayer().then(reportAuthenticationChange);
-      }
+      onChange: () =>
+        runAuthSync(async () => {
+          clerkAvailable = true;
+          await syncAuthenticatedPlayer();
+          reportAuthenticationChange();
+        })
     });
   let clerkAvailable = false;
+  /** @type {Promise<void>} */
+  let authSyncChain = Promise.resolve();
   /** @type {Parameters<typeof reducePlayerState>[0]} */
   let playerState = { ...INITIAL_PLAYER_STATE };
   let score = 0;
@@ -103,8 +110,14 @@ export function createPlayerController({
     injectedDependencies?.client ??
     createPlayerApiClient({
       getToken: clerkBrowser.getToken,
-      getClassroomId: () =>
-        loadSelectedClassroom(globalThis.localStorage, clerkBrowser.user?.id)
+      getClassroomId: () => {
+        const storage = resolveStorage(
+          /** @type {Storage | undefined} */ (undefined)
+        );
+        return storage
+          ? loadSelectedClassroom(storage, clerkBrowser.user?.id)
+          : null;
+      }
     });
   // The Lantern Journal continuity module is the largest non-boot module the
   // game chunk used to carry, so it loads on demand. Every call is queued on
@@ -214,6 +227,7 @@ export function createPlayerController({
     },
     /** @param {{ runId: string, seed: string, levelId: string, labyrinthNumber: number, questId?: string }} run */
     async authorizeRun(run) {
+      await ensureClerkAvailable();
       return client.authorizeRun(run);
     },
     /**
@@ -254,20 +268,33 @@ export function createPlayerController({
     },
     /**
      * @param {{
+     *   runId?: string,
      *   seed: string,
      *   moves: number,
      *   elapsedMs: number,
      *   score: number,
-     *   wardensDefeated: number,
-     *   echoesCollected: number,
+     *   wardensDefeated?: number,
+     *   echoesCollected?: number,
      *   atlasRegionId: string,
-     *   rulesetRevision: string
+     *   rulesetRevision: string,
+     *   replayOwnerId?: string | null,
+     *   actionLog?: import("../game/run-action-log-v2.js").RunActionLogV2 | null
      * }} run
      * @param {string} levelId
      * @param {number} labyrinthNumber
      */
     async submitEscapedRun(run, levelId, labyrinthNumber) {
+      await ensureClerkAvailable();
       if (!clerkBrowser.user || !playerState.profile) {
+        return;
+      }
+      if (
+        !run.runId ||
+        !run.actionLog ||
+        run.replayOwnerId === GUEST_REPLAY_OWNER_ID ||
+        (typeof run.replayOwnerId === "string" &&
+          run.replayOwnerId !== clerkBrowser.user.id)
+      ) {
         return;
       }
       try {
@@ -277,17 +304,14 @@ export function createPlayerController({
             levelId,
             labyrinthNumber
           ),
+          runId: run.runId,
           levelId,
           labyrinthNumber,
           seed: run.seed,
-          wardensDefeated: run.wardensDefeated,
-          echoesCollected: run.echoesCollected,
-          moves: run.moves,
-          elapsedMs: Math.round(run.elapsedMs),
-          score: run.score,
-          escaped: true,
           atlasRegionId: run.atlasRegionId,
-          rulesetRevision: run.rulesetRevision
+          rulesetRevision: run.rulesetRevision,
+          replayOwnerId: clerkBrowser.user.id,
+          actionLog: run.actionLog
         });
         await refreshLeaderboard();
       } catch (error) {
@@ -369,8 +393,10 @@ export function createPlayerController({
         return;
       }
       await clerkBrowser.signOut();
-      await syncAuthenticatedPlayer();
-      reportAuthenticationChange();
+      await runAuthSync(async () => {
+        await syncAuthenticatedPlayer();
+        reportAuthenticationChange();
+      });
       if (elements.dialog.open) {
         elements.dialog.close();
       }
@@ -391,27 +417,54 @@ export function createPlayerController({
     );
   }
 
-  async function ensureClerkAvailable() {
-    const available = await clerkBrowser.initialize();
-    if (available && !clerkAvailable) {
-      clerkAvailable = true;
-      await syncAuthenticatedPlayer();
-      reportAuthenticationChange();
-    }
-    return available;
+  /**
+   * Serializes Clerk availability checks and profile/identity sync so concurrent
+   * Run admissions or score submits never interleave auth or `#player-dialog`.
+   *
+   * @template T
+   * @param {() => Promise<T>} task
+   * @returns {Promise<T>}
+   */
+  function runAuthSync(task) {
+    const next = authSyncChain.then(task, task);
+    authSyncChain = next.then(
+      () => undefined,
+      () => undefined
+    );
+    return next;
   }
 
-  async function initializeClerk() {
-    clerkAvailable = await clerkBrowser.initialize();
-    if (!clerkAvailable) {
-      elements.auth.disabled = true;
-      elements.auth.textContent = "Sign-in unavailable";
-      elements.intro.textContent =
-        "Guest play is ready while account services are unavailable.";
-      return;
-    }
-    await syncAuthenticatedPlayer();
-    reportAuthenticationChange();
+  function ensureClerkAvailable() {
+    return runAuthSync(async () => {
+      const available = await clerkBrowser.initialize();
+      const expectedUserId = clerkBrowser.user?.id ?? "";
+      if (
+        available &&
+        (!clerkAvailable ||
+          playerState.userId !== expectedUserId ||
+          (expectedUserId && !playerState.profile))
+      ) {
+        clerkAvailable = true;
+        await syncAuthenticatedPlayer();
+        reportAuthenticationChange();
+      }
+      return available;
+    });
+  }
+
+  function initializeClerk() {
+    return runAuthSync(async () => {
+      clerkAvailable = await clerkBrowser.initialize();
+      if (!clerkAvailable) {
+        elements.auth.disabled = true;
+        elements.auth.textContent = "Sign-in unavailable";
+        elements.intro.textContent =
+          "Guest play is ready while account services are unavailable.";
+        return;
+      }
+      await syncAuthenticatedPlayer();
+      reportAuthenticationChange();
+    });
   }
 
   /**
@@ -459,28 +512,39 @@ export function createPlayerController({
 
   async function syncAuthenticatedPlayer() {
     const userId = clerkBrowser.user?.id ?? "";
-    if (userId === playerState.userId) {
+    if (
+      userId === playerState.userId &&
+      (!userId || playerState.profile !== null)
+    ) {
       renderAuth();
       return;
     }
-    if (playerState.userId) {
-      await onIdentityEnd();
+    if (userId !== playerState.userId) {
+      if (playerState.userId) {
+        await onIdentityEnd();
+      }
+      playerState = reducePlayerState(playerState, {
+        type: "auth-changed",
+        userId
+      });
+      await withJournalContinuity((continuity) =>
+        continuity.selectUser(userId)
+      ).catch(() => {});
     }
-    playerState = reducePlayerState(playerState, {
-      type: "auth-changed",
-      userId
-    });
-    await withJournalContinuity((continuity) =>
-      continuity.selectUser(userId)
-    ).catch(() => {});
     if (!userId) {
       setPalettes(DEFAULT_PLAYER_PROFILE);
       renderAuth();
       return;
     }
     renderAuth(true);
+    const profileWasRequired = playerState.profileRequired;
+    const startGen = profileSaveGeneration;
     try {
       const result = await client.getProfile();
+      if (profileSaveGeneration !== startGen) {
+        renderAuth();
+        return;
+      }
       playerState = reducePlayerState(playerState, {
         type: "profile-loaded",
         profile: result.profile
@@ -490,10 +554,14 @@ export function createPlayerController({
         fillProfileForm(playerState.profile);
       } else {
         fillProfileForm(DEFAULT_PLAYER_PROFILE);
-        openPlayerDialog();
+        if (!profileWasRequired) {
+          openPlayerDialog();
+        }
       }
     } catch (error) {
-      setFormStatus(errorMessage(error), "error");
+      if (profileSaveGeneration === startGen) {
+        setFormStatus(errorMessage(error), "error");
+      }
     }
     renderAuth();
   }
@@ -532,6 +600,7 @@ export function createPlayerController({
       if (!result.profile) {
         throw new Error("Player service returned an empty profile.");
       }
+      profileSaveGeneration += 1;
       playerState = reducePlayerState(playerState, {
         type: "profile-saved",
         profile: result.profile

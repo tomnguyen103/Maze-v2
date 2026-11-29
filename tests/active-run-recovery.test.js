@@ -1717,4 +1717,134 @@ describe("Active Run Recovery", () => {
     expect(terminalResult.replay.actions).toHaveLength(ACTIVE_RUN_RECOVERY_MAX_ACTIONS);
     expect(terminalResult.replay.actions.at(-1)?.type).toBe("challenge-outcome");
   });
+
+  it("persists and resumes optional actionLogV2 across Campfire Resume through terminal capture (V1 PR 2)", () => {
+    const storage = createMemoryStorage();
+    const writer = createActiveRunRecoveryController({ storage });
+    writer.begin(LOCATOR);
+    let run = reachChallenge(writer);
+    const question = getBundledQuestion({
+      levelId: LOCATOR.levelId,
+      seed: run.seed,
+      wardenId: run.challenge?.wardenId ?? 0,
+      labyrinthNumber: LOCATOR.labyrinthNumber,
+      questionOrdinal: 1
+    });
+    ({ run } = durableTransition(writer, run, {
+      type: "provide-question",
+      question
+    }));
+    ({ run } = durableTransition(writer, run, { type: "reveal-hint" }));
+    durableTransition(writer, run, {
+      type: "answer-question",
+      answerId: question.answerId
+    });
+
+    const storedRaw = storage.getItem(ACTIVE_RUN_RECOVERY_KEY) ?? "";
+    const parsed = JSON.parse(storedRaw);
+    expect(parsed.version).toBe(1);
+    expect(parsed.actionLogV2.version).toBe(2);
+    expect(parsed.actionLogV2.actions.some((/** @type {{ type: string }} */ a) => a.type === "answer-question")).toBe(true);
+    expect(storedRaw).not.toContain(question.prompt);
+
+    const resumed = createActiveRunRecoveryController({ storage });
+    const loaded = resumed.load(LOCATOR);
+    expect(loaded.status).toBe("recovered");
+    if (loaded.status !== "recovered" || !loaded.run) throw new Error("Expected recovered");
+
+    let nextRun = applyAction(loaded.run, { type: "pause" });
+    resumed.record(loaded.run, { type: "pause" }, nextRun);
+    const wonRun = {
+      ...nextRun,
+      moves: nextRun.moves + 1,
+      status: /** @type {const} */ ("won"),
+      score: 600
+    };
+    const terminalResult = resumed.record(
+      nextRun,
+      { type: "move", direction: "right" },
+      wonRun
+    );
+    expect(terminalResult.status).toBe("terminal");
+    if (!("actionLogV2" in terminalResult) || !terminalResult.actionLogV2) {
+      throw new Error("Expected terminal actionLogV2.");
+    }
+    expect(terminalResult.actionLogV2.version).toBe(2);
+    expect(terminalResult.actionLogV2.actions.at(-1)).toMatchObject({
+      type: "move",
+      direction: "right"
+    });
+    expect(storage.getItem(ACTIVE_RUN_RECOVERY_KEY)).toBeNull();
+  });
+
+  it("resumes pre-V1 logless envelopes without crashing and returns no actionLogV2 at terminal escape", () => {
+    const storage = createMemoryStorage();
+    const writer = createActiveRunRecoveryController({ storage });
+    writer.begin(LOCATOR);
+    let run = initialRun();
+    const dir = firstLegalDirection(run);
+    durableTransition(writer, run, { type: "move", direction: dir });
+
+    // Simulate pre-V1 bundle envelope lacking `actionLogV2`.
+    const parsed = JSON.parse(storage.getItem(ACTIVE_RUN_RECOVERY_KEY) ?? "{}");
+    delete parsed.actionLogV2;
+    storage.setItem(ACTIVE_RUN_RECOVERY_KEY, JSON.stringify(parsed));
+
+    const resumed = createActiveRunRecoveryController({ storage });
+    const loaded = resumed.load(LOCATOR);
+    expect(loaded.status).toBe("recovered");
+    if (loaded.status !== "recovered" || !loaded.run) throw new Error("Expected recovered");
+
+    const active = applyAction(loaded.run, { type: "pause" });
+    resumed.record(loaded.run, { type: "pause" }, active);
+    const wonRun = { ...active, moves: active.moves + 1, status: /** @type {const} */ ("won"), score: 200 };
+    const terminal = resumed.record(active, { type: "move", direction: "right" }, wonRun);
+    expect(terminal.status).toBe("terminal");
+    expect("actionLogV2" in terminal ? terminal.actionLogV2 : undefined).toBeUndefined();
+  });
+
+  it("scrubs envelopes with malformed actionLogV2 payloads", () => {
+    const storage = createMemoryStorage();
+    const writer = createActiveRunRecoveryController({ storage });
+    writer.begin(LOCATOR);
+    const run = initialRun();
+    durableTransition(writer, run, { type: "move", direction: firstLegalDirection(run) });
+
+    const parsed = JSON.parse(storage.getItem(ACTIVE_RUN_RECOVERY_KEY) ?? "{}");
+    parsed.actionLogV2 = { version: 99, actions: [] };
+    storage.setItem(ACTIVE_RUN_RECOVERY_KEY, JSON.stringify(parsed));
+
+    const controller = createActiveRunRecoveryController({ storage });
+    expect(controller.load(LOCATOR)).toEqual({ status: "invalid", reason: "corrupt" });
+    expect(storage.getItem(ACTIVE_RUN_RECOVERY_KEY)).toBeNull();
+
+    // Empty actionLogV2 array (`actions.length === 0`) is also rejected and scrubbed.
+    storage.setItem(
+      ACTIVE_RUN_RECOVERY_KEY,
+      JSON.stringify({ ...parsed, actionLogV2: { version: 2, actions: [] } })
+    );
+    expect(controller.load(LOCATOR)).toEqual({ status: "invalid", reason: "corrupt" });
+    expect(storage.getItem(ACTIVE_RUN_RECOVERY_KEY)).toBeNull();
+  });
+
+  it("continues in-memory actionLogV2 capture after Recovery stops on 2,048-action or storage limit", () => {
+    const storage = createMemoryStorage();
+    const controller = createActiveRunRecoveryController({ storage });
+    controller.begin(LOCATOR);
+    let run = initialRun();
+    for (let i = 0; i < ACTIVE_RUN_RECOVERY_MAX_ACTIONS + 1; i += 1) {
+      const next = { ...run, moves: run.moves + 1 };
+      controller.record(run, { type: "move", direction: "right" }, next);
+      run = next;
+    }
+    expect(storage.getItem(ACTIVE_RUN_RECOVERY_KEY)).toBeNull();
+
+    const wonRun = { ...run, moves: run.moves + 1, status: /** @type {const} */ ("won"), score: 500 };
+    const terminal = controller.record(run, { type: "move", direction: "right" }, wonRun);
+    expect(terminal.status).toBe("terminal");
+    if (!("actionLogV2" in terminal) || !terminal.actionLogV2) {
+      throw new Error("Expected in-memory actionLogV2 past recovery limit.");
+    }
+    expect(terminal.actionLogV2.actions).toHaveLength(ACTIVE_RUN_RECOVERY_MAX_ACTIONS + 2);
+  });
 });
