@@ -7,7 +7,10 @@ import {
   createClerkWebhookHandler
 } from "./clerk-webhook-route.js";
 import { dispatch } from "./dispatch.js";
-import { offlineReplayConfigFor } from "./run-replay.js";
+import {
+  TrustedReplayContentError,
+  offlineReplayConfigFor
+} from "./run-replay.js";
 import { setRetryAfter } from "./http-retry.js";
 import { createLazyStripe } from "./stripe-client.js";
 import { createAdminHandler, isAdminPath } from "./admin-route.js";
@@ -151,7 +154,7 @@ const DATABASE_REVISION_PATTERN = /^database:(.+):v([1-9]\d*)$/;
  *
  * @param {unknown} actionLog
  */
-function databaseQuestionRevisions(actionLog) {
+export function databaseQuestionRevisions(actionLog) {
   if (
     !actionLog ||
     typeof actionLog !== "object" ||
@@ -175,7 +178,8 @@ function databaseQuestionRevisions(actionLog) {
       continue;
     }
     const version = Number(match[2]);
-    if (!Number.isSafeInteger(version)) {
+    // PostgreSQL `question_versions.version` is SMALLINT (1..32767).
+    if (!Number.isSafeInteger(version) || version > 32_767) {
       continue;
     }
     const questionId = match[1];
@@ -449,6 +453,37 @@ export function createPlayerApi(env = process.env) {
           assetPackage: offlineContinuityConfig.assetPackage
         })
       : createUnavailableOfflineReceiptHandler();
+  const loadQuestionPack = async (
+    /** @type {unknown} */ actionLog,
+    /** @type {string} */ contentPackHash,
+    /** @type {{ throwOnDatabaseError: boolean, scope?: { levelId: string, difficultyBand: string } | null }} */ options
+  ) => {
+    /** @type {Awaited<ReturnType<typeof questionBankStore.publishedQuestionRevisions>>} */
+    let publishedQuestionRevisions = [];
+    const revisions = databaseQuestionRevisions(actionLog);
+    if (revisions.length > 0) {
+      try {
+        publishedQuestionRevisions =
+          await questionBankStore.publishedQuestionRevisions(revisions);
+      } catch (error) {
+        if (options.throwOnDatabaseError) {
+          throw new TrustedReplayContentError(
+            "Database question revisions could not be loaded.",
+            { cause: error }
+          );
+        }
+        // A database outage cannot make an unbound or guessed card
+        // authoritative. The replay below will reject an exact DB
+        // revision that could not be loaded, while bundled and Deck
+        // content remains available.
+      }
+    }
+    return createOfflineContentPack(
+      contentPackHash,
+      publishedQuestionRevisions,
+      options.scope ?? null
+    );
+  };
   const offlineSubmissionHandler =
     offlineReceiptConfig && offlineContinuityConfig
       ? createOfflineSubmissionHandler({
@@ -474,25 +509,12 @@ export function createPlayerApi(env = process.env) {
                   deviceHash
                 ),
               labyrinthConfigFor: offlineReplayConfigFor,
-              contentPackFor: async (_receipt, actionLog) => {
-                /** @type {Awaited<ReturnType<typeof questionBankStore.publishedQuestionRevisions>>} */
-                let publishedQuestionRevisions = [];
-                try {
-                  publishedQuestionRevisions =
-                    await questionBankStore.publishedQuestionRevisions(
-                      databaseQuestionRevisions(actionLog)
-                    );
-                } catch {
-                  // A database outage cannot make an unbound or guessed card
-                  // authoritative. The replay below will reject an exact DB
-                  // revision that could not be loaded, while bundled and Deck
-                  // content remains available.
-                }
-                return createOfflineContentPack(
+              contentPackFor: async (_receipt, actionLog) =>
+                loadQuestionPack(
+                  actionLog,
                   offlineContinuityConfig.contentPackHash,
-                  publishedQuestionRevisions
-                );
-              },
+                  { throwOnDatabaseError: false }
+                ),
               recordSubmission: (value) =>
                 offlineSubmissionStore.recordSubmission(playerId, value),
               completeSubmission: async (key) => {
@@ -521,7 +543,15 @@ export function createPlayerApi(env = process.env) {
     getUserId,
     recordAudit,
     rateLimit,
-    accessFor
+    accessFor,
+    enforcementEnabled: enforcementDecision.enabled,
+    getRunGrant: (userId, runId) => accessStore.getRunGrant(userId, runId),
+    questionPackFor: (actionLog, scope) =>
+      loadQuestionPack(
+        actionLog,
+        offlineContinuityConfig?.contentPackHash ?? "score-replay",
+        { throwOnDatabaseError: true, scope }
+      )
   });
   const dailyHandler = createDailyHandler({
     store: dailyStore,

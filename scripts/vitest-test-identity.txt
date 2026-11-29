@@ -1781,15 +1781,38 @@ tests/player-route.test.js > player API does not log raw player-service error de
 tests/player-route.test.js > player API keeps the leaderboard public without exposing identity ids
 tests/player-route.test.js > player API requires authentication for profile access
 tests/player-route.test.js > player API submits a bounded escaped run with a server-computed score
+tests/player-score-replay.test.js > V1 PR 1 Personal Run Grant enforcement (B-31) asks for no grant when enforcement is off
+tests/player-score-replay.test.js > V1 PR 1 Personal Run Grant enforcement (B-31) keeps legacy score submissions accepted during PR 1 rollout even when enforcement is on
+tests/player-score-replay.test.js > V1 PR 1 Personal Run Grant enforcement (B-31) refuses a grant that names another seed or Labyrinth
+tests/player-score-replay.test.js > V1 PR 1 Personal Run Grant enforcement (B-31) refuses a replay with no Personal Run Grant when enforcement is on
+tests/player-score-replay.test.js > V1 PR 1 Personal Run Grant enforcement (B-31) stores a replay that matches its Personal Run Grant
+tests/player-score-replay.test.js > V1 PR 1 score replay (B-04) US-01.1 stores the replayed counts and score, never the client claim
+tests/player-score-replay.test.js > V1 PR 1 score replay (B-04) US-01.3 refuses a Question Revision outside the reviewed pack
+tests/player-score-replay.test.js > V1 PR 1 score replay (B-04) US-01.3 refuses a forged correct answer and stores nothing
+tests/player-score-replay.test.js > V1 PR 1 score replay (B-04) US-01.6 accepts a score body above 16 KiB up to 512 KiB while keeping profiles at 16 KiB
+tests/player-score-replay.test.js > V1 PR 1 score replay (B-04) keeps a gap in server content retryable with status 503
+tests/player-score-replay.test.js > V1 PR 1 score replay (B-04) labels duplicate replays as existing-entry instead of verified-replay-v2
+tests/player-score-replay.test.js > V1 PR 1 score replay (B-04) refuses no-op, post-terminal, and non-escaped replays (R-11, R-13, R-14)
+tests/player-score-replay.test.js > V1 PR 1 score replay (B-04) scopes question packs to the submitted levelId and difficultyBand
+tests/player-score-replay.test.js > V1 PR 1 score replay (B-04) skips database revisions past SMALLINT bounds and resolves them to 400 replay-rejected
+tests/player-score-replay.test.js > V1 PR 1 score replay (B-04) treats a guest or foreign replay owner as non-submissible
+tests/player-score-replay.test.js > V1b Classroom Run Grant enforcement (US-01.5) refuses a Classroom Run Grant for another Labyrinth, another Level, or a defeated Run
+tests/player-score-replay.test.js > V1b Classroom Run Grant enforcement (US-01.5) refuses an ungranted Class Play Run and reads the grant in the Classroom
+tests/player-score-replay.test.js > V1b Classroom Run Grant enforcement (US-01.5) stores a granted Class Play replay under its Classroom
 tests/player-state.test.js > player session state keeps a saved profile and clears the first-login requirement
 tests/player-state.test.js > player session state requires first-login profile creation when Clerk has no saved profile
 tests/player-state.test.js > player session state returns to clean guest state on sign out
+tests/player-store.integration.test.js > V1b Classroom Run Grant read on PostgreSQL returns the grant only for its Explorer, Classroom, and Run id under forced RLS [skip]
 tests/player-store.integration.test.js > regional Score Entry migration on PostgreSQL backfills legacy rows and isolates ranking by exact partition [skip]
+tests/player-store.test.js > player store V1b reads a Classroom Run Grant by Run id inside the tenant context
 tests/player-store.test.js > player store inserts an idempotent score and reports whether it was new
 tests/player-store.test.js > player store maps a stored Player Profile without leaking the Clerk id
 tests/player-store.test.js > player store returns one ranked best escaped run per player
 tests/player-store.test.js > player store upserts a Player Profile using the normalized username key
 tests/player-store.test.js > player store writes a Class Play Score only inside synchronized tenant context
+tests/player-validation.test.js > player validation US-01.1 reads the Run Action Log shape without trusting client counts
+tests/player-validation.test.js > player validation US-01.2 caps legacy elapsed time at exactly 4 hours
+tests/player-validation.test.js > player validation keeps the legacy score shape in PR 1 with no Run id
 tests/player-validation.test.js > player validation maps legacy score submissions to Classic Rules
 tests/player-validation.test.js > player validation normalizes a valid profile
 tests/player-validation.test.js > player validation rejects an invalid profile value
@@ -2271,6 +2294,7 @@ tests/run-replay-view.test.js > Run Replay view steps once and starts no timer w
 tests/run-replay-view.test.js > Run Replay view steps, scrubs, restarts, and restores focus from one local timeline
 tests/run-replay-view.test.js > Run Replay view supports keyboard steps without stealing native control keys
 tests/run-replay-view.test.js > Run Replay view tells the renderer to soften the Fangmoor art only for a Bright Start record
+tests/run-replay.test.js > server-authoritative Run replay B-121 classifies a missing trusted Question resolver as retryable server content
 tests/run-replay.test.js > server-authoritative Run replay derives defeat from trusted Questions instead of a claimed encounter result
 tests/run-replay.test.js > server-authoritative Run replay derives one escaped Daily result from the fixed action fixture
 tests/run-replay.test.js > server-authoritative Run replay rejects action-count and encoded-size exhaustion
@@ -2603,6 +2627,7 @@ tests/vitest-gate.test.js > test identity US-03.1: passes when the list matches 
 tests/vitest-gate.test.js > test identity US-03.1: reads the counts from the JSON report
 tests/vitest-gate.test.js > test identity US-03.2: fails a renamed test whose counts are equal
 tests/vitest-gate.test.js > test identity US-03.3: a Funnel Counts describe needs the admin URL only where its guard does
+tests/vitest-gate.test.js > test identity US-03.3: a Player Store describe needs the admin URL only for V1b tenant fixtures
 tests/vitest-gate.test.js > test identity US-03.3: a partly armed run normalizes only the armed lane marks
 tests/vitest-gate.test.js > test identity US-03.3: an armed lane ignores the skip mark of lane files only
 tests/vitest-gate.test.js > test identity US-03.3: arms each lane on its own flag and URLs

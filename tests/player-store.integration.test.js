@@ -1,11 +1,17 @@
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Pool } from "pg";
 import { normalizeDatabaseConnectionString } from "../server/database.js";
+import { processClassroomAuthorityEvent } from "../server/classroom-authority.js";
+import { createClassroomAuthorityStore } from "../server/classroom-authority-store.js";
+import { createPlayerStore } from "../server/player-store.js";
 
 const databaseUrl = process.env.DATABASE_URL ?? "";
+const adminDatabaseUrl = process.env.DATABASE_ADMIN_URL ?? "";
 const runIntegration =
   process.env.RUN_DATABASE_INTEGRATION === "1" && Boolean(databaseUrl);
+const runTenantIntegration = runIntegration && Boolean(adminDatabaseUrl);
 /** @type {Pool | null} */
 let pool = null;
 
@@ -156,6 +162,123 @@ describe.runIf(runIntegration)("regional Score Entry migration on PostgreSQL", (
       await client.query("DROP TABLE IF EXISTS pg_temp.score_entries").catch(() => undefined);
       // A failed run can leave `lock_timeout` set, so the session is dropped.
       client.release(failed);
+    }
+  });
+});
+
+describe.runIf(runTenantIntegration)("V1b Classroom Run Grant read on PostgreSQL", () => {
+  /** @type {Pool | null} */
+  let runtimePool = null;
+  /** @type {Pool | null} */
+  let adminPool = null;
+
+  beforeAll(() => {
+    runtimePool = new Pool({
+      connectionString: normalizeDatabaseConnectionString(databaseUrl),
+      max: 2
+    });
+    adminPool = new Pool({
+      connectionString: normalizeDatabaseConnectionString(adminDatabaseUrl),
+      max: 1
+    });
+  });
+
+  afterAll(async () => {
+    await Promise.all([runtimePool?.end(), adminPool?.end()]);
+  });
+
+  it("returns the grant only for its Explorer, Classroom, and Run id under forced RLS", async () => {
+    if (!runtimePool || !adminPool) throw new Error("Pools were not initialized.");
+    const suffix = randomUUID().replaceAll("-", "");
+    const studentId = `user_v1b_${suffix}`;
+    const peerId = `user_v1bp_${suffix}`;
+    const classroomA = `org_v1ba_${suffix}`;
+    const classroomB = `org_v1bb_${suffix}`;
+    const expeditionId = `exped_v1b_${suffix}`;
+    const runId = `class_run_v1b_${suffix}`.slice(0, 128);
+
+    try {
+      const authorityStore = createClassroomAuthorityStore(runtimePool);
+      let timestamp = 9000;
+      for (const [id, name] of [[classroomA, "V1b Class A"], [classroomB, "V1b Class B"]]) {
+        await processClassroomAuthorityEvent(authorityStore, {
+          eventType: "organization.created",
+          payload: { id, name, occurredAt: timestamp }
+        });
+        timestamp += 1000;
+      }
+      for (const [id, classroomId, userId] of [
+        [`orgmem_v1ba_${suffix}`, classroomA, studentId],
+        [`orgmem_v1bb_${suffix}`, classroomB, studentId],
+        [`orgmem_v1bp_${suffix}`, classroomA, peerId]
+      ]) {
+        await processClassroomAuthorityEvent(authorityStore, {
+          eventType: "organizationMembership.created",
+          payload: { id, classroomId, userId, role: "org:member", occurredAt: timestamp }
+        });
+        timestamp += 1000;
+      }
+      await adminPool.query(
+        `INSERT INTO class_expeditions (
+           id, classroom_id, atlas_region, level_id,
+           learning_deck_id, learning_deck_revision, created_by
+         )
+         VALUES ($1, $2, 1, 'bright-start', 'mixed-trail', $3, $4)`,
+        [
+          expeditionId,
+          classroomA,
+          "deck:mixed-trail:v1:d0647e88de6cbe1dea606b07e468ab92",
+          studentId
+        ]
+      );
+      await adminPool.query(
+        `INSERT INTO classroom_run_grants (
+           expedition_id, classroom_id, clerk_user_id, labyrinth_number, run_id, status
+         )
+         VALUES ($1, $2, $3, 1, $4, 'escaped')`,
+        [expeditionId, classroomA, studentId, runId]
+      );
+
+      const store = createPlayerStore(runtimePool);
+      await expect(
+        store.getClassroomRunGrant(studentId, classroomA, runId)
+      ).resolves.toEqual({
+        runId,
+        labyrinthNumber: 1,
+        status: "escaped",
+        levelId: "bright-start"
+      });
+      // Another Classroom of the same Explorer sees no grant.
+      await expect(
+        store.getClassroomRunGrant(studentId, classroomB, runId)
+      ).resolves.toBeNull();
+      // A peer in the same Classroom cannot read the Explorer's grant.
+      await expect(
+        store.getClassroomRunGrant(peerId, classroomA, runId)
+      ).resolves.toBeNull();
+      // An unknown Run id has no grant.
+      await expect(
+        store.getClassroomRunGrant(studentId, classroomA, `${runId}x`.slice(0, 128))
+      ).resolves.toBeNull();
+
+      const plan = await adminPool.query(
+        `SELECT indexname FROM pg_indexes
+         WHERE tablename = 'classroom_run_grants'
+           AND indexname = 'classroom_run_grants_user_classroom_idx'`
+      );
+      expect(plan.rows).toEqual([
+        { indexname: "classroom_run_grants_user_classroom_idx" }
+      ]);
+    } finally {
+      await adminPool.query("DELETE FROM class_expeditions WHERE id = $1", [expeditionId]).catch(() => {});
+      await adminPool.query(
+        "DELETE FROM player_access WHERE clerk_user_id = ANY($1::TEXT[])",
+        [[studentId, peerId]]
+      ).catch(() => {});
+      await adminPool.query(
+        "DELETE FROM classrooms WHERE id = ANY($1::TEXT[])",
+        [[classroomA, classroomB]]
+      ).catch(() => {});
     }
   });
 });

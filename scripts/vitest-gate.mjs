@@ -160,7 +160,10 @@ export const LANE_RULES = {
       : DATABASE_AND_ADMIN_RULE,
   "tests/learning-journal-store.integration.test.js": DATABASE_RULE,
   "tests/lifetime-confirm-race.integration.test.js": DATABASE_RULE,
-  "tests/player-store.integration.test.js": DATABASE_RULE,
+  "tests/player-store.integration.test.js": (name) =>
+    name.startsWith("V1b Classroom Run Grant read on PostgreSQL")
+      ? DATABASE_AND_ADMIN_RULE
+      : DATABASE_RULE,
   "tests/rbac-store.integration.test.js": DATABASE_RULE
 };
 

@@ -19,6 +19,10 @@ const PLAYGROUND_PALETTES = new Set([
 const USERNAME_PATTERN = /^[\p{L}\p{N} _-]+$/u;
 const SEED_PATTERN = /^[a-z0-9-]{1,32}$/i;
 const IDEMPOTENCY_PATTERN = /^[a-z0-9_-]{12,128}$/i;
+const RUN_ID_PATTERN = /^[a-z0-9_-]{12,128}$/i;
+const OWNER_ID_PATTERN = /^[a-z0-9_-]{1,128}$/i;
+/** The Run Action Log replay limit (`RUN_REPLAY_LIMITS.maxElapsedMs`). */
+const MAX_ELAPSED_MS = 14_400_000;
 
 export class InputError extends Error {}
 
@@ -229,34 +233,13 @@ export function computeRunScore(run) {
 /** @param {unknown} value */
 export function validateScoreInput(value) {
   const input = objectInput(value);
-  if (
-    typeof input.idempotencyKey !== "string" ||
-    !IDEMPOTENCY_PATTERN.test(input.idempotencyKey)
-  ) {
-    throw new InputError("Run idempotency key is not valid.");
-  }
-  if (typeof input.levelId !== "string" || !LEVEL_IDS.has(input.levelId)) {
-    throw new InputError("Quest Level is not supported.");
-  }
-  if (typeof input.seed !== "string" || !SEED_PATTERN.test(input.seed)) {
-    throw new InputError("Run seed is not valid.");
-  }
-  if (input.escaped !== true) {
-    throw new InputError("Only escaped runs can enter the Global Scoreboard.");
-  }
-
-  const labyrinthNumber = boundedInteger(
-    input,
-    "labyrinthNumber",
-    1,
-    20,
-    "Labyrinth"
-  );
+  const header = validateScoreRun(input, () => {
+    if (input.escaped !== true) {
+      throw new InputError("Only escaped runs can enter the Global Scoreboard.");
+    }
+  });
   const run = {
-    idempotencyKey: input.idempotencyKey,
-    levelId: input.levelId,
-    labyrinthNumber,
-    seed: input.seed,
+    ...header,
     wardensDefeated: boundedInteger(
       input,
       "wardensDefeated",
@@ -272,8 +255,101 @@ export function validateScoreInput(value) {
       "Echoes collected"
     ),
     moves: boundedInteger(input, "moves", 1, 100000, "Moves"),
-    elapsedMs: boundedInteger(input, "elapsedMs", 0, 86400000, "Elapsed time"),
-    escaped: true,
+    elapsedMs: boundedInteger(input, "elapsedMs", 0, MAX_ELAPSED_MS, "Elapsed time"),
+    escaped: true
+  };
+  const config = getLabyrinthConfig(run.levelId, run.labyrinthNumber);
+  if (run.echoesCollected !== config.echoCount) {
+    throw new InputError(
+      "Echo count does not match the selected Labyrinth."
+    );
+  }
+  if (run.wardensDefeated > config.wardenCount) {
+    throw new InputError(
+      "Warden count exceeds the selected Labyrinth."
+    );
+  }
+
+  return { ...run, score: computeRunScore(run) };
+}
+
+/**
+ * Reads one `POST /api/scores` body. A body with `actionLog` is a Run Action
+ * Log submission: its counts come from the server replay, so any count it
+ * claims is ignored. A body without one is the legacy shape, which V1 PR 1
+ * still accepts (ADR 0068).
+ *
+ * @param {unknown} value
+ */
+export function validateScoreSubmission(value) {
+  const input = objectInput(value);
+  if (!Object.hasOwn(input, "actionLog")) {
+    return {
+      kind: /** @type {const} */ ("legacy"),
+      runId: null,
+      run: validateScoreInput(input)
+    };
+  }
+  const header = validateScoreRun(input, () => {
+    if (typeof input.runId !== "string" || !RUN_ID_PATTERN.test(input.runId)) {
+      throw new InputError("Run id is not valid.");
+    }
+    if (
+      input.replayOwnerId !== undefined &&
+      (typeof input.replayOwnerId !== "string" ||
+        !OWNER_ID_PATTERN.test(input.replayOwnerId))
+    ) {
+      throw new InputError("Run Replay owner is not valid.");
+    }
+  });
+  return {
+    kind: /** @type {const} */ ("replay"),
+    idempotencyKey: header.idempotencyKey,
+    runId: /** @type {string} */ (input.runId),
+    levelId: header.levelId,
+    labyrinthNumber: header.labyrinthNumber,
+    seed: header.seed,
+    atlasRegionId: header.atlasRegionId,
+    rulesetRevision: header.rulesetRevision,
+    replayOwnerId:
+      typeof input.replayOwnerId === "string" ? input.replayOwnerId : null,
+    actionLog: input.actionLog
+  };
+}
+
+/**
+ * The fields both score shapes share: Run identity and its scoring partition.
+ *
+ * @param {Record<string, unknown>} input
+ * @param {() => void} checkShape checks that run after the Quest Level and seed
+ */
+function validateScoreRun(input, checkShape) {
+  if (
+    typeof input.idempotencyKey !== "string" ||
+    !IDEMPOTENCY_PATTERN.test(input.idempotencyKey)
+  ) {
+    throw new InputError("Run idempotency key is not valid.");
+  }
+  if (typeof input.levelId !== "string" || !LEVEL_IDS.has(input.levelId)) {
+    throw new InputError("Quest Level is not supported.");
+  }
+  if (typeof input.seed !== "string" || !SEED_PATTERN.test(input.seed)) {
+    throw new InputError("Run seed is not valid.");
+  }
+  checkShape();
+
+  const labyrinthNumber = boundedInteger(
+    input,
+    "labyrinthNumber",
+    1,
+    20,
+    "Labyrinth"
+  );
+  const run = {
+    idempotencyKey: input.idempotencyKey,
+    levelId: input.levelId,
+    labyrinthNumber,
+    seed: input.seed,
     ...validateScorePartition({
       atlasRegionId: input.atlasRegionId,
       rulesetRevision: input.rulesetRevision,
@@ -293,19 +369,7 @@ export function validateScoreInput(value) {
       "Score Region and ruleset do not match the selected Labyrinth."
     );
   }
-  const config = getLabyrinthConfig(run.levelId, run.labyrinthNumber);
-  if (run.echoesCollected !== config.echoCount) {
-    throw new InputError(
-      "Echo count does not match the selected Labyrinth."
-    );
-  }
-  if (run.wardensDefeated > config.wardenCount) {
-    throw new InputError(
-      "Warden count exceeds the selected Labyrinth."
-    );
-  }
-
-  return { ...run, score: computeRunScore(run) };
+  return run;
 }
 
 /** @param {{ atlasRegionId?: unknown, rulesetRevision?: unknown, labyrinthNumber?: number }} input */

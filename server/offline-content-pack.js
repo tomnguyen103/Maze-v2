@@ -34,11 +34,27 @@ const BANDS = Object.freeze({
  *
  * @param {string} hash
  * @param {(WardenQuestion | PublishedQuestionRevision)[]} [publishedQuestions]
+ * @param {{ levelId: string, difficultyBand: string } | null} [scope]
  */
-export function createOfflineContentPack(hash, publishedQuestions = []) {
+export function createOfflineContentPack(
+  hash,
+  publishedQuestions = [],
+  scope = null
+) {
+  /**
+   * @param {string} levelId
+   * @param {string} difficultyBand
+   */
+  const matchesScope = (levelId, difficultyBand) =>
+    !scope ||
+    (levelId === scope.levelId && difficultyBand === scope.difficultyBand);
+
   const exactQuestions = new Map();
   for (const revision of getPublishedLearningDeckRevisions()) {
     for (const region of revision.regions) {
+      if (!matchesScope(region.levelId, region.bandId)) {
+        continue;
+      }
       for (const question of [
         ...region.normalQuestions,
         region.capstoneQuestion
@@ -48,6 +64,13 @@ export function createOfflineContentPack(hash, publishedQuestions = []) {
     }
   }
   for (const record of publishedQuestions) {
+    if (
+      isPublishedQuestionRevision(record)
+        ? !matchesScope(record.levelId, record.difficultyBand)
+        : Boolean(scope && record?.difficultyBand !== scope.difficultyBand)
+    ) {
+      continue;
+    }
     const question = questionFromRecord(record);
     indexQuestion(exactQuestions, question);
   }
@@ -71,6 +94,9 @@ export function createOfflineContentPack(hash, publishedQuestions = []) {
           revisionId
         );
       if (capstone) {
+        if (!matchesScope(capstone[1], capstone[2])) {
+          return null;
+        }
         return bundledQuestion(
           /** @type {"bright-start" | "trail-scout" | "maze-master"} */ (
             capstone[1]
@@ -85,6 +111,9 @@ export function createOfflineContentPack(hash, publishedQuestions = []) {
           revisionId
         );
       if (questIICapstone) {
+        if (!matchesScope(questIICapstone[2], questIICapstone[3])) {
+          return null;
+        }
         return bundledQuestion(
           /** @type {"bright-start" | "trail-scout" | "maze-master"} */ (
             questIICapstone[2]
@@ -101,6 +130,9 @@ export function createOfflineContentPack(hash, publishedQuestions = []) {
           revisionId
         );
       if (questIIGenerated) {
+        if (!matchesScope(questIIGenerated[2], questIIGenerated[3])) {
+          return null;
+        }
         return bundledQuestion(
           /** @type {"bright-start" | "trail-scout" | "maze-master"} */ (
             questIIGenerated[2]
@@ -125,6 +157,9 @@ export function createOfflineContentPack(hash, publishedQuestions = []) {
       }
       const level =
         LEVELS[/** @type {keyof typeof LEVELS} */ (generatedMatch[1])];
+      if (!matchesScope(level, generatedMatch[2])) {
+        return null;
+      }
       const labyrinthNumber =
         BANDS[/** @type {keyof typeof BANDS} */ (generatedMatch[2])];
       return bundledQuestion(

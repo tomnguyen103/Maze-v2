@@ -3,6 +3,7 @@ import { getDailyQuestion } from "../src/game/daily-labyrinth.js";
 import {
   ReplayInputError,
   RUN_REPLAY_LIMITS,
+  TrustedReplayContentError,
   verifyRunReplay
 } from "../server/run-replay.js";
 import {
@@ -144,5 +145,20 @@ describe("server-authoritative Run replay", () => {
         ]
       })
     ).toThrow(/too large/i);
+  });
+
+  it("B-121 classifies a missing trusted Question resolver as retryable server content", () => {
+    let thrown;
+    try {
+      verifyRunReplay(dailyWinningLog(), {
+        seed: DAILY_REPLAY_FIXTURE.seed,
+        config: DAILY_REPLAY_CONFIG
+      });
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(TrustedReplayContentError);
+    expect(thrown).not.toBeInstanceOf(ReplayInputError);
   });
 });

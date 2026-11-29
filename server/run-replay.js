@@ -129,7 +129,10 @@ export function verifyRunReplay(value, trusted) {
 
     if (run.status === "challenge" && !run.challenge?.question) {
       if (!trusted.questionFor) {
-        throw new Error("Replay needs a trusted Question resolver.");
+        // A missing resolver is our wiring, not the submitter's log (B-121).
+        throw new TrustedReplayContentError(
+          "Replay needs a trusted Question resolver."
+        );
       }
       const question = trusted.questionFor(questionIndex, { run });
       questionIndex += 1;
