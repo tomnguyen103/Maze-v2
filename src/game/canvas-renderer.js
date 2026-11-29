@@ -152,6 +152,10 @@ export function createCanvasRenderer(
     }
   }
 
+  let lastTokenFingerprint = "";
+  /** @type {HTMLSpanElement | null} */
+  let colorProbe = null;
+
   /** @param {GameRun} run */
   function render(run) {
     if (destroyed) return;
@@ -160,6 +164,7 @@ export function createCanvasRenderer(
     if (paletteStale) {
       palette = readPalette();
       paletteStale = false;
+      lastTokenFingerprint = tokenFingerprintOf(palette);
     }
     // The play board CSS reads both for its tile floor; the Run Replay canvas ignores them.
     canvas.style.setProperty("--board-size", String(run.labyrinth.length));
@@ -1222,9 +1227,6 @@ export function createCanvasRenderer(
   }
 
   // A scheme or theme change moves the tokens; the cached chart and Fog layers hold the old colours.
-  let lastTokenFingerprint = "";
-  /** @type {HTMLSpanElement | null} */
-  let colorProbe = null;
   /** @param {string} value */
   function resolveColorToken(value) {
     if (!colorProbe || !colorProbe.isConnected) {
@@ -1256,7 +1258,6 @@ export function createCanvasRenderer(
     if (!lastRun || !canvas.isConnected || !canvas.getClientRects().length) return;
     try {
       render(lastRun);
-      lastTokenFingerprint = tokenFingerprintOf(palette);
     } catch (error) {
       // A listener has no caller to catch this, so the console gets the token name.
       console.error("Echo Maze board repaint failed.", error);

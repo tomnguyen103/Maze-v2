@@ -3160,19 +3160,20 @@ describe("M1 S3 theme repaints", () => {
         return styles;
       });
     try {
+      document.body.style.setProperty("--color-fog", "Canvas");
       const { context, renderer } = stubCanvas();
       renderer.render(board({}));
       const afterBoot = context.clearRect.mock.calls.length;
-
-      document.body.style.setProperty("--color-fog", "Canvas");
-      window.dispatchEvent(new Event("focus"));
-      expect(context.clearRect.mock.calls.length).toBe(afterBoot + 1);
       expect(document.querySelectorAll('span[hidden][aria-hidden="true"]')).toHaveLength(1);
 
       window.dispatchEvent(new Event("focus"));
-      expect(context.clearRect.mock.calls.length).toBe(afterBoot + 1);
+      expect(context.clearRect.mock.calls.length).toBe(afterBoot);
 
       resolvedCanvas = "rgb(16, 16, 16)";
+      window.dispatchEvent(new Event("focus"));
+      expect(context.clearRect.mock.calls.length).toBe(afterBoot + 1);
+
+      resolvedCanvas = "rgb(32, 32, 32)";
       window.dispatchEvent(new Event("focus"));
       expect(context.clearRect.mock.calls.length).toBe(afterBoot + 2);
 
