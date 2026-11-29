@@ -1,5 +1,6 @@
 import { getBundledQuestion } from "../questions/question-bank.js";
 import { compareKeys } from "./compare-keys.js";
+import { resolveStorage } from "./storage-safe.js";
 
 const DAILY_RECORDS_KEY = "echo-maze:daily-records:v1";
 const DAILY_RECORD_LIMIT = 31;
@@ -109,8 +110,8 @@ export function isDailyCurrent(daily, now = new Date()) {
  * @param {StorageLike | undefined} [storage]
  * @returns {DailyRecord | null}
  */
-export function loadDailyRecord(date, storage = globalThis.localStorage) {
-  return loadDailyRecords(storage).find((record) => record.date === date) ?? null;
+export function loadDailyRecord(date, storage) {
+  return loadDailyRecords(resolveStorage(storage)).find((record) => record.date === date) ?? null;
 }
 
 /**
@@ -119,11 +120,7 @@ export function loadDailyRecord(date, storage = globalThis.localStorage) {
  * @param {StorageLike | undefined} [storage]
  * @returns {{ record: DailyRecord, persisted: boolean }}
  */
-export function saveDailyResult(
-  daily,
-  result,
-  storage = globalThis.localStorage
-) {
+export function saveDailyResult(daily, result, storage) {
   const canonical = createDailyContract(daily.date);
   if (
     daily.version !== canonical.version ||
@@ -141,7 +138,8 @@ export function saveDailyResult(
     throw new Error("Cannot save an invalid Daily result.");
   }
 
-  const records = loadDailyRecords(storage);
+  const resolvedStorage = resolveStorage(storage);
+  const records = loadDailyRecords(resolvedStorage);
   const current = records.find((record) => record.date === daily.date) ?? null;
   const escaped = result.outcome === "escaped";
   const improvesBest =
@@ -168,18 +166,18 @@ export function saveDailyResult(
     .sort((left, right) => compareKeys(right.date, left.date))
     .slice(0, DAILY_RECORD_LIMIT);
 
-  if (!storage) {
+  if (!resolvedStorage) {
     return { record: next, persisted: false };
   }
   try {
-    storage.setItem(DAILY_RECORDS_KEY, JSON.stringify(updated));
+    resolvedStorage.setItem(DAILY_RECORDS_KEY, JSON.stringify(updated));
     return { record: next, persisted: true };
   } catch {
     return { record: next, persisted: false };
   }
 }
 
-/** @param {StorageLike | undefined} storage @returns {DailyRecord[]} */
+/** @param {StorageLike | null | undefined} storage @returns {DailyRecord[]} */
 function loadDailyRecords(storage) {
   if (!storage) {
     return [];

@@ -1576,4 +1576,145 @@ describe("Active Run Recovery", () => {
       /account|analytics|email|username|userId|displayName/i
     );
   });
+
+  it("preserves in-memory terminal replay after storage quota or size limits disable durable recovery (B-75)", () => {
+    const values = new Map();
+    let failWrites = false;
+    const storage = {
+      /** @param {string} key */
+      getItem: (key) => values.get(key) ?? null,
+      /** @param {string} key @param {string} val */
+      setItem: (key, val) => {
+        if (failWrites) {
+          throw Object.assign(new Error("QuotaExceededError"), {
+            name: "QuotaExceededError"
+          });
+        }
+        values.set(key, val);
+      },
+      /** @param {string} key */
+      removeItem: (key) => values.delete(key)
+    };
+    const controller = createActiveRunRecoveryController({ storage });
+    controller.begin(LOCATOR);
+
+    let run = initialRun();
+    const firstDir = firstLegalDirection(run);
+    ({ run } = durableTransition(controller, run, {
+      type: "move",
+      direction: firstDir
+    }));
+
+    failWrites = true;
+    const secondDir = firstLegalDirection(run);
+    const afterQuota = durableTransition(controller, run, {
+      type: "move",
+      direction: secondDir
+    });
+    run = afterQuota.run;
+    expect(afterQuota.result).toEqual({
+      status: "unavailable",
+      reason: "quota"
+    });
+    expect(storage.getItem(ACTIVE_RUN_RECOVERY_KEY)).toBeNull();
+
+    const wonRun = {
+      ...run,
+      status: /** @type {const} */ ("won"),
+      echoes: run.echoes.map((echo) => ({ ...echo, collected: true })),
+      gate: { ...run.gate, open: true, sealed: false },
+      score: 650
+    };
+    const terminalResult = controller.record(
+      run,
+      { type: "move", direction: firstLegalDirection(run) },
+      wonRun
+    );
+    expect(terminalResult.status).toBe("terminal");
+    if (!("replay" in terminalResult) || !terminalResult.replay) {
+      throw new Error("Expected terminal recovery result with replay.");
+    }
+    expect(terminalResult.replay.actions.length).toBeGreaterThanOrEqual(2);
+    expect(terminalResult.replay.terminal.outcome).toBe("escaped");
+  });
+
+  it("allows in-place challenge-outcome replacement at the 2,048-action ceiling when storage is disabled (Round 1)", () => {
+    let failNextWrite = false;
+    const values = new Map();
+    const storage = {
+      /** @param {string} key */
+      getItem: (key) => values.get(key) ?? null,
+      /** @param {string} key @param {string} val */
+      setItem: (key, val) => {
+        if (failNextWrite) {
+          throw Object.assign(new Error("QuotaExceededError"), {
+            name: "QuotaExceededError"
+          });
+        }
+        values.set(key, val);
+      },
+      /** @param {string} key */
+      removeItem: (key) => values.delete(key)
+    };
+    const controller = createActiveRunRecoveryController({ storage });
+    controller.begin(LOCATOR);
+
+    let run = initialRun();
+    // Fill 2,047 moves (leaving 1 slot at index 2047 for provide-question).
+    for (let i = 0; i < ACTIVE_RUN_RECOVERY_MAX_ACTIONS - 1; i += 1) {
+      const next = { ...run, moves: run.moves + 1 };
+      expect(
+        controller.record(run, { type: "move", direction: "right" }, next).status
+      ).toBe("saved");
+      run = next;
+    }
+
+    // Trigger quota failure on action #2048 so storageDisabled becomes true right as provide-question is recorded.
+    const challengeRun = reachChallenge(createActiveRunRecoveryController({ storage: createMemoryStorage() }));
+    const question = getBundledQuestion({
+      levelId: LOCATOR.levelId,
+      seed: challengeRun.seed,
+      wardenId: challengeRun.challenge?.wardenId ?? 0,
+      labyrinthNumber: LOCATOR.labyrinthNumber,
+      questionOrdinal: 2
+    });
+    const askedRun = applyAction(challengeRun, { type: "provide-question", question });
+    failNextWrite = true;
+    const quotaOnAsk = controller.record(
+      challengeRun,
+      { type: "provide-question", question },
+      askedRun
+    );
+    expect(quotaOnAsk.status).toBe("unavailable");
+
+    // Answering the open question at index 2047 replaces provide-question in-place (keeps total = 2048) and survives to terminal replay.
+    const answeredRun = applyAction(askedRun, {
+      type: "answer-question",
+      answerId: question.answerId
+    });
+    controller.record(
+      askedRun,
+      { type: "answer-question", answerId: question.answerId },
+      answeredRun
+    );
+
+    const wonRun = {
+      ...answeredRun,
+      status: /** @type {const} */ ("won"),
+      echoes: answeredRun.echoes.map((echo) => ({ ...echo, collected: true })),
+      gate: { ...answeredRun.gate, open: true, sealed: false },
+      score: 650
+    };
+    const terminalResult = controller.record(
+      answeredRun,
+      { type: "move", direction: "right" },
+      wonRun
+    );
+    expect(terminalResult.status).toBe("terminal");
+    if (!("replay" in terminalResult) || !terminalResult.replay) {
+      throw new Error("Expected terminal recovery result with replay.");
+    }
+    expect(terminalResult.replay.actions).toHaveLength(ACTIVE_RUN_RECOVERY_MAX_ACTIONS);
+    expect(terminalResult.replay.actions.at(-1)?.type).toBe("challenge-outcome");
+  });
 });

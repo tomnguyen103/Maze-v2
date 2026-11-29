@@ -45,6 +45,7 @@ export const shellState = {
   lastTick: 0,
   eventTimer: 0,
   questionRequestKey: "",
+  questionRequestSeq: 0,
   runFinished: false,
   terminalPresentationPending: false,
   hintVisible: false,

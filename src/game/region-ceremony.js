@@ -1,3 +1,5 @@
+import { resolveStorage } from "./storage-safe.js";
+
 const REGION_CEREMONY_STORAGE_KEY = "echo-maze:region-ceremonies:v1";
 
 /**
@@ -16,15 +18,12 @@ const REGION_CEREMONY_STORAGE_KEY = "echo-maze:region-ceremonies:v1";
  * @param {RegionCeremonyStorage} [storage]
  * @returns {"full" | "compact"}
  */
-export function claimRegionCeremony(
-  questId,
-  regionId,
-  storage = globalThis.localStorage
-) {
+export function claimRegionCeremony(questId, regionId, storage) {
+  const resolvedStorage = resolveStorage(storage);
   let seenRegionIds = [];
   try {
     const candidate = JSON.parse(
-      storage.getItem(REGION_CEREMONY_STORAGE_KEY) ?? "null"
+      resolvedStorage?.getItem(REGION_CEREMONY_STORAGE_KEY) ?? "null"
     );
     if (
       candidate &&
@@ -46,7 +45,7 @@ export function claimRegionCeremony(
   }
 
   try {
-    storage.setItem(
+    resolvedStorage?.setItem(
       REGION_CEREMONY_STORAGE_KEY,
       JSON.stringify({
         version: 1,

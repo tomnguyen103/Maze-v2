@@ -1,11 +1,14 @@
+import { resolveStorage } from "./storage-safe.js";
+
 const DEMO_ACCESS_KEY = "echo-maze:demo-access:v1";
 
 /** @typedef {{ getItem: (key: string) => string | null, setItem: (key: string, value: string) => void, removeItem?: (key: string) => void }} DemoAccessStorage */
 
 /** @param {DemoAccessStorage} [storage] */
-export function hasCompletedGuestDemo(storage = globalThis.localStorage) {
+export function hasCompletedGuestDemo(storage) {
+  const resolvedStorage = resolveStorage(storage);
   try {
-    const value = storage.getItem(DEMO_ACCESS_KEY);
+    const value = resolvedStorage?.getItem(DEMO_ACCESS_KEY);
     if (!value) {
       return false;
     }
@@ -22,29 +25,25 @@ export function hasCompletedGuestDemo(storage = globalThis.localStorage) {
 }
 
 /** @param {boolean} authenticated @param {DemoAccessStorage} [storage] */
-export function requiresDemoAccount(
-  authenticated,
-  storage = globalThis.localStorage
-) {
+export function requiresDemoAccount(authenticated, storage) {
   return !authenticated && hasCompletedGuestDemo(storage);
 }
 
 /** @param {DemoAccessStorage} [storage] */
-export function markGuestDemoComplete(storage = globalThis.localStorage) {
-  saveGuestDemoRecord(storage, false);
+export function markGuestDemoComplete(storage) {
+  saveGuestDemoRecord(resolveStorage(storage), false);
 }
 
 /** @param {DemoAccessStorage} [storage] */
-export function markGuestDemoPendingAuthentication(
-  storage = globalThis.localStorage
-) {
-  saveGuestDemoRecord(storage, true);
+export function markGuestDemoPendingAuthentication(storage) {
+  saveGuestDemoRecord(resolveStorage(storage), true);
 }
 
 /** @param {DemoAccessStorage} [storage] */
-export function clearPendingGuestDemo(storage = globalThis.localStorage) {
+export function clearPendingGuestDemo(storage) {
+  const resolvedStorage = resolveStorage(storage);
   try {
-    const value = storage.getItem(DEMO_ACCESS_KEY);
+    const value = resolvedStorage?.getItem(DEMO_ACCESS_KEY);
     if (!value) {
       return;
     }
@@ -56,17 +55,17 @@ export function clearPendingGuestDemo(storage = globalThis.localStorage) {
       /** @type {{ completed?: unknown, pendingAuthentication?: unknown }} */ (record).completed === true &&
       /** @type {{ pendingAuthentication?: unknown }} */ (record).pendingAuthentication === true
     ) {
-      storage.removeItem?.(DEMO_ACCESS_KEY);
+      resolvedStorage?.removeItem?.(DEMO_ACCESS_KEY);
     }
   } catch {
     // Storage failures must not break the guest completion flow.
   }
 }
 
-/** @param {DemoAccessStorage} storage @param {boolean} pendingAuthentication */
+/** @param {DemoAccessStorage | null | undefined} storage @param {boolean} pendingAuthentication */
 function saveGuestDemoRecord(storage, pendingAuthentication) {
   try {
-    storage.setItem(
+    storage?.setItem(
       DEMO_ACCESS_KEY,
       JSON.stringify({
         version: 1,

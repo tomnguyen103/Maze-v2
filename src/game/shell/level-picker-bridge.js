@@ -12,7 +12,8 @@ import {
   lazyShellView,
   loadShellWithFeedback,
   openDialog,
-  updateInterface
+  updateInterface,
+  warnStorageSaveFailed
 } from "./hud.js";
 import { beginActiveRunRecovery } from "./offline.js";
 import { learningDeckForNewQuest } from "./player.js";
@@ -80,7 +81,8 @@ const createLoadedLevelPickerShell = (
     loadQuestContinuityController,
     openDialog,
     closeDialogs,
-    announce
+    announce,
+    warnStorageSaveFailed
   });
 
 const loadLevelPickerShell = lazyShellView(

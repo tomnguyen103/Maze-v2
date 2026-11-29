@@ -50,6 +50,7 @@ import {
   addStory,
   announce,
   closeDialogs,
+  formatStorageSaveWarning,
   showEvent,
   updateInterface
 } from "./hud.js";
@@ -156,10 +157,20 @@ async function startRun(locator, daily = null, recoveredRun = null, extraAnnounc
   shellState.runActionLog = createRunActionLog();
   shellState.runActionLogOverflowed = false;
   shellState.pendingRunReplay = null;
+  let storageStartWarning = "";
   if (!daily && !recoveredRun) {
     const fingerprint = labyrinthFingerprint(shellState.run);
     if (!shellState.questProgress.usedMapFingerprints.includes(fingerprint)) {
-      shellState.questProgress = saveQuestProgress(rememberMap(shellState.questProgress, fingerprint));
+      const questSave = saveQuestProgress(
+        rememberMap(shellState.questProgress, fingerprint)
+      );
+      shellState.questProgress = questSave.progress;
+      if (!questSave.saved) {
+        storageStartWarning = formatStorageSaveWarning(
+          questSave.reason,
+          "Quest progress"
+        );
+      }
     }
     shellState.activeRunLocator = saveActiveRunLocator({
       ...locator,
@@ -219,6 +230,10 @@ async function startRun(locator, daily = null, recoveredRun = null, extraAnnounc
     shellState.lifetimeReturnConfirmed = false;
     announcements.push("Lifetime access unlocked. Your saved Run is ready.");
     showEvent("Lifetime access unlocked. Your saved Run is ready.");
+  }
+  if (storageStartWarning) {
+    announcements.push(storageStartWarning);
+    showEvent(storageStartWarning);
   }
   for (const extra of extraAnnouncements) {
     if (extra) {
@@ -662,7 +677,11 @@ function transition(action) {
   updateInterface();
   runLoopDeps.syncChallengeDialog();
   if (recoveryWarning) {
-    reportActiveRunRecoveryUnavailable(false, actionAnnouncement);
+    reportActiveRunRecoveryUnavailable(
+      false,
+      actionAnnouncement,
+      recoveryResult?.reason ?? ""
+    );
   }
   if (
     recoveryResult?.status === "terminal" &&
@@ -773,7 +792,7 @@ function persistTerminalOutcome() {
       return /** @type {const} */ ({ kind: "stale", run: currentRun, won });
     }
     const replayToSave = shellState.pendingRunReplay;
-    shellState.runRecords = saveRunRecord(
+    const recordSave = saveRunRecord(
       {
         elapsedMs: currentRun.elapsedMs,
         moves: currentRun.moves,
@@ -796,8 +815,11 @@ function persistTerminalOutcome() {
       undefined,
       runReplayOwnerId ?? undefined
     );
+    shellState.runRecords = recordSave.records;
     shellState.pendingRunReplay = null;
     shellState.bestEscapeRecord = bestEscape(shellState.runRecords);
+    /** @type {ReturnType<typeof saveQuestProgress> | null} */
+    let questSave = null;
     if (!wasOffline) {
       if (won) {
         void playerController.submitEscapedRun(
@@ -814,11 +836,26 @@ function persistTerminalOutcome() {
           finishedLevel.id,
           finishedLabyrinthNumber
         );
-        shellState.questProgress = saveQuestProgress(advanceQuest(currentProgress));
+        questSave = saveQuestProgress(advanceQuest(currentProgress));
+        shellState.questProgress = questSave.progress;
       } else {
         shellState.activeRunLocator = null;
         clearActiveRunLocator();
       }
+    }
+    let storageWarning = "";
+    if (!recordSave.saved || (questSave && !questSave.saved)) {
+      const failedSubject =
+        !recordSave.saved && questSave && !questSave.saved
+          ? "Your Run Record and Quest progress"
+          : !recordSave.saved
+            ? "Your Run Record"
+            : "Your Quest progress";
+      const reason =
+        recordSave.reason === "quota" || questSave?.reason === "quota"
+          ? "quota"
+          : "storage";
+      storageWarning = formatStorageSaveWarning(reason, failedSubject);
     }
     if (!playerController.hasAuthenticatedUser()) {
       markGuestDemoPendingAuthentication();
@@ -866,7 +903,8 @@ function persistTerminalOutcome() {
       labyrinthNumber: finishedLabyrinthNumber,
       echoesCollected,
       regionTheme: activeRegionTheme(),
-      oneFreeRunRemaining
+      oneFreeRunRemaining,
+      ...(storageWarning ? { storageWarning } : {})
     });
   })();
   shellState.terminalOutcomePromise = persisting.catch((error) => {

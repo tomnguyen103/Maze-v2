@@ -30,6 +30,7 @@ import { getQuestLevel } from "../../questions/quest-levels.js";
  *   updateInterface: () => void,
  *   announce: (message: string) => void,
  *   showEvent: (message: string) => void,
+ *   warnStorageSaveFailed?: (reason: "quota" | "storage" | "invalid" | undefined, subject?: string) => void,
  *   startFreshRun: () => Promise<unknown>,
  *   saveNextBoundaryLocator: () => void,
  *   loadQuestContinuityController: () => Promise<any>
@@ -65,6 +66,7 @@ export function createQuestSyncShell(deps) {
     updateInterface,
     announce,
     showEvent,
+    warnStorageSaveFailed,
     startFreshRun,
     saveNextBoundaryLocator,
     loadQuestContinuityController
@@ -167,13 +169,17 @@ export function createQuestSyncShell(deps) {
    * @param {boolean} [startRecoveredRun]
    */
   function installCloudQuestProgress(progress, startRecoveredRun = true) {
-    const saved = saveQuestProgress(progress);
+    const questSave = saveQuestProgress(progress);
+    const saved = questSave.progress;
     setQuestProgress(saved);
     setCurrentLevel(getQuestLevel(saved.levelId));
     setCurrentLabyrinthNumber(saved.labyrinthNumber);
     setMustChooseLevel(false);
 
     if (!startRecoveredRun) {
+      if (!questSave.saved) {
+        warnStorageSaveFailed?.(questSave.reason, "Cloud Quest local copy");
+      }
       return;
     }
     clearActiveRunLocatorRef();
@@ -186,9 +192,16 @@ export function createQuestSyncShell(deps) {
       updateInterface();
       announce("Cloud Quest restored. Your Echo Atlas is complete.");
       showEvent("Cloud Quest restored. Start a New Quest when ready.");
+      if (!questSave.saved) {
+        warnStorageSaveFailed?.(questSave.reason, "Cloud Quest local copy");
+      }
       return;
     }
-    void startFreshRun();
+    void startFreshRun().finally(() => {
+      if (!questSave.saved) {
+        warnStorageSaveFailed?.(questSave.reason, "Cloud Quest local copy");
+      }
+    });
   }
 
   /**

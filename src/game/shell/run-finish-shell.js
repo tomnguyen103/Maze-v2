@@ -34,7 +34,8 @@ import {
  *   labyrinthNumber: number,
  *   echoesCollected: number,
  *   regionTheme: any,
- *   oneFreeRunRemaining: boolean
+ *   oneFreeRunRemaining: boolean,
+ *   storageWarning?: string
  * }} PersistedTerminalOutcome
  * @typedef {{
  *   elements: Record<string, any>,
@@ -96,8 +97,9 @@ export function createRunFinishShell(deps) {
    * @param {any} run
    * @param {string} levelId
    * @param {number} labyrinthNumber
+   * @param {string} [questId]
    */
-  function resultStandingFor(run, levelId, labyrinthNumber) {
+  function resultStandingFor(run, levelId, labyrinthNumber, questId) {
     const runRecords = getRunRecords();
     const index = runRecords.findIndex(
       (record) =>
@@ -106,10 +108,11 @@ export function createRunFinishShell(deps) {
         (record.labyrinthNumber ?? 1) === labyrinthNumber &&
         (record.atlasRegionId ?? run.ruleset.atlasRegionId) ===
           run.ruleset.atlasRegionId &&
-        (record.rulesetRevision ?? "classic-v1") === run.ruleset.revision
+        (record.rulesetRevision ?? "classic-v1") === run.ruleset.revision &&
+        (!questId || !record.questId || record.questId === questId)
     );
     if (index === -1) {
-      return "Outside top 5";
+      return "Not in saved records";
     }
 
     const record = runRecords[index];
@@ -257,10 +260,12 @@ export function createRunFinishShell(deps) {
       standing: resultStandingFor(
         persisted.run,
         persisted.levelId,
-        persisted.labyrinthNumber
+        persisted.labyrinthNumber,
+        finishedProgress.questId
       ),
       regionTheme: persisted.regionTheme,
-      oneFreeRunRemaining: persisted.oneFreeRunRemaining
+      oneFreeRunRemaining: persisted.oneFreeRunRemaining,
+      storageWarning: persisted.storageWarning ?? ""
     };
     const displayProgress =
       terminal.progress.questId === terminal.finishedProgress.questId
@@ -347,10 +352,14 @@ export function createRunFinishShell(deps) {
       elements.resultAtlas.textContent =
         "Atlas summary unavailable. Quest progress is saved.";
     }
-    elements.resultAccessNote.hidden = !terminal.oneFreeRunRemaining;
-    elements.resultAccessNote.textContent = elements.resultAccessNote.hidden
-      ? ""
-      : "One free Run remains.";
+    const accessNote = [
+      terminal.storageWarning,
+      terminal.oneFreeRunRemaining ? "One free Run remains." : ""
+    ]
+      .filter(Boolean)
+      .join(" ");
+    elements.resultAccessNote.hidden = !accessNote;
+    elements.resultAccessNote.textContent = accessNote;
     elements.replay.dataset.resultAction = questComplete
       ? "new-quest"
       : won
@@ -398,8 +407,17 @@ export function createRunFinishShell(deps) {
     requestAnimationFrame(() => {
       elements.resultTitle.focus({ preventScroll: true });
     });
+    if (terminal.storageWarning) {
+      showEvent(terminal.storageWarning);
+    }
     announce(
-      `${elements.resultTitle.textContent ?? ""} ${elements.resultSummary.textContent ?? ""}`.trim()
+      [
+        elements.resultTitle.textContent ?? "",
+        elements.resultSummary.textContent ?? "",
+        terminal.storageWarning
+      ]
+        .filter(Boolean)
+        .join(" ")
     );
     if (sigilCeremony) {
       playMotion("ceremonyPopUp", elements.resultDialog);

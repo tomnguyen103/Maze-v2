@@ -46,7 +46,8 @@ import {
 import {
   announce,
   showEvent,
-  updateInterface
+  updateInterface,
+  warnStorageSaveFailed
 } from "./hud.js";
 import { initInput } from "./input.js";
 import {
@@ -209,7 +210,10 @@ function boot(now = () => 0) {
     renderer.render(shellState.run);
   });
 
-  shellState.runRecords = loadRunRecords();
+  shellState.runRecords = loadRunRecords(
+    undefined,
+    playerController.getAuthenticatedUserId()
+  );
   shellState.bestEscapeRecord = bestEscape(shellState.runRecords);
   shellState.lastTick = now();
   shellState.previousAuthUserId = playerController.getAuthenticatedUserId();
@@ -227,12 +231,15 @@ function boot(now = () => 0) {
     shellState.mustChooseLevel &&
     !shellState.demoAccessPending &&
     shouldOfferFirstLight();
+  /** @type {ReturnType<typeof saveQuestProgress> | null} */
+  let bootQuestSave = null;
   if (
     shellState.dailyRequest.status === "none" &&
     !shellState.mustChooseLevel &&
     !shellState.activeRunLocator?.pending
   ) {
-    shellState.questProgress = saveQuestProgress(shellState.questProgress);
+    bootQuestSave = saveQuestProgress(shellState.questProgress);
+    shellState.questProgress = bootQuestSave.progress;
   }
 
   /** @param {boolean} [skipLifetimeReturn] true after a Lifetime view that never loaded */
@@ -316,7 +323,11 @@ function boot(now = () => 0) {
   initJournalWorkshopListeners();
   initFirstLightAndRecordsListeners();
 
-  const gameReady = initializeRunEntry();
+  const gameReady = initializeRunEntry().then(() => {
+    if (bootQuestSave && !bootQuestSave.saved) {
+      warnStorageSaveFailed(bootQuestSave.reason, "Quest progress");
+    }
+  });
   void gameReady
     .then(() => {
       if (new URL(window.location.href).searchParams.has("atlas")) {

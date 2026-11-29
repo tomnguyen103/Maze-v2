@@ -52,7 +52,9 @@ const DEFAULT_PRACTICE_INTENTION = "explore";
  *   loadQuestContinuityController: (kind?: "initial" | "new-quest" | "terminal" | "online") => Promise<any>,
  *   openDialog: (dialog: HTMLDialogElement) => void,
  *   closeDialogs: (...dialogs: HTMLDialogElement[]) => void,
- *   announce: (message: string) => void
+ *   announce: (message: string) => void,
+ *   showEvent?: (message: string) => void,
+ *   warnStorageSaveFailed?: (reason: "quota" | "storage" | "invalid" | undefined, subject?: string) => void
  * }} LevelPickerShellDependencies
  */
 
@@ -95,7 +97,8 @@ export function createLevelPickerShell(deps) {
     loadQuestContinuityController,
     openDialog,
     closeDialogs,
-    announce
+    announce,
+    warnStorageSaveFailed
   } = deps;
 
   /**
@@ -308,7 +311,8 @@ export function createLevelPickerShell(deps) {
       clearDeferredCloudQuest();
       clearFirstLightHandoff();
     }
-    const savedProgress = saveQuestProgress(nextProgress);
+    const questSave = saveQuestProgress(nextProgress);
+    const savedProgress = questSave.progress;
     setQuestProgress(savedProgress);
     void loadQuestContinuityController("new-quest").then(
       (controller) => controller?.queueBoundary(savedProgress) ?? false
@@ -317,6 +321,9 @@ export function createLevelPickerShell(deps) {
     window.history.replaceState({}, "", "/play");
     await beginActiveRunRecovery(locator);
     await startRun(locator);
+    if (!questSave.saved) {
+      warnStorageSaveFailed?.(questSave.reason, "Quest progress");
+    }
     return true;
   }
 
@@ -366,7 +373,8 @@ export function createLevelPickerShell(deps) {
     if (!(await authorizeRunLocator(locator))) {
       return false;
     }
-    const savedProgress = saveQuestProgress(nextProgress);
+    const questSave = saveQuestProgress(nextProgress);
+    const savedProgress = questSave.progress;
     setQuestProgress(savedProgress);
     void loadQuestContinuityController("new-quest").then(
       (controller) => controller?.queueBoundary(savedProgress) ?? false
@@ -374,6 +382,9 @@ export function createLevelPickerShell(deps) {
     window.history.replaceState({}, "", "/play");
     await beginActiveRunRecovery(locator);
     await startRun(locator);
+    if (!questSave.saved) {
+      warnStorageSaveFailed?.(questSave.reason, "Quest progress");
+    }
     return true;
   }
 
@@ -472,13 +483,11 @@ export function createLevelPickerShell(deps) {
         setMustChooseLevel(false);
         elements.levelDialog.close();
         canvas.focus({ preventScroll: true });
-      } else if (
-        resumeAfterLevelPicker &&
-        !elements.levelDialog.open &&
-        getRun().status === "paused"
-      ) {
-        togglePause?.();
-        if (getRun().status !== "paused") {
+      } else if (resumeAfterLevelPicker && !elements.levelDialog.open) {
+        if (!document.querySelector("dialog[open]") && getRun().status === "paused") {
+          togglePause?.();
+        }
+        if (getRun().status !== "paused" || document.querySelector("dialog[open]")) {
           resumeAfterLevelPicker = false;
         }
       }
@@ -488,10 +497,13 @@ export function createLevelPickerShell(deps) {
   });
   elements.levelDialog.addEventListener("close", () => {
     if (resumeAfterLevelPicker) {
-      if (getRun().status === "paused") {
+      if (
+        getRun().status === "paused" &&
+        !document.querySelector("dialog[open]")
+      ) {
         togglePause?.();
       }
-      if (getRun().status !== "paused") {
+      if (getRun().status !== "paused" || document.querySelector("dialog[open]")) {
         resumeAfterLevelPicker = false;
       }
     }
@@ -515,6 +527,8 @@ export function createLevelPickerShell(deps) {
         elements.pause.focus({ preventScroll: true });
       } else if (!elements.newRun.disabled) {
         elements.newRun.focus({ preventScroll: true });
+      } else {
+        canvas.focus({ preventScroll: true });
       }
     }
   });

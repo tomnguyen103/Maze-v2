@@ -223,8 +223,50 @@ describe("Quest Progress", () => {
       complete: true
     };
 
-    saveQuestProgress(completed, storage);
+    const result = saveQuestProgress(completed, storage);
 
+    expect(result).toEqual({ progress: completed, saved: true });
     expect(loadQuestProgress(storage)).toEqual(completed);
+  });
+
+  it("reports quota or blocked storage status from saveQuestProgress without throwing (B-15, B-18)", () => {
+    const progress = createQuestProgress("trail-scout", 2, "quest_quota_test");
+    const quotaStorage = {
+      getItem: () => null,
+      setItem: () => {
+        throw Object.assign(new Error("QuotaExceededError"), {
+          name: "QuotaExceededError"
+        });
+      }
+    };
+
+    expect(saveQuestProgress(progress, quotaStorage)).toEqual({
+      progress,
+      saved: false,
+      reason: "quota"
+    });
+
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      get() {
+        throw Object.assign(new Error("Access denied"), { name: "SecurityError" });
+      }
+    });
+
+    try {
+      expect(loadQuestProgress()).toBeNull();
+      expect(saveQuestProgress(progress)).toEqual({
+        progress,
+        saved: false,
+        reason: "storage"
+      });
+    } finally {
+      if (descriptor) {
+        Object.defineProperty(globalThis, "localStorage", descriptor);
+      } else {
+        Reflect.deleteProperty(globalThis, "localStorage");
+      }
+    }
   });
 });

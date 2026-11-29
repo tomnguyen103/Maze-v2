@@ -6,7 +6,7 @@ import { normalizeQuestion } from "../../questions/question-contract.js";
 import { activeRegionTheme } from "./audio.js";
 import { ensureDailyShell } from "./daily.js";
 import { canvas, elements } from "./elements.js";
-import { announce, openDialog, updateInterface } from "./hud.js";
+import { announce, openDialog, updateInterface, warnStorageSaveFailed } from "./hud.js";
 import {
   currentLearningDeckOption,
   recordCurrentSkip,
@@ -325,7 +325,36 @@ function hideSkipWarning() {
   elements.skipWarning.hidden = true;
 }
 
+/**
+ * @param {boolean} openedBeforeAwait
+ * @param {{ seed: string, levelId: string, labyrinthNumber: number, wardenId: number, attempt: number }} challengeSnapshot
+ * @param {string} key
+ * @param {number} requestSeq
+ */
+function isStaleChallengeRequest(
+  openedBeforeAwait,
+  challengeSnapshot,
+  key,
+  requestSeq
+) {
+  return (
+    shellState.run.status !== "challenge" ||
+    !shellState.run.challenge ||
+    Boolean(shellState.run.challenge.question) ||
+    (openedBeforeAwait && !elements.challengeDialog.open) ||
+    challengeSnapshot.seed !== shellState.run.seed ||
+    challengeSnapshot.levelId !== shellState.currentLevel.id ||
+    challengeSnapshot.labyrinthNumber !== shellState.currentLabyrinthNumber ||
+    challengeSnapshot.wardenId !== shellState.run.challenge.wardenId ||
+    challengeSnapshot.attempt !== shellState.run.challenge.attempt ||
+    shellState.questionRequestKey !== key ||
+    shellState.questionRequestSeq !== requestSeq ||
+    shellState.offlineContinuityActive
+  );
+}
+
 async function loadChallengeQuestion() {
+  const openedBeforeAwait = elements.challengeDialog.open;
   // Scoped to this Question: re-rendering the dialog must not drop the notice,
   // and the next Question must not repeat it.
   renderMixedTrailNotice("");
@@ -366,6 +395,7 @@ async function loadChallengeQuestion() {
     return;
   }
   shellState.questionRequestKey = key;
+  const requestSeq = ++shellState.questionRequestSeq;
 
   if (shellState.offlineContinuityActive) {
     shellState.offlineContinuityBridgePromise?.then((bridge) =>
@@ -377,6 +407,9 @@ async function loadChallengeQuestion() {
 
   if (shellState.activeDaily) {
     const dailyShell = shellState.loadedDailyShell ?? (await ensureDailyShell());
+    if (isStaleChallengeRequest(openedBeforeAwait, challengeSnapshot, key, requestSeq)) {
+      return;
+    }
     if (!dailyShell) {
       elements.challengeSource.textContent =
         "Daily question service is unavailable. Try again.";
@@ -472,16 +505,7 @@ async function loadChallengeQuestion() {
   }
 
   if (
-    shellState.run.status !== "challenge" ||
-    !shellState.run.challenge ||
-    shellState.run.challenge.question ||
-    challengeSnapshot.seed !== shellState.run.seed ||
-    challengeSnapshot.levelId !== shellState.currentLevel.id ||
-    challengeSnapshot.labyrinthNumber !== shellState.currentLabyrinthNumber ||
-    challengeSnapshot.wardenId !== shellState.run.challenge.wardenId ||
-    challengeSnapshot.attempt !== shellState.run.challenge.attempt ||
-    shellState.questionRequestKey !== key ||
-    shellState.offlineContinuityActive
+    isStaleChallengeRequest(openedBeforeAwait, challengeSnapshot, key, requestSeq)
   ) {
     return;
   }
@@ -492,9 +516,13 @@ async function loadChallengeQuestion() {
     return;
   }
 
-  shellState.questProgress = saveQuestProgress(
+  const questSave = saveQuestProgress(
     rememberQuestion(shellState.questProgress, acceptedQuestion.id, acceptedOrdinal)
   );
+  shellState.questProgress = questSave.progress;
+  if (!questSave.saved) {
+    warnStorageSaveFailed(questSave.reason, "Quest progress");
+  }
 
   elements.challengeSource.textContent = {
     bundled: "A trusty question card is ready."
@@ -533,6 +561,21 @@ function questionRequestIdentifier(request) {
 function initChallengeListeners() {
   elements.challengeDialog.addEventListener("cancel", (event) => {
     event.preventDefault();
+    if (!shellState.run.challenge?.question) {
+      elements.challengeDialog.close();
+    }
+  });
+  elements.challengeDialog.addEventListener("close", () => {
+    if (shellState.run.status === "challenge") {
+      shellState.questionRequestKey = "";
+      shellState.questionRequestSeq += 1;
+      updateInterface();
+      if (!document.querySelector("dialog[open]")) {
+        (!elements.pause.disabled ? elements.pause : canvas).focus({
+          preventScroll: true
+        });
+      }
+    }
   });
   elements.challengeChoices.addEventListener("click", (event) => {
     const recoveryButton =

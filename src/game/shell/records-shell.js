@@ -82,8 +82,12 @@ export function createRecordsShell(deps) {
       return;
     }
 
+    const indexedRecord =
+      shellState.runRecords[Number(button.dataset.recordIndex)];
+    const record =
+      indexedRecord?.seed === button.dataset.seed ? indexedRecord : undefined;
+
     if (button.dataset.recordAction === "watch") {
-      const record = shellState.runRecords[Number(button.dataset.recordIndex)];
       if (!record?.replay) {
         announce(
           "This Trail is missing or corrupt. Play This Seed is still available."
@@ -106,7 +110,6 @@ export function createRecordsShell(deps) {
       let started = false;
       try {
         const ownerId = playerController.getAuthenticatedUserId();
-        const record = shellState.runRecords[Number(button.dataset.recordIndex)];
         const shell = await loadShellWithFeedback(
           button,
           loadLevelPickerShell,
