@@ -2,29 +2,65 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+export const CONDITIONAL_CLERK_SKIP_RE =
+  /^Clerk (?:is not configured|could not initialize|UI could not load|account creation UI could not load)/;
+export const MAX_CONDITIONAL_CLERK_SKIPS = 2;
+
 /**
- * Counts skipped tests in a Playwright JSON report, falling back from top-level
- * stats to recursive suite traversal when stats are absent.
+ * Checks whether a skipped Playwright test carries a conditional Clerk skip annotation.
+ *
+ * @param {Record<string, unknown>} testItem
+ * @param {Record<string, unknown>} result
+ * @returns {boolean}
+ */
+function isConditionalClerkSkip(testItem, result) {
+  const annotations = [
+    ...(Array.isArray(result.annotations) ? result.annotations : []),
+    ...(Array.isArray(testItem.annotations) ? testItem.annotations : [])
+  ];
+  return annotations.some((entry) => {
+    if (!entry || typeof entry !== "object") return false;
+    const annotation = /** @type {Record<string, unknown>} */ (entry);
+    const type = annotation.type;
+    const description = annotation.description;
+    return (
+      (type === undefined || type === "skip") &&
+      typeof description === "string" &&
+      CONDITIONAL_CLERK_SKIP_RE.test(description)
+    );
+  });
+}
+
+/**
+ * Counts skipped tests in a Playwright JSON report, separating conditional
+ * Clerk browser-configuration skips from deterministic pinned skips.
  *
  * @param {unknown} report
- * @returns {number}
+ * @returns {{ total: number, pinnedSkips: number, conditionalClerkSkips: number }}
  */
 export function countPlaywrightSkips(report) {
   if (!report || typeof report !== "object") {
     throw new Error("Playwright JSON report is missing or invalid.");
   }
   const record = /** @type {Record<string, unknown>} */ (report);
-  const stats = record.stats;
-  if (
-    stats &&
-    typeof stats === "object" &&
-    typeof (/** @type {Record<string, unknown>} */ (stats).skipped) === "number"
-  ) {
-    return /** @type {number} */ (
-      /** @type {Record<string, unknown>} */ (stats).skipped
-    );
+  if (!Array.isArray(record.suites)) {
+    const stats = record.stats;
+    if (
+      stats &&
+      typeof stats === "object" &&
+      typeof (/** @type {Record<string, unknown>} */ (stats).skipped) ===
+        "number"
+    ) {
+      const total = /** @type {number} */ (
+        /** @type {Record<string, unknown>} */ (stats).skipped
+      );
+      return { total, pinnedSkips: total, conditionalClerkSkips: 0 };
+    }
+    throw new Error("Playwright JSON report is missing suite skip details.");
   }
-  let skipped = 0;
+
+  let total = 0;
+  let conditionalClerkSkips = 0;
   /** @param {unknown[]} suites */
   const walk = (suites) => {
     for (const suite of suites) {
@@ -37,15 +73,23 @@ export function countPlaywrightSkips(report) {
           if (!Array.isArray(tests)) continue;
           for (const testItem of tests) {
             if (!testItem || typeof testItem !== "object") continue;
-            const results = /** @type {Record<string, unknown>} */ (testItem)
-              .results;
+            const testRecord = /** @type {Record<string, unknown>} */ (testItem);
+            const results = testRecord.results;
             const last = Array.isArray(results) ? results.at(-1) : null;
             if (
               last &&
               typeof last === "object" &&
               /** @type {Record<string, unknown>} */ (last).status === "skipped"
             ) {
-              skipped += 1;
+              total += 1;
+              if (
+                isConditionalClerkSkip(
+                  testRecord,
+                  /** @type {Record<string, unknown>} */ (last)
+                )
+              ) {
+                conditionalClerkSkips += 1;
+              }
             }
           }
         }
@@ -55,12 +99,17 @@ export function countPlaywrightSkips(report) {
       }
     }
   };
-  walk(Array.isArray(record.suites) ? record.suites : []);
-  return skipped;
+  walk(record.suites);
+  return {
+    total,
+    pinnedSkips: total - conditionalClerkSkips,
+    conditionalClerkSkips
+  };
 }
 
 /**
- * Verifies the Playwright JSON report skip total matches the pinned count.
+ * Verifies the Playwright JSON report skip breakdown matches the pinned count
+ * and allows at most two conditional Clerk browser skips.
  *
  * @param {{ reportPath?: string, pinPath?: string }} [options]
  */
@@ -73,17 +122,27 @@ export async function checkE2eSkips({
     readFile(reportPath, "utf8"),
     readFile(pinPath, "utf8")
   ]);
-  const actual = countPlaywrightSkips(JSON.parse(reportRaw));
+  const counts = countPlaywrightSkips(JSON.parse(reportRaw));
   const pin = /** @type {{ skipped?: unknown }} */ (JSON.parse(pinRaw));
   if (typeof pin.skipped !== "number" || !Number.isInteger(pin.skipped)) {
     throw new Error(`Invalid skip pin in ${pinPath}.`);
   }
-  if (actual !== pin.skipped) {
+  if (counts.conditionalClerkSkips > MAX_CONDITIONAL_CLERK_SKIPS) {
     throw new Error(
-      `E2E skip count changed: expected ${pin.skipped}, got ${actual}. Update scripts/e2e-skip-count.json only if intentional.`
+      `E2E conditional Clerk skip count exceeded ${MAX_CONDITIONAL_CLERK_SKIPS}: got ${counts.conditionalClerkSkips}.`
     );
   }
-  return { actual, expected: pin.skipped };
+  if (counts.pinnedSkips !== pin.skipped) {
+    throw new Error(
+      `E2E skip count changed: expected ${pin.skipped} pinned, got ${counts.pinnedSkips} pinned (${counts.conditionalClerkSkips} Clerk conditional). Update scripts/e2e-skip-count.json only if intentional.`
+    );
+  }
+  return {
+    actual: counts.total,
+    pinnedSkips: counts.pinnedSkips,
+    conditionalClerkSkips: counts.conditionalClerkSkips,
+    expected: pin.skipped
+  };
 }
 
 const isEntrypoint =
@@ -93,6 +152,6 @@ const isEntrypoint =
 if (isEntrypoint) {
   const result = await checkE2eSkips();
   console.log(
-    `E2E skip count matched pin: ${result.actual} skipped.`
+    `E2E skip count matched pin: ${result.pinnedSkips} pinned, ${result.conditionalClerkSkips} Clerk conditional.`
   );
 }

@@ -843,6 +843,12 @@ tests/deterministic-core.test.js > the deterministic core keeps `shared/` at the
 tests/deterministic-core.test.js > the deterministic core orders by code unit, never by the runtime's collation data
 tests/deterministic-core.test.js > the deterministic core reads no clock outside an injectable seam
 tests/deterministic-core.test.js > the deterministic core reads no entropy outside the one declared seam
+tests/e2e-skip-check.test.js > check-e2e-skips fails when conditional Clerk skips exceed 2
+tests/e2e-skip-check.test.js > check-e2e-skips fails when non-Clerk skips drop to 9
+tests/e2e-skip-check.test.js > check-e2e-skips fails when non-Clerk skips increase to 11
+tests/e2e-skip-check.test.js > check-e2e-skips passes with exact 10 pinned and 0 conditional Clerk skips
+tests/e2e-skip-check.test.js > check-e2e-skips passes with exact 10 pinned and 2 conditional Clerk skips
+tests/e2e-skip-check.test.js > check-e2e-skips recognizes Clerk skip annotations regardless of nested suite depth
 tests/echo-fossil-migration.test.js > Echo Fossil migration creates a personal forced-RLS collection with a bounded payload
 tests/echo-fossil-route.test.js > Echo Fossil API does not leak storage errors or accept unsupported methods
 tests/echo-fossil-route.test.js > Echo Fossil API reads and saves only normalized Personal Fossil data
@@ -2314,7 +2320,9 @@ tests/service-worker.test.js > Service worker dependency budget is hand-written 
 tests/shell-opener-review-fixes.test.js > Quest Atlas projection retry keeps the first-try import after a successful projection import
 tests/shell-opener-review-fixes.test.js > Quest Atlas projection retry switches to the retry chunk only after the import fails
 tests/shell-opener-review-fixes.test.js > Run Replay opener keeps the accepted request's resume flag when a second request is ignored
+tests/shell-opener-review-fixes.test.js > S0 Access Settings continuity lazy save and retry ignores a stale continuity import if authentication signs out before the chunk arrives
 tests/shell-opener-review-fixes.test.js > S0 Access Settings continuity lazy save and retry keeps the dialog open with a retry notice when continuity fails, then retries ?retry=1
+tests/shell-opener-review-fixes.test.js > S0 Access Settings continuity lazy save and retry serializes onSave behind an in-flight selectUser switch
 tests/shell-opener-review-fixes.test.js > S0 Access Settings continuity lazy save and retry shows the saving wait state while the continuity chunk import is pending
 tests/shell-opener-review-fixes.test.js > Workshop opener does nothing when the Journal closed before a Journal request starts
 tests/storage.test.js > best run storage ignores malformed stored data

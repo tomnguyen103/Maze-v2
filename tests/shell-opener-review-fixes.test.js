@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 afterEach(() => {
@@ -306,5 +308,153 @@ describe("S0 Access Settings continuity lazy save and retry", () => {
     );
     await vi.waitFor(() => expect(dialog.close).toHaveBeenCalledTimes(1));
     expect(retryLoaded).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a stale continuity import if authentication signs out before the chunk arrives", async () => {
+    vi.resetModules();
+    const mainSource = readFileSync(
+      resolve(process.cwd(), "src/main.js"),
+      "utf8"
+    );
+    expect(mainSource).toMatch(
+      /const authEpoch = \+\+accessSettingsAuthEpoch;\s*if \(signedIn \|\| loadedAccessSettingsContinuity\)/
+    );
+    expect(mainSource).toMatch(
+      /if \(!continuity \|\| authEpoch !== accessSettingsAuthEpoch\) \{\s*return;\s*\}/
+    );
+
+    /** @type {(value?: unknown) => void} */
+    let releaseImport = () => {};
+    const importGate = new Promise((resolveImport) => {
+      releaseImport = resolveImport;
+    });
+    const selectUser = vi.fn(async () => ({ settings: { motion: "reduced" } }));
+    const replaceSavedSettings = vi.fn();
+    vi.doMock("../src/player/access-settings-continuity.js", async () => {
+      await importGate;
+      return {
+        createAccessSettingsContinuity: () => ({
+          save: vi.fn(),
+          selectUser
+        })
+      };
+    });
+
+    let epoch = 0;
+    /** @type {unknown} */
+    let loadedContinuity = null;
+    let syncedUser = "";
+    /** @param {boolean} signedIn @param {string | null} userId */
+    const handleAuth = (signedIn, userId) => {
+      const authEpoch = ++epoch;
+      if (signedIn || loadedContinuity) {
+        return import("../src/player/access-settings-continuity.js").then(
+          ({ createAccessSettingsContinuity }) => {
+            if (authEpoch !== epoch) {
+              return;
+            }
+            const continuity = createAccessSettingsContinuity({
+              client: {
+                getAccessSettings: async () => ({ record: null }),
+                saveAccessSettings: async () => ({ record: null })
+              }
+            });
+            loadedContinuity = continuity;
+            syncedUser = userId ?? "";
+            return continuity.selectUser(syncedUser).then((record) => {
+              if (authEpoch === epoch) {
+                replaceSavedSettings(record.settings);
+              }
+            });
+          }
+        );
+      }
+      syncedUser = "";
+      replaceSavedSettings({ motion: "default" });
+      return Promise.resolve();
+    };
+
+    const signInTask = handleAuth(true, "user-1");
+    await handleAuth(false, null);
+    releaseImport();
+    await signInTask;
+
+    expect(selectUser).not.toHaveBeenCalled();
+    expect(loadedContinuity).toBeNull();
+    expect(syncedUser).toBe("");
+    expect(replaceSavedSettings).toHaveBeenCalledTimes(1);
+    expect(replaceSavedSettings).toHaveBeenCalledWith({ motion: "default" });
+  });
+
+  it("serializes onSave behind an in-flight selectUser switch", async () => {
+    const mainSource = readFileSync(
+      resolve(process.cwd(), "src/main.js"),
+      "utf8"
+    );
+    expect(mainSource).toMatch(
+      /while \(accessSettingsSelectPromise\) \{\s*await accessSettingsSelectPromise;\s*\}\s*const userId =/
+    );
+    expect(mainSource).toContain(
+      "await selectAccessSettingsUser(continuity, userId);"
+    );
+
+    const events = /** @type {string[]} */ ([]);
+    /** @type {(value?: unknown) => void} */
+    let releaseSelect = () => {};
+    const selectGate = new Promise((resolveSelect) => {
+      releaseSelect = resolveSelect;
+    });
+    const continuity = {
+      /** @param {string} userId */
+      async selectUser(userId) {
+        events.push(`select:start:${userId}`);
+        await selectGate;
+        events.push(`select:end:${userId}`);
+        return { settings: { motion: "default" } };
+      },
+      /** @param {Record<string, unknown>} settings */
+      async save(settings) {
+        events.push(`save:${String(settings.label ?? "")}`);
+        return { settings, close: true, synced: true };
+      }
+    };
+
+    let syncedUser = "";
+    /** @type {Promise<void> | null} */
+    let selectPromise = null;
+    /** @param {string} userId */
+    const startSelect = (userId) => {
+      syncedUser = userId;
+      const pending = continuity.selectUser(userId).then(() => {}).finally(() => {
+        if (selectPromise === pending) {
+          selectPromise = null;
+        }
+      });
+      selectPromise = pending;
+      return pending;
+    };
+
+    const selectTask = startSelect("user-1");
+    const saveTask = (async () => {
+      while (selectPromise) {
+        await selectPromise;
+      }
+      if (syncedUser !== "user-1") {
+        await startSelect("user-1");
+      }
+      return continuity.save({ label: "after-select" });
+    })();
+
+    await Promise.resolve();
+    expect(events).toEqual(["select:start:user-1"]);
+
+    releaseSelect();
+    await Promise.all([selectTask, saveTask]);
+
+    expect(events).toEqual([
+      "select:start:user-1",
+      "select:end:user-1",
+      "save:after-select"
+    ]);
   });
 });

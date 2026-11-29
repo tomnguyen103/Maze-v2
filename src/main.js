@@ -534,6 +534,39 @@ let trailCompassActive = false;
 /** @type {ReturnType<typeof import("./player/access-settings-continuity.js").createAccessSettingsContinuity> | null} */
 let loadedAccessSettingsContinuity = null;
 let syncedAccessSettingsUserId = "";
+let accessSettingsAuthEpoch = 0;
+/** @type {Promise<void> | null} */
+let accessSettingsSelectPromise = null;
+/**
+ * Serializes cloud settings user switches against save and auth transitions.
+ *
+ * @param {NonNullable<typeof loadedAccessSettingsContinuity>} continuity
+ * @param {string} userId
+ * @param {number} [authEpoch]
+ */
+function selectAccessSettingsUser(continuity, userId, authEpoch) {
+  syncedAccessSettingsUserId = userId;
+  const selectPromise = continuity
+    .selectUser(userId)
+    .then((record) => {
+      if (authEpoch === accessSettingsAuthEpoch) {
+        loadedAccessSettingsOpener?.replaceSavedSettings(record.settings);
+      }
+    })
+    .finally(() => {
+      if (accessSettingsSelectPromise === selectPromise) {
+        accessSettingsSelectPromise = null;
+      }
+    });
+  accessSettingsSelectPromise = selectPromise;
+  return selectPromise;
+}
+/** @param {import("./player/access-settings-view.js").AccessSettings} settings */
+function renderAccessSettings(settings) {
+  applyAccessSettings(settings);
+  renderer.render(run);
+  syncTrailCompass();
+}
 const createLoadedAccessSettingsContinuity = (
   /** @type {typeof import("./player/access-settings-continuity.js")} */ {
     createAccessSettingsContinuity
@@ -545,11 +578,7 @@ const createLoadedAccessSettingsContinuity = (
       saveAccessSettings: (settings, expectedRevision) =>
         playerController.saveCloudAccessSettings(settings, expectedRevision)
     },
-    onApply: (settings) => {
-      applyAccessSettings(settings);
-      renderer.render(run);
-      syncTrailCompass();
-    },
+    onApply: renderAccessSettings,
     onStatus: (message) => {
       if (message) {
         announce(message);
@@ -568,9 +597,7 @@ const loadAccessSettingsContinuity = lazyShellView(
     ),
   "Explorer Access Settings sync"
 );
-applyAccessSettings(loadAccessSettings());
-renderer.render(run);
-syncTrailCompass();
+renderAccessSettings(loadAccessSettings());
 /** @type {Promise<ReturnType<typeof import("./player/quest-conflict-view.js").createQuestConflictView>> | null} */
 let questConflictViewPromise = null;
 let questConflictViewRetry = false;
@@ -1143,17 +1170,11 @@ elements.settingsButton.addEventListener("click", async () => {
       getRun: () => run,
       togglePause,
       announce,
-      onApply: (/** @type {import("./player/access-settings-view.js").AccessSettings} */ settings) => {
-        applyAccessSettings(settings);
-        renderer.render(run);
-        syncTrailCompass();
-      },
+      onApply: renderAccessSettings,
       onSave: async (
         /** @type {import("./player/access-settings-view.js").AccessSettings} */ settings
       ) => {
-        const continuity =
-          loadedAccessSettingsContinuity ??
-          (await loadAccessSettingsContinuity());
+        const continuity = await loadAccessSettingsContinuity();
         if (!continuity) {
           return {
             close: false,
@@ -1161,12 +1182,14 @@ elements.settingsButton.addEventListener("click", async () => {
           };
         }
         loadedAccessSettingsContinuity = continuity;
+        while (accessSettingsSelectPromise) {
+          await accessSettingsSelectPromise;
+        }
         const userId = playerController.auth()
           ? playerController.getAuthenticatedUserId() ?? ""
           : "";
         if (userId && syncedAccessSettingsUserId !== userId) {
-          syncedAccessSettingsUserId = userId;
-          await continuity.selectUser(userId);
+          await selectAccessSettingsUser(continuity, userId);
         }
         return continuity.save(settings);
       }
@@ -1257,9 +1280,7 @@ async function openLanternJournal({ resumePausedRun = false } = {}) {
       togglePause();
     }
     await renderLanternJournal();
-    if (!elements.journalDialog.open) {
-      elements.journalDialog.showModal();
-    }
+    openDialog(elements.journalDialog);
   } catch {
     if (
       elements.journalDialog.dataset.resumeRun === "true" &&
@@ -1922,18 +1943,12 @@ async function startRun(locator, daily = null, recoveredRun = null) {
   if (questIIStorylet?.eventKind === "region-arrival") {
     addStory(getQuestIIStoryletLogEntry(currentLabyrinthNumber), "region");
   }
-  if (elements.resultDialog.open) {
-    elements.resultDialog.close();
-  }
-  if (elements.recordsDialog.open) {
-    elements.recordsDialog.close();
-  }
-  if (elements.challengeDialog.open) {
-    elements.challengeDialog.close();
-  }
-  if (elements.dailyDialog.open) {
-    elements.dailyDialog.close();
-  }
+  closeDialogs(
+    elements.resultDialog,
+    elements.recordsDialog,
+    elements.challengeDialog,
+    elements.dailyDialog
+  );
   dailyOpener = null;
   resumeAfterDaily = false;
   updateInterface();
@@ -2011,9 +2026,7 @@ function startFirstLight() {
 }
 
 function openFirstLightOffer() {
-  if (!elements.firstLightDialog.open) {
-    elements.firstLightDialog.showModal();
-  }
+  openDialog(elements.firstLightDialog);
   requestAnimationFrame(() => {
     elements.firstLightTitle.focus({ preventScroll: true });
   });
@@ -2150,9 +2163,7 @@ function openDailyDialog(opener) {
     expiredRequest || expiredActive ? "Return to Quest" : "Close";
   void refreshVerifiedDailyBoard(currentDaily);
   void refreshDailyConstellation(currentDaily, record?.completed === true);
-  if (!elements.dailyDialog.open) {
-    elements.dailyDialog.showModal();
-  }
+  openDialog(elements.dailyDialog);
   requestAnimationFrame(() => {
     elements.dailyTitle?.focus?.({ preventScroll: true });
   });
@@ -2842,18 +2853,12 @@ async function openLevelPicker(requireChoice = false) {
   mustChooseLevel = requireChoice;
   renderLearningDeckOptions();
   resetPracticeIntention();
-  if (elements.firstLightDialog.open) {
-    elements.firstLightDialog.close();
-  }
-  if (elements.recordsDialog.open) {
-    elements.recordsDialog.close();
-  }
-  if (elements.resultDialog.open) {
-    elements.resultDialog.close();
-  }
-  if (!elements.levelDialog.open) {
-    elements.levelDialog.showModal();
-  }
+  closeDialogs(
+    elements.firstLightDialog,
+    elements.recordsDialog,
+    elements.resultDialog
+  );
+  openDialog(elements.levelDialog);
   setLevelDialogStep(1);
   return true;
 }
@@ -2893,6 +2898,13 @@ async function canOpenStartChoice() {
   return false;
 }
 
+/** @returns {false} */
+function reportRunAccessCheckFailed() {
+  announce("Run access could not be checked. Try again.");
+  showEvent("Run access could not be checked. Your Run was not consumed.");
+  return false;
+}
+
 /**
  * @param {{ runId: string, seed: string, levelId: string, labyrinthNumber: number, questId?: string }} locator
  * @param {boolean} [resumingAdmittedRun]
@@ -2923,9 +2935,7 @@ async function canStartAnotherLabyrinth(locator, resumingAdmittedRun = false) {
     if (!signedIn) {
       return canOpenStartChoice();
     }
-    announce("Run access could not be checked. Try again.");
-    showEvent("Run access could not be checked. Your Run was not consumed.");
-    return false;
+    return reportRunAccessCheckFailed();
   }
   const signedIn =
     playerController.hasAuthenticatedUser() ||
@@ -2990,24 +3000,18 @@ async function canStartAnotherLabyrinth(locator, resumingAdmittedRun = false) {
     showRunAccessGate(access);
     return false;
   } catch {
-    announce("Run access could not be checked. Try again.");
-    showEvent("Run access could not be checked. Your Run was not consumed.");
-    return false;
+    return reportRunAccessCheckFailed();
   }
 }
 
 /** @param {{ state: string, freeRunsRemaining: number }} access */
 function showRunAccessGate(access) {
   if (access.state !== "membership-blocked") {
-    if (elements.levelDialog.open) {
-      elements.levelDialog.close();
-    }
-    if (elements.recordsDialog.open) {
-      elements.recordsDialog.close();
-    }
-    if (elements.resultDialog.open) {
-      elements.resultDialog.close();
-    }
+    closeDialogs(
+      elements.levelDialog,
+      elements.recordsDialog,
+      elements.resultDialog
+    );
     void lifetimeView.showMembership();
     announce(
       `No free Runs remain. Lifetime Membership is ${LIFETIME_PRICE_ONCE}. ${access.freeRunsRemaining} free Runs remaining.`
@@ -3023,12 +3027,8 @@ function showRunAccessGate(access) {
   elements.replay.dataset.resultAction = "dismiss-access";
   elements.replay.textContent = "Close";
   elements.freshRun.hidden = true;
-  if (elements.levelDialog.open) {
-    elements.levelDialog.close();
-  }
-  if (!elements.resultDialog.open) {
-    elements.resultDialog.showModal();
-  }
+  closeDialogs(elements.levelDialog);
+  openDialog(elements.resultDialog);
   announce("Lifetime access needs attention before a new Run can start.");
 }
 
@@ -3357,15 +3357,8 @@ function showDemoAccountGate() {
   elements.replay.dataset.resultAction = "create-account";
   elements.replay.textContent = "Create account for three Runs";
   elements.freshRun.hidden = true;
-  if (elements.levelDialog.open) {
-    elements.levelDialog.close();
-  }
-  if (elements.recordsDialog.open) {
-    elements.recordsDialog.close();
-  }
-  if (!elements.resultDialog.open) {
-    elements.resultDialog.showModal();
-  }
+  closeDialogs(elements.levelDialog, elements.recordsDialog);
+  openDialog(elements.resultDialog);
   announce("Your Guest Run is complete. Create an account for three free Runs.");
 }
 
@@ -3430,27 +3423,19 @@ function handleAuthenticationChange(signedIn) {
   if (elements.recordsDialog.open) {
     void renderRunRecords();
   }
+  const authEpoch = ++accessSettingsAuthEpoch;
   if (signedIn || loadedAccessSettingsContinuity) {
-    void (
-      loadedAccessSettingsContinuity
-        ? Promise.resolve(loadedAccessSettingsContinuity)
-        : loadAccessSettingsContinuity()
-    ).then(async (continuity) => {
-      if (!continuity) {
+    void loadAccessSettingsContinuity().then((continuity) => {
+      if (!continuity || authEpoch !== accessSettingsAuthEpoch) {
         return;
       }
       loadedAccessSettingsContinuity = continuity;
-      const nextUserId = userId ?? "";
-      syncedAccessSettingsUserId = nextUserId;
-      const record = await continuity.selectUser(nextUserId);
-      loadedAccessSettingsOpener?.replaceSavedSettings(record.settings);
+      return selectAccessSettingsUser(continuity, userId ?? "", authEpoch);
     });
   } else {
     syncedAccessSettingsUserId = "";
     const local = loadAccessSettings();
-    applyAccessSettings(local);
-    renderer.render(run);
-    syncTrailCompass();
+    renderAccessSettings(local);
     loadedAccessSettingsOpener?.replaceSavedSettings(local);
   }
   void loadQuestContinuityController().then((controller) => {
@@ -3949,9 +3934,7 @@ function syncChallengeDialog() {
     return;
   }
 
-  if (!elements.challengeDialog.open) {
-    elements.challengeDialog.showModal();
-  }
+  openDialog(elements.challengeDialog);
 
   const isGateWarden = run.challenge.kind === "gate-warden";
   if (isGateWarden && stagedGateWardenId !== run.challenge.wardenId) {
@@ -4865,9 +4848,7 @@ function finishFirstLight(won) {
   elements.resultSeed.textContent = "Practice";
   elements.resultRank.textContent = "Not saved";
   updateInterface();
-  if (!elements.resultDialog.open) {
-    elements.resultDialog.showModal();
-  }
+  openDialog(elements.resultDialog);
   requestAnimationFrame(() => {
     elements.resultTitle.focus({ preventScroll: true });
   });
@@ -4901,9 +4882,7 @@ function finishDailyRun(daily, won) {
     elements.resultSeed.textContent = daily.seed;
     elements.resultRank.textContent = "Expired";
     updateInterface();
-    if (!elements.resultDialog.open) {
-      elements.resultDialog.showModal();
-    }
+    openDialog(elements.resultDialog);
     return;
   }
   const previous = loadDailyRecord(daily.date);
@@ -4951,9 +4930,7 @@ function finishDailyRun(daily, won) {
         : `Best ${formatTime(record.bestElapsedMs ?? 0)}`
       : "Not complete";
   updateInterface();
-  if (!elements.resultDialog.open) {
-    elements.resultDialog.showModal();
-  }
+  openDialog(elements.resultDialog);
   if (won) {
     void submitVerifiedDailyRun(daily);
   }
@@ -5073,6 +5050,22 @@ function showEvent(message) {
   eventTimer = window.setTimeout(() => {
     elements.eventRibbon.classList.remove("is-visible");
   }, 2800);
+}
+
+/** @param {HTMLDialogElement} dialog */
+function openDialog(dialog) {
+  if (!dialog.open) {
+    dialog.showModal();
+  }
+}
+
+/** @param {HTMLDialogElement[]} dialogs */
+function closeDialogs(...dialogs) {
+  for (const dialog of dialogs) {
+    if (dialog.open) {
+      dialog.close();
+    }
+  }
 }
 
 /** @param {string} message */

@@ -333,7 +333,6 @@ test("completes First Light without writing product progress", async ({
 test("offers First Light again after an unfinished attempt is abandoned", async ({
   page
 }) => {
-  await page.clock.install();
   await page.goto("/play");
   await expectGameReady(page);
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
@@ -391,7 +390,6 @@ test("scrubs prior Challenge history on sign out without loading Campfire Resume
     }
   );
 
-  await page.clock.install();
   await page.goto("/play");
   await expectGameReady(page);
   await expect(page.locator("#player-name")).toHaveText("Moss Runner");
@@ -449,7 +447,6 @@ test("warns when sign out cannot scrub the prior Quest checkpoint", async ({
     };
   });
 
-  await page.clock.install();
   await page.goto("/play");
   await expectGameReady(page);
   await expect(page.locator("#player-name")).toHaveText("Moss Runner");
@@ -494,7 +491,6 @@ test("defeats and freely retries First Light through touch controls", async ({
     }
   });
 
-  await page.clock.install();
   await page.goto("/play");
   await expectGameReady(page);
   await page.getByRole("button", { name: "Start First Light" }).click();
@@ -610,7 +606,6 @@ test("defers incoming Cloud Quest progress until First Light is over", async ({
     }
   );
 
-  await page.clock.install();
   await page.goto("/play");
   await expectGameReady(page);
   await page.getByRole("button", { name: "Start First Light" }).click();
@@ -691,7 +686,6 @@ test("defers incoming Cloud Quest progress until First Light is over", async ({
 test("lets a new Explorer skip First Light without starting a Quest", async ({
   page
 }) => {
-  await page.clock.install();
   await page.goto("/play");
   await expectGameReady(page);
 
@@ -716,7 +710,6 @@ test("keeps the First Light offer operable with reduced motion and 200 percent t
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.clock.install();
   await page.goto("/play");
   await expectGameReady(page);
   await page.evaluate(() => {
@@ -763,7 +756,6 @@ test("blocks a completed guest demo on return, reload, and direct links", async 
     );
   });
 
-  await page.clock.install();
   await page.goto("/play");
   await expectGameReady(page);
 
@@ -872,7 +864,6 @@ test("hands the top layer from the demo gate to Clerk account creation", async (
     );
   });
 
-  await page.clock.install();
   await page.goto("/play");
   await expectGameReady(page);
 

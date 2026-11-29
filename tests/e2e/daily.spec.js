@@ -387,6 +387,7 @@ test("retries the optional Cloud sync chunk after a transient load failure", asy
 
   await page.goto("/play");
   await expectGameReady(page);
+  await expect.poll(() => chunkRequests).toBe(1);
   await goToLevelStep(page, 3);
   await page.locator('[data-level="trail-scout"]').click();
   await expect(page.locator("#run-state")).toHaveText("Exploring");
