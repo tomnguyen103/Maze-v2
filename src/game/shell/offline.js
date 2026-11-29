@@ -6,6 +6,8 @@ import { loadRunRecords, scrubRunReplays } from "../storage.js";
 import { playAudio } from "./audio.js";
 import { canvas, elements } from "./elements.js";
 import { bestEscape, rulesetIdentityFromLocator } from "./helpers.js";
+import { announce, showEvent, updateInterface } from "./hud.js";
+import { currentLearningDeckOption, playerController } from "./player.js";
 import { readRequired, shellState } from "./state.js";
 
 /** @typedef {Parameters<typeof import("../game-session.js").applyAction>[1]} GameAction */
@@ -13,29 +15,19 @@ import { readRequired, shellState } from "./state.js";
 
 /**
  * @type {{
- *   playerController: ReturnType<typeof import("../../player/player-controller.js").createPlayerController>,
- *   announce: (message: string) => void,
- *   showEvent: (message: string) => void,
- *   updateInterface: () => void,
  *   transition: (action: GameAction) => void,
  *   syncChallengeDialog: () => void,
  *   loadChallengeQuestion: () => Promise<void>,
  *   startFreshRun: (replaceRunIdentity?: boolean) => Promise<boolean>,
- *   currentLearningDeckOption: () => { label: string },
  *   renderRunRecords: () => Promise<boolean>,
  *   now: () => number
  * }}
  */
 const offlineDeps = {
-  playerController: /** @type {any} */ (null),
-  announce: () => {},
-  showEvent: () => {},
-  updateInterface: () => {},
   transition: () => {},
   syncChallengeDialog: () => {},
   loadChallengeQuestion: async () => {},
   startFreshRun: async () => false,
-  currentLearningDeckOption: () => ({ label: "" }),
   renderRunRecords: async () => false,
   now: () => 0
 };
@@ -82,7 +74,7 @@ function syncTrailCompass() {
       }
       shellState.trailCompassController = module.createTrailCompass({
         getRun: () => readRequired("run"),
-        announce: (message) => offlineDeps.announce(message),
+        announce,
         playCue: playAudio
       });
       return shellState.trailCompassController;
@@ -108,8 +100,8 @@ function loadClassExpeditionPlay() {
   )
     .then((module) =>
       module.createClassExpeditionPlay({
-        playerController: offlineDeps.playerController,
-        announce: (message) => offlineDeps.announce(message),
+        playerController,
+        announce,
         onFailClose: async () => {
           // Stop the assigned Run and delete only its local recovery.
           // Personal Run Replays are unrelated memories and stay.
@@ -142,15 +134,15 @@ function reportActiveRunRecoveryUnavailable(force = false, prefix = "") {
   shellState.activeRunRecoveryUnavailableReported = true;
   const message =
     "Campfire Resume is unavailable for this Run. Current-tab play continues.";
-  offlineDeps.announce(`${prefix} ${message}`.trim());
-  offlineDeps.showEvent(message);
+  announce(`${prefix} ${message}`.trim());
+  showEvent(message);
 }
 
 function reportActiveRunRecoveryScrubFailed() {
   const message =
     "This device could not erase the old Quest checkpoint. Clear this site's data before another player uses this device.";
-  offlineDeps.announce(message);
-  offlineDeps.showEvent(message);
+  announce(message);
+  showEvent(message);
 }
 
 /** @param {RunLocator} locator */
@@ -212,8 +204,8 @@ async function openCampfireResume() {
         shellState.hintVisible = Boolean(shellState.run.challenge?.hintRevealed);
         offlineDeps.syncChallengeDialog();
       }
-      offlineDeps.announce("Campfire checkpoint continued.");
-      offlineDeps.showEvent("Campfire checkpoint continued.");
+      announce("Campfire checkpoint continued.");
+      showEvent("Campfire checkpoint continued.");
     },
     onRestart: async () => {
       const cleared = shellState.activeRunRecoveryController?.clear();
@@ -228,7 +220,7 @@ async function openCampfireResume() {
   });
   shellState.campfireResumeView.show(shellState.run, {
     levelName: shellState.currentLevel.name,
-    learningDeckName: offlineDeps.currentLearningDeckOption().label,
+    learningDeckName: currentLearningDeckOption().label,
     labyrinthNumber: shellState.currentLabyrinthNumber
   });
 }
@@ -251,7 +243,7 @@ function loadOfflineContinuityBridge() {
   )
     .then(({ createOfflineContinuityBridge }) =>
       createOfflineContinuityBridge(
-        offlineDeps.playerController,
+        playerController,
         elements.challengeSource,
         () =>
           shellState.activeRunLocator
@@ -261,9 +253,9 @@ function loadOfflineContinuityBridge() {
         () => shellState.activeFirstLight,
         () => shellState.activeDaily !== null,
         () => navigator.onLine,
-        (message) => offlineDeps.announce(message),
-        (message) => offlineDeps.showEvent(message),
-        () => offlineDeps.updateInterface(),
+        announce,
+        showEvent,
+        updateInterface,
         (action) => offlineDeps.transition(action),
         () => shellState.campfireResumeView?.close(),
         () => {
@@ -350,8 +342,8 @@ function clearActiveRunRecoveryForIdentityChange() {
       setActive: (active) => {
         shellState.offlineContinuityActive = active;
       },
-      announce: (message) => offlineDeps.announce(message),
-      showEvent: (message) => offlineDeps.showEvent(message)
+      announce,
+      showEvent
     })
   );
 }

@@ -2321,6 +2321,7 @@ tests/service-worker.test.js > Offline asset pinning service worker survives a s
 tests/service-worker.test.js > Offline asset pinning service worker switches the active package and account after all protected Runs end
 tests/service-worker.test.js > Service worker dependency budget is hand-written and imports nothing
 tests/shell-boundaries.test.js > shell module boundaries forbids src/game/shell/*.js from importing or re-exporting src/main.js
+tests/shell-boundaries.test.js > shell module boundaries keeps src/main.js at most 300 lines with imports and a single boot call only
 tests/shell-helpers.test.js > shell helpers US-01.3 creates formatted seeds and computes labyrinth fingerprints
 tests/shell-helpers.test.js > shell helpers US-01.3 extracts errorStatus and formats time and Echo counts
 tests/shell-helpers.test.js > shell helpers US-01.3 formats rulesets, warden labels, escapes, and DOM helpers

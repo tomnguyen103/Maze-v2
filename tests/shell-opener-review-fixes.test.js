@@ -313,7 +313,7 @@ describe("S0 Access Settings continuity lazy save and retry", () => {
   it("ignores a stale continuity import if authentication signs out before the chunk arrives", async () => {
     vi.resetModules();
     const mainSource = readFileSync(
-      resolve(process.cwd(), "src/main.js"),
+      resolve(process.cwd(), "src/game/shell/access-auth.js"),
       "utf8"
     );
     expect(mainSource).toMatch(
@@ -388,7 +388,7 @@ describe("S0 Access Settings continuity lazy save and retry", () => {
 
   it("serializes onSave behind an in-flight selectUser switch", async () => {
     const mainSource = readFileSync(
-      resolve(process.cwd(), "src/main.js"),
+      resolve(process.cwd(), "src/game/shell/access-auth.js"),
       "utf8"
     );
     expect(mainSource).toMatch(
@@ -460,7 +460,7 @@ describe("S0 Access Settings continuity lazy save and retry", () => {
 
   it("drains a replacement selectUser started while the first save-triggered selection is pending", async () => {
     const mainSource = readFileSync(
-      resolve(process.cwd(), "src/main.js"),
+      resolve(process.cwd(), "src/game/shell/access-auth.js"),
       "utf8"
     );
     expect(mainSource).toMatch(
