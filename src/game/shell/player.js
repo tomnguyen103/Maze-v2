@@ -4,7 +4,7 @@ import {
 } from "../../questions/learning-deck-catalog.js";
 import { getDifficultyBand } from "../../questions/quest-levels.js";
 import { createPlayerController } from "../../player/player-controller.js";
-import { elements, renderer } from "./elements.js";
+import { elements } from "./elements.js";
 import { readRequired, shellState } from "./state.js";
 
 /**
@@ -60,7 +60,6 @@ const playerController = createPlayerController({
       rulesetLabel: activeRun.ruleset.label
     };
   },
-  onPaletteChange: () => renderer.render(readRequired("run")),
   onAuthenticationChange: (signedIn) => playerHooks.onAuthenticationChange(signedIn),
   onIdentityEnd: () => playerHooks.onIdentityEnd(),
   onJournalChange: (journal) => playerHooks.onJournalChange(journal),

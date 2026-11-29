@@ -1222,6 +1222,11 @@ export function createCanvasRenderer(
   }
 
   // A scheme or theme change moves the tokens; the cached chart and Fog layers hold the old colours.
+  let lastTokenFingerprint = "";
+  /** @param {ReturnType<typeof readPalette>} nextPalette */
+  function tokenFingerprintOf(nextPalette) {
+    return JSON.stringify(nextPalette);
+  }
   function repaint() {
     paletteStale = true;
     if (destroyed) return;
@@ -1229,11 +1234,25 @@ export function createCanvasRenderer(
     if (!lastRun || !canvas.isConnected || !canvas.getClientRects().length) return;
     try {
       render(lastRun);
+      lastTokenFingerprint = tokenFingerprintOf(palette);
     } catch (error) {
       // A listener has no caller to catch this, so the console gets the token name.
       console.error("Echo Maze board repaint failed.", error);
     }
   }
+  function checkTokenDrift() {
+    if (destroyed || !lastRun || !canvas.isConnected || !canvas.getClientRects().length) return;
+    try {
+      const baseline = lastTokenFingerprint || tokenFingerprintOf(palette);
+      if (tokenFingerprintOf(readPalette()) === baseline) return;
+    } catch {
+      // Fall through so MissingBoardTokenError surfaces once via repaint().
+    }
+    repaint();
+  }
+  const onVisibilityCheck = () => {
+    if (!document.hidden) checkTokenDrift();
+  };
   const forcedColors = window.matchMedia?.("(forced-colors: active)");
   // An explicit light or dark theme wins over the system scheme, unless forced colours replace the tokens.
   const onSchemeChange = () => {
@@ -1247,6 +1266,8 @@ export function createCanvasRenderer(
     { media: window.matchMedia?.("(prefers-contrast: more)"), listener: repaint }
   ];
   for (const { media, listener } of mediaListeners) media?.addEventListener?.("change", listener);
+  window.addEventListener("focus", checkTokenDrift);
+  document.addEventListener("visibilitychange", onVisibilityCheck);
   // Each attribute moves a board token or the mark scale: the theme, the contrast, the large marks and the two palettes.
   const observer = new MutationObserver(repaint);
   observer.observe(document.documentElement, {
@@ -1269,6 +1290,8 @@ export function createCanvasRenderer(
     destroyed = true;
     observer.disconnect();
     for (const { media, listener } of mediaListeners) media?.removeEventListener?.("change", listener);
+    window.removeEventListener("focus", checkTokenDrift);
+    document.removeEventListener("visibilitychange", onVisibilityCheck);
     scrollFrame?.removeEventListener("scroll", onFrameScroll);
   }
 

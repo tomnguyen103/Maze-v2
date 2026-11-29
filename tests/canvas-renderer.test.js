@@ -7,6 +7,7 @@ import { MissingBoardTokenError, createCanvasRenderer } from "../src/game/canvas
 import { createRun } from "../src/game/game-session.js";
 import { getLabyrinthConfig } from "../src/questions/quest-levels.js";
 import { getQuestRunRuleset } from "../src/game/run-ruleset.js";
+import { applyAccessSettings, DEFAULT_ACCESS_SETTINGS } from "../src/player/access-settings.js";
 import { BOARD_TOKENS, resolveBoardToken, seedBoardTokens } from "./helpers/board-tokens.js";
 
 /** Each renderer keeps a MutationObserver on the shared root, so every test releases the ones it made. */
@@ -3021,5 +3022,87 @@ describe("R1b layered renderer", () => {
     expect(arches()).toEqual([]);
     renderer.render({ ...run, revealed: ["0,0", "1,1"], gate });
     expect(arches()).toHaveLength(1);
+  });
+});
+
+describe("M1 S3 theme repaints", () => {
+  it("US-03.1 and US-03.3 paint once per palette or settings change without duplicate synchronous render", async () => {
+    const playerShell = readFileSync(
+      resolve(process.cwd(), "src/game/shell/player.js"),
+      "utf8"
+    );
+    const accessShell = readFileSync(
+      resolve(process.cwd(), "src/game/shell/access-auth.js"),
+      "utf8"
+    );
+    const paletteHook = playerShell.match(/onPaletteChange:[\s\S]*?(?=\n\s*on[A-Z])/)?.[0] ?? "";
+    const renderAccessBody =
+      accessShell.match(/function renderAccessSettings\([^)]*\)\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+
+    expect(paletteHook).not.toContain("renderer.render");
+    expect(renderAccessBody).not.toContain("renderer.render");
+
+    const { context, renderer } = stubCanvas();
+    try {
+      renderer.render(board({}));
+      const initialClears = context.clearRect.mock.calls.length;
+
+      applyAccessSettings({ ...DEFAULT_ACCESS_SETTINGS, highContrast: true });
+      await vi.waitFor(() => {
+        expect(context.clearRect.mock.calls.length).toBe(initialClears + 1);
+      });
+      await Promise.resolve();
+      expect(context.clearRect.mock.calls.length).toBe(initialClears + 1);
+    } finally {
+      delete document.documentElement.dataset.accessContrast;
+      delete document.documentElement.dataset.accessMarks;
+      delete document.documentElement.dataset.accessType;
+      delete document.documentElement.dataset.accessEffects;
+      delete document.documentElement.dataset.accessCompass;
+      delete document.documentElement.dataset.accessQuiet;
+    }
+  });
+
+  it("US-03.2 repaints on focus or visibilitychange when resolved tokens drift under equal-polarity forced-colors", () => {
+    vi.stubGlobal("matchMedia", (/** @type {string} */ query) => ({
+      matches: query === "(prefers-color-scheme: dark)" || query === "(forced-colors: active)",
+      addEventListener: () => {},
+      removeEventListener: () => {}
+    }));
+    const hiddenDescriptor = Object.getOwnPropertyDescriptor(document, "hidden");
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+    try {
+      const { context, renderer } = stubCanvas();
+      const paints = recordPaints(context);
+      renderer.render(board({}));
+      const afterBoot = context.clearRect.mock.calls.length;
+
+      window.dispatchEvent(new Event("focus"));
+      expect(context.clearRect.mock.calls.length).toBe(afterBoot);
+
+      document.body.style.setProperty("--color-fog", "rgb(11, 22, 33)");
+      window.dispatchEvent(new Event("focus"));
+      expect(context.clearRect.mock.calls.length).toBe(afterBoot + 1);
+      expect(paintsOf(paints, "fill", "rgb(11, 22, 33)").length).toBeGreaterThan(0);
+
+      window.dispatchEvent(new Event("focus"));
+      expect(context.clearRect.mock.calls.length).toBe(afterBoot + 1);
+
+      document.body.style.setProperty("--color-passage", "rgb(44, 55, 66)");
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(context.clearRect.mock.calls.length).toBe(afterBoot + 2);
+      expect(paintsOf(paints, "fill", "rgb(44, 55, 66)").length).toBeGreaterThan(0);
+
+      renderer.destroy();
+      document.body.style.setProperty("--color-fog", "rgb(77, 88, 99)");
+      window.dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(context.clearRect.mock.calls.length).toBe(afterBoot + 2);
+    } finally {
+      if (hiddenDescriptor) {
+        Object.defineProperty(document, "hidden", hiddenDescriptor);
+      }
+      vi.unstubAllGlobals();
+    }
   });
 });

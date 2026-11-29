@@ -31,7 +31,7 @@ import {
   syncChallengeDialog
 } from "./challenge.js";
 import { bindDailyHandlers, ensureDailyShell, rawDailyParam } from "./daily.js";
-import { elements } from "./elements.js";
+import { elements, renderer } from "./elements.js";
 import {
   bestEscape,
   createSeed,
@@ -203,6 +203,9 @@ function boot(now = () => 0) {
   setFirstLightClock(now);
 
   renderAccessSettings(loadAccessSettings());
+  queueMicrotask(() => {
+    renderer.render(shellState.run);
+  });
 
   shellState.runRecords = loadRunRecords();
   shellState.bestEscapeRecord = bestEscape(shellState.runRecords);

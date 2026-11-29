@@ -5,7 +5,7 @@ import { clearPendingGuestDemo, markGuestDemoComplete, requiresDemoAccount } fro
 import { loadQuestProgress } from "../quest-progress.js";
 import { isAdmittedRunResume } from "../run-access.js";
 import { hasRunReplayOwnerMismatch, loadRunRecords } from "../storage.js";
-import { elements, renderer } from "./elements.js";
+import { elements } from "./elements.js";
 import { bestEscape, rulesetIdentityFromLocator } from "./helpers.js";
 import {
   announce,
@@ -72,7 +72,6 @@ function selectAccessSettingsUser(continuity, userId, authEpoch) {
 /** @param {import("../../player/access-settings-view.js").AccessSettings} settings */
 function renderAccessSettings(settings) {
   applyAccessSettings(settings);
-  renderer.render(shellState.run);
   syncTrailCompass();
 }
 
