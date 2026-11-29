@@ -103,9 +103,13 @@ describe("shell helpers", () => {
     ).toEqual({ outcome: "escaped", seed: "A" });
     expect(bestEscape([{ outcome: "defeated" }])).toBeNull();
 
-    document.body.innerHTML = '<button id="btn" type="button">Go</button><div id="box"></div>';
+    document.body.innerHTML =
+      '<button id="btn" type="button">Go</button><details><summary id="lens-sum"><span id="lens-inner">Why</span></summary></details><div id="role-btn" role="button">Act</div><div id="box"></div>';
     const button = requiredElement("btn", HTMLButtonElement);
     expect(isNativeControl(button)).toBe(true);
+    expect(isNativeControl(document.getElementById("lens-sum"))).toBe(true);
+    expect(isNativeControl(document.getElementById("lens-inner"))).toBe(true);
+    expect(isNativeControl(document.getElementById("role-btn"))).toBe(true);
     expect(isNativeControl(document.getElementById("box"))).toBe(false);
     expect(() => requiredElement("box", HTMLButtonElement)).toThrow(
       /Missing required element #box/

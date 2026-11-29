@@ -74,6 +74,7 @@ import { readRequired, shellState } from "./state.js";
 /**
  * @type {{
  *   authorizeRunLocator: (locator: Parameters<typeof startRun>[0]) => Promise<boolean>,
+ *   clearPostAnswerEchoLens: () => void,
  *   hideSkipWarning: () => void,
  *   loadRunFinishShell: () => Promise<RunFinishShell | null>,
  *   syncChallengeDialog: () => void,
@@ -83,6 +84,7 @@ import { readRequired, shellState } from "./state.js";
  */
 const runLoopDeps = {
   authorizeRunLocator: async () => false,
+  clearPostAnswerEchoLens: () => {},
   hideSkipWarning: () => {},
   loadRunFinishShell: async () => null,
   syncChallengeDialog: () => {},
@@ -90,7 +92,7 @@ const runLoopDeps = {
   now: () => 0
 };
 
-/** @param {typeof runLoopDeps} deps */
+/** @param {Partial<typeof runLoopDeps>} deps */
 function bindRunLoopDeps(deps) {
   Object.assign(runLoopDeps, deps);
 }
@@ -118,8 +120,9 @@ function questIIStoryletFor(labyrinthNumber) {
  * }} locator
  * @param {import("./daily-shell.js").DailyContract | null} [daily]
  * @param {ReturnType<typeof createRun> | null} [recoveredRun]
+ * @param {string[]} [extraAnnouncements]
  */
-async function startRun(locator, daily = null, recoveredRun = null) {
+async function startRun(locator, daily = null, recoveredRun = null, extraAnnouncements = []) {
   if (!daily) {
     await loadRegionTheme();
   }
@@ -170,6 +173,7 @@ async function startRun(locator, daily = null, recoveredRun = null) {
   shellState.terminalOutcomeRemoved = false;
   shellState.storyEntries = [];
   runLoopDeps.hideSkipWarning();
+  runLoopDeps.clearPostAnswerEchoLens();
   addStory(
     recoveredRun
       ? `Campfire checkpoint found in Labyrinth ${shellState.currentLabyrinthNumber}. The Run is paused until you choose.`
@@ -194,17 +198,18 @@ async function startRun(locator, daily = null, recoveredRun = null) {
   );
   shellState.loadedDailyShell?.clearDialogState();
   updateInterface();
+  lastRenderedSecond = Math.floor(shellState.run.elapsedMs / 1000);
   if (recoveredRun) {
     announce("Campfire checkpoint found. Choose Continue Run or Restart Run.");
     showEvent("Campfire checkpoint found. The Run remains paused.");
     return;
   }
   canvas.focus({ preventScroll: true });
-  announce(
+  const announcements = [
     daily
       ? `Today’s shared Labyrinth for ${daily.date} UTC. ${echoesRemain(shellState.run.echoes.length)}`
       : `${shellState.currentLevel.name}, Labyrinth ${shellState.currentLabyrinthNumber} of ${QUEST_LABYRINTH_COUNT}. ${echoesRemain(shellState.run.echoes.length)}`
-  );
+  ];
   showEvent(
     daily
       ? "Today’s Daily is ready. Find the Echoes."
@@ -212,12 +217,21 @@ async function startRun(locator, daily = null, recoveredRun = null) {
   );
   if (shellState.lifetimeReturnConfirmed) {
     shellState.lifetimeReturnConfirmed = false;
-    announce("Lifetime access unlocked. Your saved Run is ready.");
+    announcements.push("Lifetime access unlocked. Your saved Run is ready.");
     showEvent("Lifetime access unlocked. Your saved Run is ready.");
   }
-  if (!daily && shellState.activeRunRecoveryUnavailableReported) {
-    reportActiveRunRecoveryUnavailable(true);
+  for (const extra of extraAnnouncements) {
+    if (extra) {
+      announcements.push(extra);
+    }
   }
+  const combinedAnnouncement = announcements.join(" ");
+  if (!daily && shellState.activeRunRecoveryUnavailableReported) {
+    reportActiveRunRecoveryUnavailable(true, combinedAnnouncement);
+  } else {
+    announce(combinedAnnouncement);
+  }
+  scheduleTick();
 }
 
 /** @param {boolean} [replaceRunIdentity] */
@@ -335,10 +349,11 @@ async function startSharedRun(
       window.history.replaceState({}, "", "/play");
       const notice =
         "This saved Run used an older Windway layout that could trap the Explorer. A fresh Run started.";
-      announce(notice);
       showEvent(notice);
       if (shellState.activeRunRecoveryUnavailableReported) {
-        reportActiveRunRecoveryUnavailable(true);
+        reportActiveRunRecoveryUnavailable(true, notice);
+      } else {
+        announce(notice);
       }
       return true;
     }
@@ -352,24 +367,37 @@ async function startSharedRun(
   if (!canRecover) {
     await beginActiveRunRecovery(locator);
   }
-  await startRun(locator, null, recoveredRun);
+  const extraAnnouncements = [];
+  if (!recoveredRun && showAdjustedNotice) {
+    extraAnnouncements.push("This share link was adjusted to a safe Labyrinth.");
+  }
+  if (!recoveredRun && shellState.echoPostcardRequest) {
+    extraAnnouncements.push(
+      "Echo Postcard opened. This is normal play from a seed-only invitation."
+    );
+  }
+  await startRun(locator, null, recoveredRun, extraAnnouncements);
   if (recoveredRun) {
     await openCampfireResume();
+    if (showAdjustedNotice) {
+      announce("This share link was adjusted to a safe Labyrinth.");
+    }
+    if (shellState.echoPostcardRequest) {
+      announce(
+        "Echo Postcard opened. This is normal play from a seed-only invitation."
+      );
+    }
+    if (shellState.activeRunRecoveryUnavailableReported) {
+      reportActiveRunRecoveryUnavailable(true);
+    }
   }
   if (showAdjustedNotice) {
-    announce("This share link was adjusted to a safe Labyrinth.");
     showEvent("This share link was adjusted to a safe Labyrinth.");
   }
   if (shellState.echoPostcardRequest) {
-    announce(
-      "Echo Postcard opened. This is normal play from a seed-only invitation."
-    );
     showEvent(
       "Echo Postcard opened. No Explorer identity, result, or route was shared."
     );
-  }
-  if (shellState.activeRunRecoveryUnavailableReported) {
-    reportActiveRunRecoveryUnavailable(true);
   }
   return true;
 }
@@ -622,6 +650,11 @@ function transition(action) {
   ) {
     shellState.pendingRunReplay = recoveryResult.replay ?? null;
   }
+  if (previous.status !== "active" && shellState.run.status === "active") {
+    shellState.lastTick = runLoopDeps.now();
+    lastRenderedSecond = Math.floor(shellState.run.elapsedMs / 1000);
+  }
+  scheduleTick();
   if (!shellState.runFinished && (shellState.run.status === "won" || shellState.run.status === "lost")) {
     void finishRun();
   }
@@ -842,15 +875,35 @@ async function finishRun() {
   }
 }
 
+let tickFrameId = 0;
+let lastRenderedSecond = -1;
+
+function scheduleTick() {
+  if (
+    tickFrameId ||
+    isDemoBlocked() ||
+    shellState.run.status !== "active" ||
+    document.hidden
+  ) {
+    return;
+  }
+  tickFrameId = requestAnimationFrame(tick);
+}
+
 /** @param {number} now */
 function tick(now) {
-  const deltaMs = Math.min(1000, now - shellState.lastTick);
+  tickFrameId = 0;
+  const deltaMs = Math.max(0, now - shellState.lastTick);
   shellState.lastTick = now;
   if (!isDemoBlocked() && shellState.run.status === "active") {
     shellState.run = applyAction(shellState.run, { type: "tick", deltaMs });
-    elements.time.textContent = formatTime(shellState.run.elapsedMs);
+    const wholeSecond = Math.floor(shellState.run.elapsedMs / 1000);
+    if (wholeSecond !== lastRenderedSecond) {
+      lastRenderedSecond = wholeSecond;
+      elements.time.textContent = formatTime(shellState.run.elapsedMs);
+    }
   }
-  requestAnimationFrame(tick);
+  scheduleTick();
 }
 
 export {
@@ -863,6 +916,7 @@ export {
   playMotion,
   questIIStoryletFor,
   ringBell,
+  scheduleTick,
   setTerminalPresentationPending,
   startFreshRun,
   startRun,

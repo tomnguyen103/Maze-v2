@@ -436,9 +436,15 @@ export function createTrailCompass({
   if (panel) {
     panel.hidden = false;
   }
-  root.getElementById("compass-describe")?.addEventListener("click", () => {
+  const returnFocusOnPointer = (/** @type {MouseEvent} */ event) => {
+    if (event.detail !== 0) {
+      root.getElementById("maze-canvas")?.focus({ preventScroll: true });
+    }
+  };
+  root.getElementById("compass-describe")?.addEventListener("click", (event) => {
     const run = getRun();
     announce(run ? describeCompassState(run) : "No active Run to describe.");
+    returnFocusOnPointer(event);
   });
   /** @type {ReturnType<typeof setTimeout>[]} */
   let pendingCues = [];
@@ -447,16 +453,18 @@ export function createTrailCompass({
     pendingCues.forEach(clearTimeout);
     pendingCues = [];
   };
-  root.getElementById("compass-listen")?.addEventListener("click", () => {
+  root.getElementById("compass-listen")?.addEventListener("click", (event) => {
     cancelCues();
     const run = getRun();
     if (!run) {
       announce("No active Run to listen to.");
+      returnFocusOnPointer(event);
       return;
     }
     const targets = describeListenTargets(run);
     if (targets.length === 0) {
       announce("Nothing revealed to listen for yet. Explore or use Pulse.");
+      returnFocusOnPointer(event);
       return;
     }
     // Each tone lasts 150 ms; a 160 ms gap lets the order be heard.
@@ -474,6 +482,7 @@ export function createTrailCompass({
         .map((target) => target.text)
         .join("; ")}.`
     );
+    returnFocusOnPointer(event);
   });
   return {
     /**

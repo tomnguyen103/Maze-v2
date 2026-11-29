@@ -9,7 +9,7 @@ import { createFirstLightRun, markFirstLightSeen } from "../first-light.js";
 import { createRunActionLog } from "../run-action-log.js";
 import { requestDemoAccount, showDemoAccountGate } from "./access-auth.js";
 import { loadAudio } from "./audio.js";
-import { hideSkipWarning } from "./challenge.js";
+import { clearPostAnswerEchoLens, hideSkipWarning } from "./challenge.js";
 import { announceCopyResult } from "./copy-result.js";
 import { ensureDailyShell, rawDailyParam } from "./daily.js";
 import { canvas, elements } from "./elements.js";
@@ -31,6 +31,7 @@ import { playerController } from "./player.js";
 import { replayPendingQuestSyncEvent } from "./quest-sync-bridge.js";
 import {
   playMotion,
+  scheduleTick,
   startFreshRun,
   startSharedRun,
   togglePause
@@ -176,6 +177,7 @@ function startFirstLight() {
   shellState.hintVisible = false;
   shellState.storyEntries = [];
   hideSkipWarning();
+  clearPostAnswerEchoLens();
   addStory(
     "First Light begins. Recover one Echo, outsmart one Warden, then reach the Gate.",
     "start"
@@ -194,6 +196,7 @@ function startFirstLight() {
   }
   shellState.loadedDailyShell?.clearDialogState();
   updateInterface();
+  scheduleTick();
   canvas.focus({ preventScroll: true });
   announce(
     "First Light. One Echo and one Warden stand between you and the Gate."
