@@ -524,7 +524,7 @@ function togglePause() {
   if (
     shellState.run.status === "challenge" &&
     !elements.challengeDialog.open &&
-    !shellState.modalLoadPending
+    shellState.modalLoadCount === 0
   ) {
     shellState.questionRequestKey = "";
     runLoopDeps.syncChallengeDialog();
@@ -532,7 +532,7 @@ function togglePause() {
     return;
   }
   if (
-    shellState.modalLoadPending ||
+    shellState.modalLoadCount > 0 ||
     isDemoBlocked() ||
     shellState.completedQuestIdle ||
     !shellState.activeFirstLight && shellState.activeDaily === null && shellState.activeRunLocator?.pending ||

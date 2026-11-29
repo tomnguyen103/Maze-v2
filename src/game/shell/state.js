@@ -115,7 +115,7 @@ export const shellState = {
   levelPickerOpenPending: false,
   dailyActionPending: false,
   runRecordReplayPending: false,
-  modalLoadPending: false,
+  modalLoadCount: 0,
   resultDialogOpener: /** @type {HTMLElement | null} */ (null),
   questSyncAuthEpoch: 0,
   previousAuthUserId: /** @type {string | null} */ (null),

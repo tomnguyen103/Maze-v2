@@ -249,7 +249,7 @@ function updateInterface() {
   elements.pause.disabled =
     (shellState.run.status === "challenge" && !isChallengeClosed) ||
     shellState.completedQuestIdle ||
-    shellState.modalLoadPending ||
+    shellState.modalLoadCount > 0 ||
     (isTerminal && !isRetrySummary);
   elements.pause.setAttribute("aria-pressed", String(shellState.run.status === "paused"));
   elements.runState.textContent = shellState.completedQuestIdle

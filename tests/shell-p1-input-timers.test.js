@@ -10,8 +10,8 @@ const baseBody = () => {
       <button id="compass-listen" type="button">Listen</button>
     </div>
     <button data-move="right" type="button">Right</button>
-    <button id="pulse-run" type="button">Pulse</button>
-    <button id="bell-run" type="button">Bell</button>
+    <button id="pulse-action" type="button">Pulse</button>
+    <button id="bell-action" type="button">Bell</button>
     <button id="pause-run" type="button">Pause</button>
     <button id="trail-compass-discover" type="button">Settings</button>
     <button id="settings-button" type="button">Settings</button>
@@ -40,8 +40,8 @@ async function setupInputModule() {
   canvas.setPointerCapture = vi.fn();
   const elements = {
     canvasFrame: document.getElementById("canvas-frame"),
-    pulse: document.getElementById("pulse-run"),
-    bell: document.getElementById("bell-run"),
+    pulse: document.getElementById("pulse-action"),
+    bell: document.getElementById("bell-action"),
     pause: document.getElementById("pause-run"),
     trailCompassDiscover: document.getElementById("trail-compass-discover"),
     settingsButton: document.getElementById("settings-button"),
@@ -93,6 +93,11 @@ describe("P1a input guards (B-01, B-26, B-102)", () => {
 
     describe.dispatchEvent(new KeyboardEvent("keydown", { key: " ", code: "Space", bubbles: true, cancelable: true }));
     expect(usePulse).not.toHaveBeenCalled();
+
+    const pulseBtn = /** @type {HTMLButtonElement} */ (document.getElementById("pulse-action"));
+    pulseBtn.focus();
+    pulseBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+    expect(move).toHaveBeenCalledWith("left");
 
     const moveRightBtn = /** @type {HTMLButtonElement} */ (document.querySelector('[data-move="right"]'));
     moveRightBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
@@ -157,8 +162,8 @@ describe("P1a timer & announcements (B-90, B-101, B-103, B-105)", () => {
     });
     const elements = {
       canvasFrame: document.getElementById("canvas-frame"),
-      pulse: document.getElementById("pulse-run"),
-      bell: document.getElementById("bell-run"),
+      pulse: document.getElementById("pulse-action"),
+      bell: document.getElementById("bell-action"),
       pause: document.getElementById("pause-run"),
       time: timeEl,
       atlasButton: document.createElement("button"),

@@ -472,16 +472,29 @@ export function createLevelPickerShell(deps) {
         setMustChooseLevel(false);
         elements.levelDialog.close();
         canvas.focus({ preventScroll: true });
+      } else if (
+        resumeAfterLevelPicker &&
+        !elements.levelDialog.open &&
+        getRun().status === "paused"
+      ) {
+        togglePause?.();
+        if (getRun().status !== "paused") {
+          resumeAfterLevelPicker = false;
+        }
       }
     } finally {
       levelSelectPending = false;
     }
   });
   elements.levelDialog.addEventListener("close", () => {
-    if (resumeAfterLevelPicker && getRun().status === "paused") {
-      togglePause?.();
+    if (resumeAfterLevelPicker) {
+      if (getRun().status === "paused") {
+        togglePause?.();
+      }
+      if (getRun().status !== "paused") {
+        resumeAfterLevelPicker = false;
+      }
     }
-    resumeAfterLevelPicker = false;
     const shouldRestoreFocus = restoreFocusOnClose;
     restoreFocusOnClose = false;
     const opener = levelPickerOpener;

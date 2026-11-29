@@ -44,7 +44,7 @@ const KEY_DIRECTIONS = /** @type {Partial<Record<string, Direction>>} */ ({
 });
 
 const PLAY_BUTTON_SELECTOR =
-  "#compass-describe, #compass-listen, [data-move], #pulse-run, #bell-run";
+  "#compass-describe, #compass-listen, [data-move], #pulse-action, #bell-action";
 
 function initInput() {
   const focusCanvasAfterPointerClick = (/** @type {MouseEvent} */ event) => {

@@ -15,8 +15,8 @@ function setupP1bDom() {
     <button id="settings-button" type="button">Settings</button>
     <button id="theme-button" type="button">Theme</button>
     <button id="sound-button" type="button">Sound</button>
-    <button id="pulse-run" type="button">Pulse</button>
-    <button id="bell-run" type="button">Bell</button>
+    <button id="pulse-action" type="button">Pulse</button>
+    <button id="bell-action" type="button">Bell</button>
     <button id="trail-compass-discover" type="button">Compass</button>
     <span id="run-state"></span>
     <span id="warden-state"></span>
@@ -145,7 +145,7 @@ function setupP1bDom() {
   const explicit = {
     atlasButton: document.getElementById("atlas-button"),
     best: document.getElementById("best-run"),
-    bell: document.getElementById("bell-run"),
+    bell: document.getElementById("bell-action"),
     canvasFrame: document.getElementById("canvas-frame"),
     challengeChoices: document.getElementById("challenge-choices"),
     challengeDialog: document.getElementById("challenge-dialog"),
@@ -196,7 +196,7 @@ function setupP1bDom() {
     practiceIntentionGuidance: document.getElementById("practice-intention-guidance"),
     practiceIntentionOptions: document.getElementById("practice-intention-options"),
     practiceIntentionStatus: document.getElementById("practice-intention-status"),
-    pulse: document.getElementById("pulse-run"),
+    pulse: document.getElementById("pulse-action"),
     pulseCount: document.createElement("span"),
     questHeadline: document.createElement("span"),
     questLevelName: document.createElement("span"),
@@ -458,16 +458,26 @@ describe("P1b terminal races, Class removal, pause button, & modal guards (B-97,
     expect(pauseBtn.disabled).toBe(false);
     expect(pauseBtn.textContent).toBe("Retry summary");
 
-    // Modal load pending locks pause button and togglePause.
+    // Modal load counter locks pause button and togglePause until all concurrent loads finish.
     shellState.run = createRun("LOAD-104", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 });
     shellState.runFinished = false;
-    shellState.modalLoadPending = true;
+    shellState.modalLoadCount = 2;
     updateInterface();
     expect(pauseBtn.disabled).toBe(true);
 
     const { togglePause } = await import("../src/game/shell/run-loop.js");
     togglePause();
     expect(shellState.run.status).toBe("active");
+
+    shellState.modalLoadCount = 1;
+    updateInterface();
+    expect(pauseBtn.disabled).toBe(true);
+    togglePause();
+    expect(shellState.run.status).toBe("active");
+
+    shellState.modalLoadCount = 0;
+    updateInterface();
+    expect(pauseBtn.disabled).toBe(false);
   });
 
   it("separates stale run races from Class removal and renders explicit Class removal result card (B-97, B-98)", async () => {
@@ -565,9 +575,17 @@ describe("P1b terminal races, Class removal, pause button, & modal guards (B-97,
     const deferGate = new Promise((r) => {
       triggerDeferred = r;
     });
+    /** @type {((v?: any) => void) | undefined} */
+    let signalDeferredReached;
+    const deferredReached = new Promise((r) => {
+      signalDeferredReached = r;
+    });
     const staleBoundarySpy = vi.fn();
     vi.doMock("../src/game/shell/quest-sync-bridge.js", () => ({
-      applyPendingDeferredCloudQuest: () => deferGate,
+      applyPendingDeferredCloudQuest: () => {
+        signalDeferredReached?.();
+        return deferGate;
+      },
       loadQuestContinuityController: async () => null,
       replayPendingQuestSyncEvent: async () => {},
       saveNextBoundaryLocator: staleBoundarySpy
@@ -591,6 +609,8 @@ describe("P1b terminal races, Class removal, pause button, & modal guards (B-97,
     const runLoop2 = await import("../src/game/shell/run-loop.js");
     const state2 = (await import("../src/game/shell/state.js")).shellState;
     const { createQuestProgress: makeProg2 } = await import("../src/game/quest-progress.js");
+    const { getQuestLevel: getLvl2 } = await import("../src/questions/quest-levels.js");
+    state2.currentLevel = getLvl2("bright-start");
     state2.questProgress = makeProg2("bright-start", 1);
     const oldRun = {
       ...createRun("STALE-97", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 }),
@@ -598,7 +618,8 @@ describe("P1b terminal races, Class removal, pause button, & modal guards (B-97,
     };
     state2.run = oldRun;
     const pendingOutcome = runLoop2.persistTerminalOutcome();
-    // Simulate a new Run replacing state2.run before deferred cloud quest finishes.
+    // Wait until persistTerminalOutcome actually enters applyPendingDeferredCloudQuest(), then replace state2.run.
+    await deferredReached;
     state2.run = createRun("NEW-RUN-97", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 });
     triggerDeferred?.();
     const staleOutcome = await pendingOutcome;
@@ -652,7 +673,12 @@ describe("P1b terminal races, Class removal, pause button, & modal guards (B-97,
     const pickerPromise = new Promise((r) => {
       resolvePicker = r;
     });
-    const startRecordedLabyrinth = vi.fn(async () => true);
+    const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById("maze-canvas"));
+    const startRecordedLabyrinth = vi.fn(async () => {
+      elements.recordsDialog.close();
+      canvas.focus({ preventScroll: true });
+      return true;
+    });
     const recordsShell = createRecordsShell(/** @type {any} */ ({
       elements,
       shellState,
@@ -673,7 +699,13 @@ describe("P1b terminal races, Class removal, pause button, & modal guards (B-97,
     expect(elements.recordsDialog.open).toBe(true);
     expect(document.activeElement).toBe(elements.recordsClose);
 
-    // Duplicate replay clicks before pickerPromise resolves must result in 1 startRecordedLabyrinth call.
+    // Escape / Close restores focus to opener.
+    elements.recordsDialog.close();
+    expect(document.activeElement).toBe(elements.recordsButton);
+
+    // Reopen and click Play This Seed: duplicate clicks call once, and closing keeps focus on canvas.
+    elements.recordsButton.focus();
+    await recordsShell.openRecords();
     const rowBtn = document.createElement("button");
     rowBtn.dataset.seed = "REC-72";
     rowBtn.dataset.recordAction = "replay";
@@ -685,9 +717,7 @@ describe("P1b terminal races, Class removal, pause button, & modal guards (B-97,
     resolvePicker?.({ startRecordedLabyrinth });
     await Promise.all([firstClick, secondClick]);
     expect(startRecordedLabyrinth).toHaveBeenCalledTimes(1);
-
-    elements.recordsDialog.close();
-    expect(document.activeElement).toBe(elements.recordsButton);
+    expect(document.activeElement).toBe(canvas);
     void initFirstLightAndRecordsListeners;
   });
 
@@ -953,6 +983,14 @@ describe("P1b terminal races, Class removal, pause button, & modal guards (B-97,
       ...createRun("LVL-RACE-25", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 }),
       status: /** @type {const} */ ("won")
     };
+    let currentRun = /** @type {any} */ (wonRun);
+    let admissionBlocked = false;
+    let authImpl = async () => true;
+    const togglePause = vi.fn(() => {
+      if (!admissionBlocked && (currentRun.status === "active" || currentRun.status === "paused")) {
+        currentRun = { ...currentRun, status: currentRun.status === "active" ? "paused" : "active" };
+      }
+    });
     const shell = createLevelPickerShell(/** @type {any} */ ({
       elements,
       canvas,
@@ -971,12 +1009,14 @@ describe("P1b terminal races, Class removal, pause button, & modal guards (B-97,
       clearFirstLightHandoff: () => {},
       applyDeferredCloudQuest: async () => {},
       clearDeferredCloudQuest: () => {},
-      getRun: () => wonRun,
-      setRun: () => {},
-      togglePause: vi.fn(),
+      getRun: () => currentRun,
+      setRun: (/** @type {any} */ next) => {
+        currentRun = next;
+      },
+      togglePause,
       updateInterface: vi.fn(),
       canOpenStartChoice: async () => true,
-      authorizeRunLocator: async () => true,
+      authorizeRunLocator: () => authImpl(),
       createFreshLocator: () => ({ version: 3, runId: "run_1234567890ab", pending: false, seed: "LVL-1", levelId: "bright-start", labyrinthNumber: 1, atlasRegionId: "sunlit-court", rulesetRevision: "classic-v1" }),
       createRunAccessId: () => "run_1234567890ab",
       withRunAccessId: (/** @type {any} */ l) => l,
@@ -999,11 +1039,36 @@ describe("P1b terminal races, Class removal, pause button, & modal guards (B-97,
     elements.levelDialog.close();
     expect(document.activeElement).toBe(elements.pause);
 
-    // Double-clicking #level-cards button fires startRun once while pending.
+    // If user closes #level-dialog while admission blocks togglePause and admission fails, resume same paused Run.
+    currentRun = createRun("ADM-RACE-25", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 });
+    /** @type {((v: boolean) => void) | undefined} */
+    let resolveAuth;
+    authImpl = () => {
+      admissionBlocked = true;
+      return new Promise((r) => {
+        resolveAuth = r;
+      });
+    };
     await shell.openLevelPicker(false, elements.newRun);
+    expect(currentRun.status).toBe("paused");
     const levelBtn = /** @type {HTMLButtonElement} */ (
       document.querySelector('#level-cards button[data-level="bright-start"]')
     );
+    levelBtn.click();
+    await vi.waitFor(() => {
+      expect(admissionBlocked).toBe(true);
+    });
+    elements.levelDialog.close();
+    expect(currentRun.status).toBe("paused");
+    admissionBlocked = false;
+    resolveAuth?.(false);
+    await vi.waitFor(() => {
+      expect(currentRun.status).toBe("active");
+    });
+
+    // Double-clicking #level-cards button fires startRun once while pending.
+    authImpl = async () => true;
+    await shell.openLevelPicker(false, elements.newRun);
     levelBtn.click();
     levelBtn.click();
     await vi.waitFor(() => {

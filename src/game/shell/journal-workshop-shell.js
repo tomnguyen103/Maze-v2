@@ -81,7 +81,10 @@ export function createJournalWorkshopShell(deps) {
         openRunReplay,
         openWorkshop,
         onLoadPending: (/** @type {boolean} */ pending) => {
-          shellState.modalLoadPending = pending;
+          shellState.modalLoadCount = Math.max(
+            0,
+            shellState.modalLoadCount + (pending ? 1 : -1)
+          );
           updateInterface();
         }
       },

@@ -417,7 +417,10 @@ function initAccessAuthListeners() {
         togglePause,
         announce,
         onLoadPending: (/** @type {boolean} */ pending) => {
-          shellState.modalLoadPending = pending;
+          shellState.modalLoadCount = Math.max(
+            0,
+            shellState.modalLoadCount + (pending ? 1 : -1)
+          );
           updateInterface();
         },
         onApply: renderAccessSettings,
