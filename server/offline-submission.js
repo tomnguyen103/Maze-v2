@@ -319,10 +319,10 @@ export function createOfflineSubmissionService({
           submissionExpiresAt: stored.submissionExpiresAt
         }
       };
-      if (at.getTime() >= Date.parse(stored.submissionExpiresAt)) {
-        return { status: "expired", duplicate: false, reason: "submission" };
-      }
-      if (at.getTime() >= Date.parse(stored.playExpiresAt)) {
+      // Play authority bounds when the Run finished, not when it arrives. A
+      // Run that ends on the last play day stays submittable through the
+      // terminal grace, capped by the receipt's own submission window.
+      if (terminalAt.getTime() > Date.parse(stored.playExpiresAt)) {
         return { status: "expired", duplicate: false, reason: "play" };
       }
       if (

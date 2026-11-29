@@ -417,6 +417,39 @@ describe("Offline submission authority", () => {
     expect(overrun.applyCloudOutcome).not.toHaveBeenCalled();
   });
 
+  it("B-28: accepts a submission inside the 48-hour grace after day seven", async () => {
+    // Issued 07-31. Play ends 08-07. The Run finished 08-06, and the submission
+    // arrives 08-07T12:00, past the play window but inside terminalAt + 48h.
+    const harness = service({ now: () => new Date("2026-08-07T12:00:00.000Z") });
+    await expect(
+      harness.service.submit(submission({ terminalAt: "2026-08-06T00:00:00.000Z" }))
+    ).resolves.toMatchObject({ status: "accepted", duplicate: false });
+    expect(harness.applyCloudOutcome).toHaveBeenCalledOnce();
+  });
+
+  it("B-28: refuses a submission after terminalAt plus the 48-hour grace", async () => {
+    const harness = service({ now: () => new Date("2026-08-08T00:00:01.000Z") });
+    await expect(
+      harness.service.submit(submission({ terminalAt: "2026-08-06T00:00:00.000Z" }))
+    ).resolves.toMatchObject({ status: "expired", reason: "submission" });
+    expect(harness.applyCloudOutcome).not.toHaveBeenCalled();
+  });
+
+  it("B-28: refuses a terminalAt after playExpiresAt", async () => {
+    const harness = service({ now: () => new Date("2026-08-08T12:00:00.000Z") });
+    await expect(
+      harness.service.submit(submission({ terminalAt: "2026-08-07T00:00:01.000Z" }))
+    ).resolves.toMatchObject({ status: "expired", reason: "play" });
+    expect(harness.applyCloudOutcome).not.toHaveBeenCalled();
+  });
+
+  it("B-28: accepts a terminalAt exactly at playExpiresAt", async () => {
+    const harness = service({ now: () => new Date("2026-08-07T12:00:00.000Z") });
+    await expect(
+      harness.service.submit(submission({ terminalAt: "2026-08-07T00:00:00.000Z" }))
+    ).resolves.toMatchObject({ status: "accepted" });
+  });
+
   it("never puts detailed replay data into persistent storage", async () => {
     const harness = service();
 
