@@ -430,6 +430,7 @@ export function createPlayerApi(env = process.env) {
     offlineReceiptConfig && offlineContinuityConfig
       ? createOfflineReceiptHandler({
           getUserId,
+          rateLimit,
           getRunGrant: (userId, runId) => accessStore.getRunGrant(userId, runId),
           getQuestProgress: async (userId) =>
             (await questProgressStore.get(userId))?.progress ?? null,

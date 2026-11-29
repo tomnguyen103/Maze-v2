@@ -97,11 +97,12 @@ const DEFAULT_QUEST_PROGRESS = {
   usedQuestionIds: []
 };
 
-/** @param {{ grant?: typeof RUN | null, userId?: string, questProgress?: QuestProgress | null }} [options] */
+/** @param {{ grant?: typeof RUN | null, userId?: string | null, questProgress?: QuestProgress | null, rateLimit?: import("../server/rate-limit-request.js").RateLimit }} [options] */
 function createHarness({
   grant = RUN,
   userId = "user_01MOSS",
-  questProgress = DEFAULT_QUEST_PROGRESS
+  questProgress = DEFAULT_QUEST_PROGRESS,
+  rateLimit = undefined
 } = {}) {
   const pair = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
   const signer = createOfflineReceiptSigner({
@@ -123,6 +124,7 @@ function createHarness({
   const readReceipt = vi.fn(async () => stored);
   const handler = createOfflineReceiptHandler({
     getUserId: async () => userId,
+    ...(rateLimit ? { rateLimit } : {}),
     getRunGrant: vi.fn(async () => grant),
     issueReceipt,
     readReceipt,
@@ -167,36 +169,124 @@ describe("Offline Continuity receipt route", () => {
     );
   });
 
-  it("US-03.5: binds the Run's own revision, and refuses a request that names none (ADR 0053)", async () => {
-    const windwayRun = { ...RUN, labyrinthNumber: 5 };
-    const progress = { ...DEFAULT_QUEST_PROGRESS, labyrinthNumber: 5 };
-    /** @param {Record<string, unknown>} extra */
-    const issue = async (extra) => {
-      const harness = createHarness({ grant: windwayRun, questProgress: progress });
-      const result = response();
-      await harness.handler(
-        request({
-          ...windwayRun,
-          ...extra,
-          deviceInstallationNonce: "installation_nonce_01MOSS"
-        }),
-        result.output
-      );
-      return result;
-    };
+  // One Run kind per Atlas Region: the region fixes the one revision the
+  // server derives from the Run Grant's Labyrinth Number (#294 / A-52).
+  const REGION_RUNS = [
+    { labyrinthNumber: 1, revision: "echo-hush-v1" },
+    { labyrinthNumber: 5, revision: "windways-v2" },
+    { labyrinthNumber: 9, revision: "echo-bridges-v1" },
+    { labyrinthNumber: 13, revision: "tide-doors-v1" },
+    { labyrinthNumber: 17, revision: "warden-bells-v1" }
+  ];
 
-    const legacy = await issue({ rulesetRevision: "windways-v1" });
-    expect(legacy.output.statusCode).toBe(201);
-    expect(legacy.body().receipt.binding.rulesetRevision).toBe("windways-v1");
+  /** @param {number} labyrinthNumber @param {Record<string, unknown>} extra */
+  async function issueFor(labyrinthNumber, extra) {
+    const run = { ...RUN, labyrinthNumber };
+    const harness = createHarness({
+      grant: run,
+      questProgress: { ...DEFAULT_QUEST_PROGRESS, labyrinthNumber }
+    });
+    const result = response();
+    await harness.handler(
+      request({
+        ...run,
+        ...extra,
+        deviceInstallationNonce: "installation_nonce_01MOSS"
+      }),
+      result.output
+    );
+    return { result, harness };
+  }
 
-    const current = await issue({ rulesetRevision: "windways-v2" });
-    expect(current.output.statusCode).toBe(201);
-    expect(current.body().receipt.binding.rulesetRevision).toBe("windways-v2");
-
-    for (const rulesetRevision of [undefined, "classic-v1", "echo-hush-v1", "windways-v9", 5]) {
-      const refused = await issue({ rulesetRevision });
-      expect(refused.output.statusCode).toBe(400);
+  it("#294: binds the revision derived from the Run Grant's Labyrinth Number", async () => {
+    for (const { labyrinthNumber, revision } of REGION_RUNS) {
+      const { result, harness } = await issueFor(labyrinthNumber, {
+        rulesetRevision: revision
+      });
+      expect(result.output.statusCode).toBe(201);
+      expect(result.body().receipt.binding.rulesetRevision).toBe(revision);
+      expect(harness.issueReceipt.mock.calls[0][0].rulesetRevision).toBe(revision);
     }
+  });
+
+  for (const { labyrinthNumber, revision } of REGION_RUNS) {
+    it(`#294: refuses a missing, retired, or wrong revision for Labyrinth ${labyrinthNumber} (${revision})`, async () => {
+      const wrong = [
+        undefined,
+        "windways-v1",
+        "classic-v1",
+        "windways-v9",
+        5,
+        ...REGION_RUNS.filter((entry) => entry.revision !== revision).map(
+          (entry) => entry.revision
+        )
+      ];
+      for (const rulesetRevision of wrong) {
+        const { result, harness } = await issueFor(labyrinthNumber, {
+          rulesetRevision
+        });
+        expect(result.output.statusCode).toBe(400);
+        expect(harness.issueReceipt).not.toHaveBeenCalled();
+      }
+    });
+  }
+
+  it("#294: derives the revision from the grant row, never from the request Labyrinth Number", async () => {
+    const harness = createHarness({
+      grant: { ...RUN, labyrinthNumber: 5 },
+      questProgress: { ...DEFAULT_QUEST_PROGRESS, labyrinthNumber: 5 }
+    });
+    const result = response();
+    await harness.handler(
+      request({
+        ...RUN,
+        labyrinthNumber: 4,
+        rulesetRevision: "echo-hush-v1",
+        deviceInstallationNonce: "installation_nonce_01MOSS"
+      }),
+      result.output
+    );
+    expect(result.output.statusCode).toBe(409);
+    expect(harness.issueReceipt).not.toHaveBeenCalled();
+  });
+
+  it("B-30: authenticates before it reads the body", async () => {
+    const harness = createHarness({ userId: null });
+    const input = /** @type {import("node:http").IncomingMessage} */ (
+      /** @type {unknown} */ (Readable.from(["{not json"]))
+    );
+    input.method = "POST";
+    input.url = OFFLINE_RECEIPT_PATH;
+    input.headers = {};
+    const result = response();
+    await harness.handler(input, result.output);
+    expect(result.output.statusCode).toBe(401);
+    expect(input.readableDidRead).toBe(false);
+  });
+
+  it("B-30: applies the rate limit before it reads the body", async () => {
+    const rateLimit = vi.fn(async () => ({
+      allowed: false,
+      limit: 10,
+      remaining: 0,
+      retryAfterSeconds: 30
+    }));
+    const harness = createHarness({ rateLimit });
+    const input = /** @type {import("node:http").IncomingMessage} */ (
+      /** @type {unknown} */ (Readable.from(["{not json"]))
+    );
+    input.method = "POST";
+    input.url = OFFLINE_RECEIPT_PATH;
+    input.headers = {};
+    const result = response();
+    await harness.handler(input, result.output);
+    expect(rateLimit).toHaveBeenCalledWith(
+      "offline.receipt",
+      input,
+      "user_01MOSS"
+    );
+    expect(result.output.statusCode).toBe(429);
+    expect(input.readableDidRead).toBe(false);
   });
 
   it("does not extend a receipt when the same Run is requested again", async () => {

@@ -1,10 +1,6 @@
 import { URL } from "node:url";
 import { classroomIdFromRequest } from "./classroom-context.js";
-import {
-  CLASSIC_RULESET_REVISION,
-  getQuestRunRuleset,
-  normalizeRunRuleset
-} from "../src/game/run-ruleset.js";
+import { getQuestRunRuleset } from "../src/game/run-ruleset.js";
 import { offlineReceiptWindows } from "../shared/offline-receipt.js";
 import {
   OfflineDeviceInputError,
@@ -17,6 +13,8 @@ import {
 import { answerDeletedUser } from "./deleted-user-guard.js";
 import { questIdentityMatches } from "../shared/quest-identity.js";
 import { setRetryAfter } from "./http-retry.js";
+import { UNMETERED } from "./rate-limit-config.js";
+import { sendRateLimited } from "./rate-limit-request.js";
 
 export const OFFLINE_RECEIPT_PATH = "/api/offline/receipt";
 export const OFFLINE_RECEIPT_PATHS = new Set([OFFLINE_RECEIPT_PATH]);
@@ -88,7 +86,7 @@ async function readReceiptRequest(request) {
   const run = validateRunRequest(input);
   return {
     ...run,
-    rulesetRevision: readRulesetRevision(input.rulesetRevision, run.labyrinthNumber),
+    rulesetRevision: input.rulesetRevision,
     questId: input.questId,
     deviceInstallationNonce: validateOfflineDeviceInstallationNonce(
       input.deviceInstallationNonce
@@ -97,24 +95,19 @@ async function readReceiptRequest(request) {
 }
 
 /**
- * The receipt binds the Run's own revision. A Run that started on an earlier
- * revision (ADR 0053) keeps it, so its replay builds the board that was played.
- * A request must name the revision. A client from before ADR 0053 sends none, and
- * its Run can be on `windways-v1`, so the route stores no guessed binding for it.
+ * The receipt binds the revision the server derives from the Run Grant's own
+ * Labyrinth Number. The request only confirms it: a missing, retired, or other
+ * value is refused, so a client never chooses the ruleset its replay uses.
  *
- * @param {unknown} value
- * @param {number} labyrinthNumber
+ * @param {unknown} requested
+ * @param {number} grantLabyrinthNumber
  */
-function readRulesetRevision(value, labyrinthNumber) {
-  const current = getQuestRunRuleset(labyrinthNumber);
-  const ruleset = normalizeRunRuleset(
-    { atlasRegionId: current.atlasRegionId, revision: value },
-    labyrinthNumber
-  );
-  if (!ruleset || ruleset.revision === CLASSIC_RULESET_REVISION) {
+function derivedRulesetRevision(requested, grantLabyrinthNumber) {
+  const revision = getQuestRunRuleset(grantLabyrinthNumber).revision;
+  if (requested !== revision) {
     throw new RunAccessInputError("Ruleset revision is invalid.");
   }
-  return ruleset.revision;
+  return revision;
 }
 
 /**
@@ -159,6 +152,7 @@ function readRulesetRevision(value, labyrinthNumber) {
  *   contentPackHash: string,
  *   assetPackage: { version: string, assets: { url: string, scope: "public" | "account" }[] },
  *   classroomIdFor?: (request: import("node:http").IncomingMessage) => string | null,
+ *   rateLimit?: import("./rate-limit-request.js").RateLimit,
  *   now?: () => Date
  * }} dependencies
  */
@@ -173,6 +167,7 @@ export function createOfflineReceiptHandler({
   contentPackHash,
   assetPackage,
   classroomIdFor = classroomIdFromRequest,
+  rateLimit = async () => UNMETERED,
   now = () => new Date()
 }) {
   /**
@@ -192,7 +187,8 @@ export function createOfflineReceiptHandler({
         sendJson(response, 405, { error: "Use POST for Offline Continuity." });
         return;
       }
-      const input = await readReceiptRequest(request);
+      // Identity and the limiter come first, so an anonymous or throttled
+      // caller never makes the server buffer and parse a body.
       const userId = await getUserId(request);
       if (!userId) {
         sendJson(response, 401, { error: "Sign in to continue." });
@@ -204,6 +200,16 @@ export function createOfflineReceiptHandler({
         });
         return;
       }
+      const decision = await rateLimit("offline.receipt", request, userId);
+      if (!decision.allowed) {
+        sendRateLimited(
+          response,
+          decision,
+          "Too many Offline Continuity requests. Try again shortly."
+        );
+        return;
+      }
+      const input = await readReceiptRequest(request);
       const grant = await getRunGrant(userId, input.runId);
       if (
         !grant ||
@@ -217,6 +223,10 @@ export function createOfflineReceiptHandler({
         });
         return;
       }
+      const rulesetRevision = derivedRulesetRevision(
+        input.rulesetRevision,
+        Number(grant.labyrinthNumber)
+      );
       let questBinding = null;
       if (!getQuestProgress) {
         sendJson(response, 503, {
@@ -259,7 +269,7 @@ export function createOfflineReceiptHandler({
         seed: input.seed,
         levelId: input.levelId,
         labyrinthNumber: input.labyrinthNumber,
-        rulesetRevision: input.rulesetRevision,
+        rulesetRevision,
         contentPackHash,
         issuedAt,
         ...windows,
