@@ -176,8 +176,8 @@ describe("A11Y-F — focus is visible however it moved", () => {
 
 describe("A11Y-02 — a held key is one action", () => {
   it("ignores OS key repeat", () => {
-    const main = source("src/main.js");
-    const handler = main.slice(main.indexOf('addEventListener("keydown"'));
+    const input = source("src/game/shell/input.js");
+    const handler = input.slice(input.indexOf('addEventListener("keydown"'));
     expect(handler.slice(0, 700)).toContain("event.repeat");
   });
 });
@@ -198,9 +198,9 @@ describe("A11Y-01 — Trail Compass is discoverable before Settings is opened", 
   });
 
   it("wires the skip-link to the same flow as the Settings button", () => {
-    const main = source("src/main.js");
-    const wiring = main.slice(
-      main.indexOf("elements.trailCompassDiscover.addEventListener")
+    const input = source("src/game/shell/input.js");
+    const wiring = input.slice(
+      input.indexOf("elements.trailCompassDiscover.addEventListener")
     );
     expect(wiring.slice(0, 200)).toContain("elements.settingsButton.click()");
   });
