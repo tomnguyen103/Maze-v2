@@ -2,15 +2,43 @@
 import { readRequired, shellState } from "./game/shell/state.js";
 import { canvas, elements, renderer } from "./game/shell/elements.js";
 import {
+  activeRegionTheme,
+  loadAudio,
+  setAmbientAudio
+} from "./game/shell/audio.js";
+import {
+  bindDailyDeps,
+  ensureDailyShell,
+  rawDailyParam
+} from "./game/shell/daily.js";
+import { bindInputDeps } from "./game/shell/input.js";
+import {
+  beginActiveRunRecovery,
+  bindOfflineDeps,
+  clearActiveRunRecoveryForIdentityChange,
+  loadClassExpeditionPlay,
+  prepareOfflineContinuity,
+  renderOfflineContinuityFromDevice,
+  syncTrailCompass
+} from "./game/shell/offline.js";
+import {
+  bindRunLoopDeps,
+  createFreshLocator,
+  playMotion,
+  startFreshRun,
+  startRun,
+  startSharedRun,
+  tick,
+  togglePause,
+  transition
+} from "./game/shell/run-loop.js";
+import {
   bestEscape,
   createSeed,
-  echoesRemain,
   errorStatus,
   formatRunRulesetLabel,
   formatTime,
   hasInvalidSharedParameters,
-  isNativeControl,
-  labyrinthFingerprint,
   labyrinthFromLocation,
   levelFromLocation,
   rulesetFromLocation,
@@ -26,7 +54,6 @@ import "./game/first-light.css";
 import {
   clearActiveRunLocator,
   loadActiveRunLocator,
-  mustRestartOnCurrentRuleset,
   saveActiveRunLocator
 } from "./game/active-run-locator.js";
 import {
@@ -39,11 +66,9 @@ import {
   clearPendingGuestDemo,
   hasCompletedGuestDemo,
   markGuestDemoComplete,
-  markGuestDemoPendingAuthentication,
   requiresDemoAccount
 } from "./game/demo-access.js";
 import {
-  applyAction,
   createRun,
   normalizeSeed
 } from "./game/game-session.js";
@@ -54,12 +79,9 @@ import {
   shouldOfferFirstLight
 } from "./game/first-light.js";
 import {
-  createRunActionLog,
-  tryAppendRunAction
+  createRunActionLog
 } from "./game/run-action-log.js";
 import {
-  CLASSIC_RULESET_REVISION,
-  currentRunRuleset,
   getClassicRunRuleset,
   getQuestRunRuleset,
   normalizeRunRuleset
@@ -75,28 +97,18 @@ import {
   withRunAccessId
 } from "./game/run-access.js";
 import {
-  advanceQuest,
   createQuestProgress,
   loadQuestProgress,
-  rememberMap,
   rememberQuestion,
   saveQuestProgress
 } from "./game/quest-progress.js";
 import {
-  getQuestContentPackId,
-  getQuestContentPackLabel,
-  getQuestIIStorylet,
-  getQuestIIStoryletLogEntry,
-  isQuestIIStoryletTriggered,
-  QUEST_II_CONTENT_PACK_ID
+  getQuestContentPackLabel
 } from "./game/quest-content.js";
 import {
   hasRunReplayOwnerMismatch,
-  loadRunRecords,
-  saveRunRecord,
-  scrubRunReplays
+  loadRunRecords
 } from "./game/storage.js";
-import { scrubOfflineState } from "./game/offline-local-scrub.js";
 import { getBundledQuestion } from "./questions/question-bank.js";
 import { normalizeQuestion } from "./questions/question-contract.js";
 import {
@@ -119,19 +131,11 @@ import {
 } from "./player/access-settings.js";
 import { announceCopyResult } from "./game/shell/copy-result.js";
 import { createPlayerController } from "./player/player-controller.js";
-import { createMotionPlayer } from "./game/motion-player.js";
 import {
   createLanternJournal
 } from "./learning/lantern-journal.js";
 
-/** @typedef {"up" | "right" | "down" | "left"} Direction */
-/** @typedef {"move" | "blocked" | "echo" | "pulse" | "bell" | "challenge" | "correct" | "wrong" | "won" | "lost" | "enabled" | "compass-echo" | "compass-gate" | "compass-warden"} AudioCue */
 /** @typedef {ReturnType<typeof import("./player/quest-continuity-controller.js").createQuestContinuityController>} QuestContinuityController */
-/** @typedef {ReturnType<typeof import("./game/active-run-recovery.js").createActiveRunRecoveryController>} ActiveRunRecoveryController */
-/** @typedef {ReturnType<typeof import("./game/active-run-recovery.js").createCampfireResumeView>} CampfireResumeView */
-/** @typedef {ReturnType<typeof import("./game/offline-continuity-bridge.js").createOfflineContinuityBridge>} OfflineContinuityBridge */
-/** @typedef {InstanceType<typeof import("./game/audio.js").EchoAudio>} EchoAudio */
-/** @typedef {typeof import("./game/region-theme.js").getRegionTheme} RegionThemeLookup */
 
 const HIGHEST_PUBLISHED_QUEST_LEVEL_NUMBER = Math.max(
   ...QUEST_LEVELS.map(({ number }) => number)
@@ -142,78 +146,6 @@ function recordLearningOutcome(question, outcome) {
   !shellState.offlineContinuityActive && playerController.recordLearningOutcome(question, outcome);
 }
 
-function loadAudio() {
-  if (!shellState.audioPromise) {
-    shellState.audioPromise = import("./game/audio.js").then(({ EchoAudio }) => {
-      shellState.audio = new EchoAudio();
-      shellState.audio.setAmbient(shellState.ambientRegionId, shellState.ambientActive);
-      return shellState.audio;
-    }).catch((error) => {
-      shellState.audioPromise = null;
-      throw error;
-    });
-  }
-  return shellState.audioPromise;
-}
-
-/**
- * @param {string} regionId
- * @param {boolean} active
- */
-function setAmbientAudio(regionId, active) {
-  shellState.ambientRegionId = regionId;
-  shellState.ambientActive = active;
-  shellState.audio?.setAmbient(regionId, active);
-}
-
-/** @param {AudioCue} cue @param {{ pan?: number, detune?: number }} [voice] */
-function playAudio(cue, voice) {
-  shellState.audio?.play(cue, voice);
-}
-
-function loadRegionTheme() {
-  if (!shellState.regionThemePromise) {
-    const themeModule = shellState.regionThemeRetry
-      // @ts-expect-error Vite treats the query as a distinct retry chunk.
-      ? import("./game/region-theme.js?retry=1")
-      : import("./game/region-theme.js");
-    shellState.regionThemeRetry = true;
-    shellState.regionThemePromise = themeModule
-      .then(({ getRegionTheme }) => {
-        shellState.regionThemeLookup = getRegionTheme;
-        return getRegionTheme;
-      })
-      .catch(() => {
-        shellState.regionThemePromise = null;
-        return null;
-      });
-  }
-  return shellState.regionThemePromise;
-}
-
-/** @param {string} atlasRegionId */
-function currentRegionTheme(atlasRegionId) {
-  return shellState.regionThemeLookup?.(atlasRegionId) ?? null;
-}
-
-function activeRegionTheme() {
-  if (
-    shellState.activeFirstLight ||
-    shellState.activeDaily !== null ||
-    shellState.run.ruleset.revision === CLASSIC_RULESET_REVISION
-  ) {
-    return null;
-  }
-  return currentRegionTheme(shellState.run.ruleset.atlasRegionId);
-}
-
-
-const rawDailyParam = new URL(window.location.href).searchParams.get("daily");
-/** @type {{ status: string, requestedDate: string | null }} */
-shellState.dailyRequest = {
-  status: rawDailyParam === null ? "none" : "pending",
-  requestedDate: rawDailyParam
-};
 const locationSeed = seedFromLocation();
 const storedQuestProgress = loadQuestProgress();
 const normalizedLocationSeed =
@@ -657,22 +589,6 @@ async function loadShellWithFeedback(trigger, load, label) {
     trigger?.removeAttribute("aria-busy");
   }
 }
-/** @param {HTMLElement | null} [trigger] */
-async function ensureDailyShell(trigger = null) {
-  let shell = shellState.loadedDailyShell;
-  if (!shell) {
-    shell = await loadShellWithFeedback(
-      trigger,
-      () => loadDailyShell(),
-      "Daily Shared Labyrinth"
-    );
-    shellState.loadedDailyShell = shell ?? shellState.loadedDailyShell;
-  }
-  if (shell && shellState.dailyRequest.status === "pending" && rawDailyParam !== null) {
-    shellState.dailyRequest = shell.resolveDailyRequest(rawDailyParam);
-  }
-  return shell;
-}
 /** @param {boolean} [requireChoice] @param {HTMLElement | null} [trigger] */
 async function openLevelPicker(requireChoice = false, trigger = null) {
   if (shellState.levelPickerOpenPending) {
@@ -746,6 +662,45 @@ if (
   shellState.questProgress = saveQuestProgress(shellState.questProgress);
 }
 
+bindDailyDeps({
+  loadDailyShell,
+  loadShellWithFeedback
+});
+bindOfflineDeps({
+  playerController,
+  announce,
+  showEvent,
+  updateInterface,
+  transition,
+  syncChallengeDialog,
+  loadChallengeQuestion,
+  startFreshRun,
+  currentLearningDeckOption,
+  renderRunRecords,
+  now: () => performance.now()
+});
+bindRunLoopDeps({
+  playerController,
+  addStory,
+  announce,
+  applyPendingDeferredCloudQuest,
+  authorizeRunLocator,
+  closeDialogs,
+  hideSkipWarning,
+  loadQuestContinuityController,
+  loadRunFinishShell,
+  saveNextBoundaryLocator,
+  showEvent,
+  syncChallengeDialog,
+  syncDemoAccountAction,
+  updateInterface,
+  now: () => performance.now()
+});
+bindInputDeps({
+  loadQuestContinuityController,
+  replayPendingQuestSyncEvent
+});
+
 export const gameReady = initializeRunEntry();
 void gameReady.then(() => {
   if (new URL(window.location.href).searchParams.has("atlas")) {
@@ -757,65 +712,6 @@ void playerController.isAuthenticated().then(handleAuthenticationChange);
 // the Record on boot rather than waiting for a reconnect that may not come.
 requestAnimationFrame(tick);
 
-document.addEventListener("keydown", (event) => {
-  if (
-    document.querySelector("dialog[open]") ||
-    isNativeControl(event.target)
-  ) {
-    return;
-  }
-  const directions = /** @type {Partial<Record<string, Direction>>} */ ({
-    ArrowUp: "up",
-    w: "up",
-    W: "up",
-    ArrowRight: "right",
-    d: "right",
-    D: "right",
-    ArrowDown: "down",
-    s: "down",
-    S: "down",
-    ArrowLeft: "left",
-    a: "left",
-    A: "left"
-  });
-  // A held key repeats at the OS rate. Each repeat used to move the Explorer
-  // and announce it, so a screen reader was read a wall of movement nobody
-  // asked for. One press, one move.
-  if (event.repeat) {
-    // A repeat is still a game key: it must not scroll the board frame natively.
-    if (directions[event.key] || event.key === "q" || event.key === "Q" || event.code === "Space") {
-      event.preventDefault();
-    }
-    return;
-  }
-  const direction = directions[event.key];
-
-  if (direction) {
-    event.preventDefault();
-    move(direction);
-  } else if (event.key === "q" || event.key === "Q" || event.code === "Space") {
-    event.preventDefault();
-    usePulse({ viaKeyboard: true });
-  } else if (event.key === "b" || event.key === "B") {
-    event.preventDefault();
-    ringBell();
-  } else if (event.key === "Escape" || event.key === "p" || event.key === "P") {
-    event.preventDefault();
-    togglePause();
-  }
-});
-
-document.querySelectorAll("[data-move]").forEach((button) => {
-  button.addEventListener("click", () => {
-    if (button instanceof HTMLElement) {
-      move(/** @type {Direction | undefined} */ (button.dataset.move));
-    }
-  });
-});
-
-elements.pulse.addEventListener("click", () => usePulse());
-elements.bell.addEventListener("click", ringBell);
-elements.pause.addEventListener("click", togglePause);
 elements.newRun.addEventListener("click", () => {
   if (shellState.activeDaily) {
     returnToQuest();
@@ -1073,13 +969,6 @@ elements.recordsButton.addEventListener("click", async () => {
     togglePause();
   }
   elements.recordsDialog.showModal();
-});
-// A keyboard/screen-reader user who has never opened Settings has no way to
-// learn Trail Compass exists, since the region it controls stays
-// `display: none` until enabled. This reuses the Settings button's own
-// click handling rather than duplicating it.
-elements.trailCompassDiscover.addEventListener("click", () => {
-  elements.settingsButton.click();
 });
 // Held in memory: blocked storage must not stall the cycle on its fallback.
 shellState.themeChoice = readThemeChoice();
@@ -1563,383 +1452,6 @@ elements.seedCopy.addEventListener("click", async () => {
   }
 });
 
-canvas.addEventListener("pointerdown", (event) => {
-  shellState.touchStart = { x: event.clientX, y: event.clientY };
-  try {
-    canvas.setPointerCapture(event.pointerId);
-  } catch {
-    // Synthetic pointer events and older browsers may not expose capture.
-  }
-});
-canvas.addEventListener("pointerup", (event) => {
-  if (!shellState.touchStart) {
-    return;
-  }
-  const deltaX = event.clientX - shellState.touchStart.x;
-  const deltaY = event.clientY - shellState.touchStart.y;
-  shellState.touchStart = null;
-  if (Math.max(Math.abs(deltaX), Math.abs(deltaY)) < 24) {
-    canvas.focus();
-    return;
-  }
-  move(Math.abs(deltaX) > Math.abs(deltaY)
-    ? deltaX > 0 ? "right" : "left"
-    : deltaY > 0 ? "down" : "up");
-});
-
-// One observer on the board frame covers the window, the layout and the Neatline margin. One frame coalesces the bursts.
-function scheduleBoardRepaint() {
-  if (shellState.boardFrameRepaint) return;
-  shellState.boardFrameRepaint = requestAnimationFrame(() => {
-    shellState.boardFrameRepaint = 0;
-    renderer.render(shellState.run);
-  });
-}
-new ResizeObserver(scheduleBoardRepaint).observe(elements.canvasFrame);
-
-// A move to a screen with another pixel ratio changes the tile floor, and the frame size can stay the same.
-function watchPixelRatio() {
-  matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener("change", () => {
-    scheduleBoardRepaint();
-    watchPixelRatio();
-  }, { once: true });
-}
-watchPixelRatio();
-
-// The fonts load lazily and `fonts.ready` can resolve early, so the board repaints once the Grid and body fonts settle.
-// The catch covers the load only: a render error stays visible.
-void renderer.loadFonts().catch(() => {}).then(() => renderer.render(shellState.run));
-
-window.addEventListener("online", () => {
-  void replayPendingQuestSyncEvent();
-  void loadOfflineContinuityBridge()
-    .then((bridge) => bridge.online())
-    .catch(() => null)
-    .then(() => loadQuestContinuityController("online"))
-    .then((controller) => controller?.retry(loadQuestProgress()) ?? false)
-    .catch(() => {});
-});
-
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden && shellState.run.status === "active") {
-    togglePause();
-  }
-});
-
-async function loadActiveRunRecoveryModule() {
-  if (!shellState.activeRunRecoveryModulePromise) {
-    shellState.activeRunRecoveryModulePromise = import(
-      "./game/active-run-recovery.js"
-    ).catch(() => null);
-  }
-  const module = await shellState.activeRunRecoveryModulePromise;
-  if (module && !shellState.activeRunRecoveryController) {
-    shellState.activeRunRecoveryController =
-      module.createActiveRunRecoveryController();
-  }
-  return module;
-}
-
-
-function syncTrailCompass() {
-  shellState.trailCompassActive =
-    document.documentElement.dataset.accessCompass === "trail";
-  const modeLabel = document.getElementById("trail-compass-mode");
-  if (modeLabel) {
-    modeLabel.textContent =
-      document.documentElement.dataset.accessQuiet === "on"
-        ? "Quiet Expedition"
-        : "Trail Compass";
-  }
-  if (!shellState.trailCompassActive) {
-    shellState.trailCompassController?.hide();
-    return;
-  }
-  shellState.trailCompassController?.show();
-  shellState.trailCompassPromise ??= import("./game/trail-compass.js")
-    .then((module) => {
-      if (!shellState.trailCompassActive) {
-        shellState.trailCompassPromise = undefined;
-        return null;
-      }
-      shellState.trailCompassController = module.createTrailCompass({
-        getRun: () => readRequired("run"),
-        announce,
-        playCue: playAudio
-      });
-      return shellState.trailCompassController;
-    })
-    .catch(() => {
-      shellState.trailCompassPromise = undefined;
-      return null;
-    });
-}
-
-function loadClassExpeditionPlay() {
-  try {
-    if (
-      localStorage.getItem("echo-maze:cx-on:v1") !== "true"
-    ) {
-      return null;
-    }
-  } catch {
-    return null;
-  }
-  shellState.classExpeditionPlayPromise ??= import(
-    "./classroom/class-expedition-play.js"
-  )
-    .then((module) =>
-      module.createClassExpeditionPlay({
-        playerController,
-        announce,
-        onFailClose: async () => {
-          // Stop the assigned Run and delete only its local recovery.
-          // Personal Run Replays are unrelated memories and stay.
-          shellState.activeRunLocator = null;
-          clearActiveRunLocator();
-          await loadActiveRunRecoveryModule();
-          if (shellState.activeRunRecoveryController?.clear().status[0] !== "c") {
-            reportActiveRunRecoveryScrubFailed();
-          }
-        }
-      })
-    )
-    .catch(() => {
-      // A failed chunk load must not be cached forever: the next start
-      // retries instead of stranding Class Play behind one bad fetch.
-      shellState.classExpeditionPlayPromise = undefined;
-      return null;
-    });
-  return shellState.classExpeditionPlayPromise;
-}
-
-/**
- * @param {boolean} [force]
- * @param {string} [prefix] The action status to speak in the same call.
- */
-function reportActiveRunRecoveryUnavailable(force = false, prefix = "") {
-  if (shellState.activeRunRecoveryUnavailableReported && !force) {
-    return;
-  }
-  shellState.activeRunRecoveryUnavailableReported = true;
-  const message =
-    "Campfire Resume is unavailable for this Run. Current-tab play continues.";
-  announce(`${prefix} ${message}`.trim());
-  showEvent(message);
-}
-
-function reportActiveRunRecoveryScrubFailed() {
-  const message =
-    "This device could not erase the old Quest checkpoint. Clear this site's data before another player uses this device.";
-  announce(message);
-  showEvent(message);
-}
-
-/** @param {Parameters<typeof startRun>[0]} locator */
-async function beginActiveRunRecovery(locator) {
-  const module = await loadActiveRunRecoveryModule();
-  shellState.activeRunRecoveryUnavailableReported = false;
-  if (!module || !shellState.activeRunRecoveryController) {
-    reportActiveRunRecoveryUnavailable();
-    return;
-  }
-  const recovery = shellState.activeRunRecoveryController.begin(locator, {
-    clearStored: true
-  });
-  if (recovery.status === "unavailable") {
-    reportActiveRunRecoveryUnavailable();
-  }
-}
-
-/** @param {Parameters<typeof startRun>[0]} locator */
-async function loadRecoveredRun(locator) {
-  const module = await loadActiveRunRecoveryModule();
-  if (!module || !shellState.activeRunRecoveryController) {
-    reportActiveRunRecoveryUnavailable();
-    return null;
-  }
-  const recovery = shellState.activeRunRecoveryController.load(locator);
-  if (recovery.status === "recovered" && recovery.run) {
-    shellState.activeRunRecoveryUnavailableReported = false;
-    return recovery.run;
-  }
-  if (
-    recovery.status === "invalid" ||
-    recovery.status === "unavailable"
-  ) {
-    reportActiveRunRecoveryUnavailable();
-  }
-  const nextRecovery = shellState.activeRunRecoveryController.begin(locator, {
-    clearStored: true
-  });
-  if (nextRecovery.status === "unavailable") {
-    reportActiveRunRecoveryUnavailable();
-  }
-  return null;
-}
-
-async function openCampfireResume() {
-  const module = await loadActiveRunRecoveryModule();
-  if (!module) {
-    reportActiveRunRecoveryUnavailable();
-    return;
-  }
-  shellState.campfireResumeView ??= module.createCampfireResumeView({
-    onContinue: () => {
-      shellState.lastTick = performance.now();
-      if (shellState.run.status === "paused") {
-        transition({ type: "pause" });
-        canvas.focus({ preventScroll: true });
-      } else {
-        shellState.hintVisible = Boolean(shellState.run.challenge?.hintRevealed);
-        syncChallengeDialog();
-      }
-      announce("Campfire checkpoint continued.");
-      showEvent("Campfire checkpoint continued.");
-    },
-    onRestart: async () => {
-      const cleared = shellState.activeRunRecoveryController?.clear();
-      if (cleared?.status === "unavailable") {
-        reportActiveRunRecoveryUnavailable();
-      }
-      await startFreshRun(true);
-      if (shellState.activeRunRecoveryUnavailableReported) {
-        reportActiveRunRecoveryUnavailable(true);
-      }
-    }
-  });
-  shellState.campfireResumeView.show(shellState.run, {
-    levelName: shellState.currentLevel.name,
-    learningDeckName: currentLearningDeckOption().label,
-    labyrinthNumber: shellState.currentLabyrinthNumber
-  });
-}
-
-/** @param {number} labyrinthNumber @returns {ReturnType<typeof getQuestIIStorylet> | null} */
-function questIIStoryletFor(labyrinthNumber) {
-  try {
-    return getQuestIIStorylet(labyrinthNumber);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * @param {{
- *   version: 2 | 3,
- *   runId: string,
- *   pending: boolean,
- *   seed: string,
- *   levelId: string,
- *   labyrinthNumber: number,
- *   atlasRegionId?: string,
- *   rulesetRevision?: string,
- *   questId?: string
- * }} locator
- * @param {import("./game/shell/daily-shell.js").DailyContract | null} [daily]
- * @param {ReturnType<typeof createRun> | null} [recoveredRun]
- */
-async function startRun(locator, daily = null, recoveredRun = null) {
-  if (!daily) {
-    await loadRegionTheme();
-  }
-  shellState.activeFirstLight = false;
-  shellState.offlineContinuityActive = false;
-  shellState.activeDaily = daily;
-  shellState.runResultState = null;
-  shellState.loadedDailyShell?.resetQuestionIndex();
-  document.body.dataset.runMode = daily ? "daily" : "quest";
-  shellState.completedQuestIdle = false;
-  shellState.currentLevel = getQuestLevel(locator.levelId);
-  shellState.currentLabyrinthNumber = locator.labyrinthNumber;
-  const ruleset = daily
-    ? getClassicRunRuleset(shellState.currentLabyrinthNumber)
-    : normalizeRunRuleset(
-        rulesetIdentityFromLocator(locator),
-        shellState.currentLabyrinthNumber
-      );
-  if (!ruleset) {
-    throw new Error("Run ruleset identity is invalid.");
-  }
-  shellState.run =
-    recoveredRun ??
-    createRun(
-      locator.seed,
-      {
-        ...getLabyrinthConfig(shellState.currentLevel.id, shellState.currentLabyrinthNumber),
-        ruleset
-      }
-    );
-  shellState.runActionLog = createRunActionLog();
-  shellState.runActionLogOverflowed = false;
-  shellState.pendingRunReplay = null;
-  if (!daily && !recoveredRun) {
-    const fingerprint = labyrinthFingerprint(shellState.run);
-    if (!shellState.questProgress.usedMapFingerprints.includes(fingerprint)) {
-      shellState.questProgress = saveQuestProgress(rememberMap(shellState.questProgress, fingerprint));
-    }
-    shellState.activeRunLocator = saveActiveRunLocator({
-      ...locator,
-      pending: false
-    });
-  }
-  shellState.lastTick = performance.now();
-  shellState.questionRequestKey = "";
-  shellState.runFinished = false;
-  shellState.terminalOutcomePromise = null;
-  shellState.terminalOutcomeRemoved = false;
-  shellState.storyEntries = [];
-  hideSkipWarning();
-  addStory(
-    recoveredRun
-      ? `Campfire checkpoint found in Labyrinth ${shellState.currentLabyrinthNumber}. The Run is paused until you choose.`
-      : daily
-      ? `${daily.date} UTC Daily begins. Recover every Echo; your Quest stays unchanged.`
-      : `Labyrinth ${shellState.currentLabyrinthNumber} of ${QUEST_LABYRINTH_COUNT} begins. Recover every Echo.`,
-    "start"
-  );
-  const questIIStorylet =
-    !daily &&
-    getQuestContentPackId(shellState.questProgress.questId) === QUEST_II_CONTENT_PACK_ID
-      ? questIIStoryletFor(shellState.currentLabyrinthNumber)
-      : null;
-  if (questIIStorylet?.eventKind === "region-arrival") {
-    addStory(getQuestIIStoryletLogEntry(shellState.currentLabyrinthNumber), "region");
-  }
-  closeDialogs(
-    elements.resultDialog,
-    elements.recordsDialog,
-    elements.challengeDialog,
-    elements.dailyDialog
-  );
-  shellState.loadedDailyShell?.clearDialogState();
-  updateInterface();
-  if (recoveredRun) {
-    announce("Campfire checkpoint found. Choose Continue Run or Restart Run.");
-    showEvent("Campfire checkpoint found. The Run remains paused.");
-    return;
-  }
-  canvas.focus({ preventScroll: true });
-  announce(
-    daily
-      ? `Today’s shared Labyrinth for ${daily.date} UTC. ${echoesRemain(shellState.run.echoes.length)}`
-      : `${shellState.currentLevel.name}, Labyrinth ${shellState.currentLabyrinthNumber} of ${QUEST_LABYRINTH_COUNT}. ${echoesRemain(shellState.run.echoes.length)}`
-  );
-  showEvent(
-    daily
-      ? "Today’s Daily is ready. Find the Echoes."
-      : `Labyrinth ${shellState.currentLabyrinthNumber} ready. Find the Echoes.`
-  );
-  if (shellState.lifetimeReturnConfirmed) {
-    shellState.lifetimeReturnConfirmed = false;
-    announce("Lifetime access unlocked. Your saved Run is ready.");
-    showEvent("Lifetime access unlocked. Your saved Run is ready.");
-  }
-  if (!daily && shellState.activeRunRecoveryUnavailableReported) {
-    reportActiveRunRecoveryUnavailable(true);
-  }
-}
-
 function startFirstLight() {
   shellState.firstLightEntryPending = false;
   shellState.firstLightHandoff = false;
@@ -2066,316 +1578,8 @@ async function initializeRunEntry(skipLifetimeReturn = false) {
   }
 }
 
-/**
- * Reads what this device already knows about offline continuity and shows it.
- * Both answers come from local state on purpose: the label has to appear the
- * moment the Run Record does, before any reconnect, and the offer has to
- * survive having no network at all.
- */
-function renderOfflineContinuityFromDevice() {
-  void loadOfflineContinuityBridge()
-    .then((bridge) => bridge.boot())
-    .catch(() => {});
-}
-
-function loadOfflineContinuityBridge() {
-  shellState.offlineContinuityBridgePromise ??= import(
-    "./game/offline-continuity-bridge.js"
-  )
-    .then(({ createOfflineContinuityBridge }) =>
-      createOfflineContinuityBridge(
-        playerController,
-        elements.challengeSource,
-        () =>
-          shellState.activeRunLocator
-            ? { ...shellState.activeRunLocator, questId: readRequired("questProgress").questId }
-            : null,
-        () => readRequired("run"),
-        () => shellState.activeFirstLight,
-        () => shellState.activeDaily !== null,
-        () => navigator.onLine,
-        announce,
-        showEvent,
-        updateInterface,
-        transition,
-        () => shellState.campfireResumeView?.close(),
-        () => {
-          if (elements.resultDialog.open) {
-            elements.resultDialog.close();
-          }
-        },
-        loadChallengeQuestion,
-        (question, ordinal, key) => {
-          if (
-            shellState.run.status !== "challenge" ||
-            !shellState.run.challenge ||
-            shellState.questionRequestKey !== key
-          ) {
-            return;
-          }
-          shellState.questProgress = saveQuestProgress(
-            rememberQuestion(shellState.questProgress, question.id, ordinal)
-          );
-          transition({ type: "provide-question", question });
-        },
-        () => canvas.focus({ preventScroll: true }),
-        (active) => {
-          if (active) {
-            shellState.questionRequestKey = "";
-          }
-          shellState.offlineContinuityActive = active;
-        },
-        clearOfflineActiveRun
-      )
-    )
-    .catch((error) => {
-      shellState.offlineContinuityBridgePromise = null;
-      throw error;
-    });
-  return shellState.offlineContinuityBridgePromise;
-}
-
-/**
- * Personal admission is the only point at which the app may prepare Offline
- * Continuity. The client verifies the server response before asking the
- * worker to pin anything; a failed preparation never blocks the online Run.
- *
- * @param {{ runId: string, seed: string, levelId: string, labyrinthNumber: number, atlasRegionId?: string, rulesetRevision?: string, questId?: string }} locator
- */
-function prepareOfflineContinuity(locator) {
-  // The Run that startRun creates from this locator plays this revision.
-  const rulesetRevision = normalizeRunRuleset(
-    rulesetIdentityFromLocator(locator),
-    locator.labyrinthNumber
-  )?.revision;
-  if (!rulesetRevision) return Promise.resolve(false);
-  return loadOfflineContinuityBridge().then((bridge) =>
-    bridge.prepare({
-      ...locator,
-      rulesetRevision,
-      questId:
-        typeof locator.questId === "string"
-          ? locator.questId
-          : shellState.questProgress.questId
-    })
-  );
-}
-
-function clearOfflineActiveRun() {
-  shellState.activeRunLocator = null;
-  clearActiveRunLocator();
-}
-
 function returnToQuest() {
   window.location.assign("/play");
-}
-
-/** @param {boolean} [replaceRunIdentity] */
-async function startFreshRun(replaceRunIdentity = false) {
-  await applyPendingDeferredCloudQuest();
-  const levelId = shellState.questProgress.levelId;
-  const labyrinthNumber = shellState.questProgress.labyrinthNumber;
-  let locator;
-  if (
-    shellState.activeRunLocator?.levelId === levelId &&
-    shellState.activeRunLocator.labyrinthNumber === labyrinthNumber
-  ) {
-    const storedRuleset = normalizeRunRuleset(
-      rulesetIdentityFromLocator(shellState.activeRunLocator),
-      labyrinthNumber
-    );
-    const ruleset = storedRuleset && currentRunRuleset(storedRuleset);
-    // A legacy revision can trap the Explorer (ADR 0053), so Restart and
-    // Retry rebuild the same seed on the current revision.
-    const upgrade = Boolean(
-      storedRuleset && ruleset && ruleset.revision !== storedRuleset.revision
-    );
-    locator = {
-      ...withRunAccessId(
-        replaceRunIdentity || upgrade
-          ? {
-              ...shellState.activeRunLocator,
-              version: 3,
-              runId: createRunAccessId(),
-              pending: false,
-              ...(upgrade && ruleset
-                ? {
-                    atlasRegionId: ruleset.atlasRegionId,
-                    rulesetRevision: ruleset.revision
-                  }
-                : {})
-            }
-          : shellState.activeRunLocator
-      ),
-      questId: readRequired("questProgress").questId
-    };
-  } else {
-    locator = {
-      ...createFreshLocator(levelId, labyrinthNumber),
-      questId: readRequired("questProgress").questId
-    };
-  }
-  if (!(await authorizeRunLocator(locator))) {
-    return false;
-  }
-  await beginActiveRunRecovery(locator);
-  await startRun(locator);
-  return true;
-}
-
-/**
- * @param {string} seed
- * @param {string} levelId
- * @param {number} labyrinthNumber
- * @param {boolean} [showAdjustedNotice]
- * @param {string} [runId]
- * @param {{ atlasRegionId?: string, revision?: string } | null} [rulesetIdentity]
- */
-async function startSharedRun(
-  seed,
-  levelId,
-  labyrinthNumber,
-  showAdjustedNotice = false,
-  runId,
-  rulesetIdentity
-) {
-  const canRecover =
-    typeof runId === "string" &&
-    (shellState.activeRunLocator?.version === 2 || shellState.activeRunLocator?.version === 3) &&
-    shellState.activeRunLocator.pending === false &&
-    shellState.activeRunLocator.runId === runId;
-  const ruleset = normalizeRunRuleset(rulesetIdentity, labyrinthNumber);
-  if (!ruleset) {
-    throw new Error("Run ruleset identity is invalid.");
-  }
-  const locator = {
-    ...withRunAccessId({
-      version: 3,
-      ...(runId ? { runId } : {}),
-      pending: false,
-      seed,
-      levelId,
-      labyrinthNumber,
-      atlasRegionId: ruleset.atlasRegionId,
-      rulesetRevision: ruleset.revision
-    }),
-    questId: readRequired("questProgress").questId
-  };
-  // A share link without the player's own run ID keeps its legacy revision.
-  const ownRun =
-    typeof runId === "string" &&
-    shellState.activeRunLocator?.runId === runId &&
-    shellState.activeRunLocator.seed === seed &&
-    shellState.activeRunLocator.levelId === levelId &&
-    shellState.activeRunLocator.labyrinthNumber === labyrinthNumber;
-  const legacyOwnRun =
-    ownRun && currentRunRuleset(ruleset).revision !== ruleset.revision;
-  // A legacy Run decides the restart before admission, so one restart
-  // admits only the replacement run ID. Other Runs admit before recovery.
-  if (!legacyOwnRun && !(await authorizeRunLocator(locator))) {
-    return false;
-  }
-  const recoveredRun = canRecover
-    ? await loadRecoveredRun(locator)
-    : null;
-  if (legacyOwnRun && mustRestartOnCurrentRuleset(ruleset, recoveredRun)) {
-    const savedLocator = shellState.activeRunLocator;
-    if (await startFreshRun(true)) {
-      // The v1 share URL would reject the v2 locator on the next reload.
-      window.history.replaceState({}, "", "/play");
-      const notice =
-        "This saved Run used an older Windway layout that could trap the Explorer. A fresh Run started.";
-      announce(notice);
-      showEvent(notice);
-      if (shellState.activeRunRecoveryUnavailableReported) {
-        reportActiveRunRecoveryUnavailable(true);
-      }
-      return true;
-    }
-    // A refused replacement keeps the admitted legacy Run and its checkpoint.
-    if (!savedLocator || !canRecover) return false;
-    shellState.activeRunLocator = saveActiveRunLocator(savedLocator);
-  }
-  if (legacyOwnRun && !(await authorizeRunLocator(locator))) {
-    return false;
-  }
-  if (!canRecover) {
-    await beginActiveRunRecovery(locator);
-  }
-  await startRun(locator, null, recoveredRun);
-  if (recoveredRun) {
-    await openCampfireResume();
-  }
-  if (showAdjustedNotice) {
-    announce("This share link was adjusted to a safe Labyrinth.");
-    showEvent("This share link was adjusted to a safe Labyrinth.");
-  }
-  if (shellState.echoPostcardRequest) {
-    announce(
-      "Echo Postcard opened. This is normal play from a seed-only invitation."
-    );
-    showEvent(
-      "Echo Postcard opened. No Explorer identity, result, or route was shared."
-    );
-  }
-  if (shellState.activeRunRecoveryUnavailableReported) {
-    reportActiveRunRecoveryUnavailable(true);
-  }
-  return true;
-}
-
-/** @param {string} levelId @param {number} labyrinthNumber */
-function createFreshLocator(levelId, labyrinthNumber) {
-  const level = getQuestLevel(levelId);
-  const ruleset = getQuestRunRuleset(labyrinthNumber);
-  const config = {
-    ...getLabyrinthConfig(levelId, labyrinthNumber),
-    ruleset
-  };
-  const usedFingerprints = new Set([
-    ...shellState.questProgress.usedMapFingerprints,
-    labyrinthFingerprint(shellState.run)
-  ]);
-  for (let attempt = 0; attempt < 24; attempt += 1) {
-    const seed = createSeed();
-    if (seed === shellState.run.seed) {
-      continue;
-    }
-    const candidate = createRun(seed, config);
-    if (!usedFingerprints.has(labyrinthFingerprint(candidate))) {
-      return withRunAccessId({
-        version: 3,
-        runId: createRunAccessId(),
-        pending: false,
-        seed: candidate.seed,
-        levelId: level.id,
-        labyrinthNumber,
-        atlasRegionId: ruleset.atlasRegionId,
-        rulesetRevision: ruleset.revision,
-        questId: readRequired("questProgress").questId
-      });
-    }
-  }
-
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    const fallbackSeed = `EMBER-${17 + attempt}`;
-    const candidate = createRun(fallbackSeed, config);
-    if (!usedFingerprints.has(labyrinthFingerprint(candidate))) {
-      return withRunAccessId({
-        version: 3,
-        runId: createRunAccessId(),
-        pending: false,
-        seed: candidate.seed,
-        levelId: level.id,
-        labyrinthNumber,
-        atlasRegionId: ruleset.atlasRegionId,
-        rulesetRevision: ruleset.revision,
-        questId: readRequired("questProgress").questId
-      });
-    }
-  }
-
-  throw new Error("Could not create a fresh Labyrinth for this Quest.");
 }
 
 const MIXED_FALLBACK_KEY = "echo-maze:quest-mixed-fallback:v1";
@@ -2979,29 +2183,6 @@ function handleAuthenticationChange(signedIn) {
   void renderOfflineContinuityFromDevice();
 }
 
-function clearActiveRunRecoveryForIdentityChange() {
-  scrubOfflineState();
-  return loadOfflineContinuityBridge().then((bridge) =>
-    bridge.clearState({
-      scrub: scrubRunReplays,
-      refresh: () => {
-        shellState.runRecords = loadRunRecords();
-        shellState.bestEscapeRecord = bestEscape(shellState.runRecords);
-        if (elements.recordsDialog.open) {
-          void renderRunRecords();
-        }
-      },
-      recovery: shellState.activeRunRecoveryController,
-      report: reportActiveRunRecoveryScrubFailed,
-      setActive: (active) => {
-        shellState.offlineContinuityActive = active;
-      },
-      announce,
-      showEvent
-    })
-  );
-}
-
 async function applyPendingDeferredCloudQuest() {
   if (!shellState.deferredCloudQuest) {
     return;
@@ -3158,206 +2339,6 @@ function renderQuestSyncStatus(status) {
   elements.questSyncStatus.dataset.state = status;
   elements.questSyncStatus.textContent = copy[status];
 }
-
-/** @param {Direction | undefined} direction */
-function move(direction) {
-  if (
-    isDemoBlocked() ||
-    shellState.completedQuestIdle ||
-    !direction ||
-    shellState.run.status !== "active"
-  ) {
-    return;
-  }
-  transition({ type: "move", direction });
-}
-
-/** @param {{ viaKeyboard?: boolean }} [options] */
-function usePulse({ viaKeyboard = false } = {}) {
-  if (
-    shellState.activeFirstLight ||
-    isDemoBlocked() ||
-    shellState.completedQuestIdle ||
-    shellState.run.status !== "active"
-  ) {
-    return;
-  }
-  // The engine holds a Pulse until pulseExpiresAt clears, so a second one only wastes a charge.
-  if (shellState.run.pulseExpiresAt !== null) {
-    if (viaKeyboard) {
-      announce("The Pulse is still active.");
-    }
-    return;
-  }
-  transition({ type: "pulse" });
-}
-
-function ringBell() {
-  if (
-    shellState.activeFirstLight ||
-    isDemoBlocked() ||
-    shellState.completedQuestIdle ||
-    shellState.run.status !== "active"
-  ) {
-    return;
-  }
-  const shouldRestoreFocus = document.activeElement === elements.bell;
-  transition({ type: "ring-bell" });
-  if (shouldRestoreFocus && shellState.run.status === "active") {
-    canvas.focus();
-  }
-}
-
-function togglePause() {
-  if (shellState.runFinished && !elements.resultDialog.open) {
-    if (!shellState.terminalPresentationPending) {
-      void finishRun();
-    }
-    return;
-  }
-  if (
-    isDemoBlocked() ||
-    shellState.completedQuestIdle ||
-    !shellState.activeFirstLight && shellState.activeDaily === null && shellState.activeRunLocator?.pending ||
-    (shellState.run.status !== "active" && shellState.run.status !== "paused")
-  ) {
-    return;
-  }
-  transition({ type: "pause" });
-}
-
-function isDemoBlocked() {
-  return shellState.demoAccessPending && shellState.activeDaily === null && !shellState.activeFirstLight;
-}
-
-// The motion chunk loads on first play and never when motion is reduced.
-const playMotion = createMotionPlayer(() => import("./looks/popup/motion.js"));
-
-/** @param {Parameters<typeof applyAction>[1]} action */
-function transition(action) {
-  const previous = shellState.run;
-  const previousWardenMode = summarizeWardenMode(previous);
-  shellState.run = applyAction(shellState.run, action);
-  const recoveryResult =
-    !shellState.activeFirstLight && shellState.activeDaily === null
-      ? shellState.activeRunRecoveryController?.record(previous, action, shellState.run)
-      : null;
-  if (shellState.activeDaily && !shellState.runActionLogOverflowed) {
-    const nextLog = tryAppendRunAction(shellState.runActionLog, previous, action, shellState.run);
-    if (nextLog) {
-      shellState.runActionLog = nextLog;
-    } else {
-      shellState.runActionLogOverflowed = true;
-    }
-  }
-  shellState.offlineContinuityBridgePromise?.then((bridge) =>
-    bridge.recordTransition(previous, action, shellState.run)
-  )
-    .catch(() => {});
-  const eventType = shellState.run.event.type;
-  const eventMessage = shellState.activeFirstLight
-    ? shellState.run.event.message.replace(/\s+You earned [^.]+\.$/, "")
-    : shellState.run.event.message;
-  const wardenMode = summarizeWardenMode(shellState.run);
-  const eventChanged =
-    eventType !== previous.event.type || shellState.run.moves !== previous.moves;
-
-  if (eventChanged && eventType === "pulse") {
-    playMotion("flapRipple", elements.canvasFrame, shellState.run);
-  }
-  if (!previous.gate.open && shellState.run.gate.open) {
-    playMotion("gatePopUp", elements.canvasFrame, shellState.run);
-  }
-  if (eventChanged && eventType === "escaped") {
-    playMotion("paperConfetti", elements.canvasFrame, shellState.run);
-  }
-
-  if (eventChanged) {
-    showEvent(eventMessage);
-    if (
-      [
-        "echo-collected",
-        "signal-bell-rung",
-        "gate-locked",
-        "gate-warden-challenge",
-        "gate-warden-defeated",
-        "challenge-started",
-        "question-skipped-free",
-        "question-skipped-paid",
-        "wrong-answer",
-        "warden-defeated",
-        "escaped",
-        "defeated"
-      ].includes(eventType)
-    ) {
-      addStory(eventMessage, eventType);
-    }
-    const questIIStorylet =
-      !shellState.activeFirstLight &&
-      shellState.activeDaily === null &&
-      getQuestContentPackId(shellState.questProgress.questId) === QUEST_II_CONTENT_PACK_ID
-        ? questIIStoryletFor(shellState.currentLabyrinthNumber)
-        : null;
-    if (
-      !shellState.activeFirstLight &&
-      shellState.activeDaily === null &&
-      getQuestContentPackId(shellState.questProgress.questId) === QUEST_II_CONTENT_PACK_ID &&
-      questIIStorylet &&
-      isQuestIIStoryletTriggered(
-        questIIStorylet,
-        eventType,
-        shellState.run.event.message
-      )
-    ) {
-      addStory(getQuestIIStoryletLogEntry(shellState.currentLabyrinthNumber), "region");
-    }
-  }
-  let actionAnnouncement = "";
-  if (shellState.trailCompassActive && shellState.trailCompassController) {
-    // Trail Compass owns the one polite status per player action, and derives
-    // Warden mode from the Run itself so this path stays a single status.
-    shellState.trailCompassController.onTransition(shellState.run, previous, action);
-  } else if (eventChanged || wardenMode !== previousWardenMode) {
-    const modeAnnouncement =
-      wardenMode !== previousWardenMode
-        ? ` Warden mode: ${wardenModeLabel(wardenMode)}.`
-        : "";
-    actionAnnouncement = `${eventChanged ? eventMessage : ""}${modeAnnouncement}`.trim();
-  }
-  // The live region speaks only its newest call, so the recovery warning
-  // carries the action status in the same call.
-  const recoveryWarning =
-    recoveryResult?.status === "unavailable" && !shellState.activeRunRecoveryUnavailableReported;
-  if (actionAnnouncement && !recoveryWarning) {
-    announce(actionAnnouncement);
-  }
-  playEventSound(eventType);
-  if (
-    eventType === "wrong-answer" ||
-    eventType === "question-skipped-paid" ||
-    eventType === "defeated"
-  ) {
-    elements.canvasFrame.classList.remove("is-hurt");
-    void elements.canvasFrame.offsetWidth;
-    elements.canvasFrame.classList.add("is-hurt");
-  }
-
-  updateInterface();
-  syncChallengeDialog();
-  if (recoveryWarning) {
-    reportActiveRunRecoveryUnavailable(false, actionAnnouncement);
-  }
-  if (
-    recoveryResult?.status === "terminal" &&
-    "replay" in recoveryResult
-  ) {
-    shellState.pendingRunReplay = recoveryResult.replay ?? null;
-  }
-  if (!shellState.runFinished && (shellState.run.status === "won" || shellState.run.status === "lost")) {
-    void finishRun();
-  }
-}
-
 
 function syncChallengeDialog() {
   if (shellState.run.status === "challenge") {
@@ -3964,221 +2945,6 @@ function updateInterface() {
   renderStory();
 }
 
-/** @param {boolean} pending */
-function setTerminalPresentationPending(pending) {
-  shellState.terminalPresentationPending = pending;
-  for (const button of [
-    elements.atlasButton,
-    elements.dailyButton,
-    elements.journalButton,
-    elements.newRun,
-    elements.recordsButton,
-    elements.settingsButton
-  ]) {
-    button.disabled = pending;
-  }
-}
-
-/**
- * Persists a finished Run's local/server records before loading presentation.
- *
- * @returns {Promise<import("./game/shell/run-finish-shell.js").PersistedTerminalOutcome>}
- */
-function persistTerminalOutcome() {
-  if (shellState.terminalOutcomePromise) {
-    return shellState.terminalOutcomePromise;
-  }
-  const currentRun = shellState.run;
-  const won = currentRun.status === "won";
-  const persisting = (async () => {
-    if (shellState.activeFirstLight) {
-      if (won) {
-        markFirstLightSeen();
-      }
-      return /** @type {const} */ ({
-        kind: "first-light",
-        run: currentRun,
-        won
-      });
-    }
-    if (shellState.activeDaily) {
-      const dailyShell = shellState.loadedDailyShell ?? (await ensureDailyShell());
-      const dailyOutcome =
-        dailyShell?.persistDailyOutcome(shellState.activeDaily, won) ?? null;
-      return /** @type {const} */ ({
-        kind: "daily",
-        run: currentRun,
-        activeDaily: shellState.activeDaily,
-        won,
-        dailyOutcome
-      });
-    }
-
-    const finishedLabyrinthNumber = shellState.currentLabyrinthNumber;
-    // A cloud Quest response can replace currentLevel during the awaits below.
-    const finishedLevel = shellState.currentLevel;
-    const locator = shellState.activeRunLocator;
-    const runId = locator?.runId;
-    const echoesCollected = currentRun.echoes.filter(
-      (echo) => echo.collected
-    ).length;
-    const runReplayOwnerId = playerController.getAuthenticatedUserId();
-    let classroom = false;
-    const classPlayLoading = loadClassExpeditionPlay();
-    if (classPlayLoading && locator) {
-      const classPlay = await classPlayLoading;
-      const verdict =
-        (await classPlay?.recordOutcome(
-          locator.runId,
-          finishedLabyrinthNumber,
-          won
-        )) ?? "skipped";
-      classroom = verdict !== "skipped";
-      if (currentRun !== shellState.run) {
-        return /** @type {const} */ ({ kind: "removed", run: currentRun, won });
-      }
-      if (verdict === "removed") {
-        // Authoritative Membership removal: stop here and persist no Class
-        // result. Personal Play remains untouched.
-        shellState.pendingRunReplay = null;
-        shellState.terminalOutcomeRemoved = true;
-        return /** @type {const} */ ({ kind: "removed", run: currentRun, won });
-      }
-    }
-    const wasOffline = shellState.offlineContinuityActive;
-    await shellState.offlineContinuityBridgePromise
-      ?.then((bridge) => bridge.terminal(wasOffline ? undefined : runId))
-      .catch(() => null);
-    if (currentRun !== shellState.run) {
-      return /** @type {const} */ ({ kind: "removed", run: currentRun, won });
-    }
-    const replayToSave = shellState.pendingRunReplay;
-    const currentProgress = shellState.questProgress;
-    shellState.runRecords = saveRunRecord(
-      {
-        elapsedMs: currentRun.elapsedMs,
-        moves: currentRun.moves,
-        seed: currentRun.seed,
-        outcome: won ? "escaped" : "defeated",
-        echoesCollected,
-        echoTotal: currentRun.echoes.length,
-        questId: currentProgress.questId,
-        questLevelId: finishedLevel.id,
-        labyrinthNumber: finishedLabyrinthNumber,
-        atlasRegionId: currentRun.ruleset.atlasRegionId,
-        rulesetRevision: currentRun.ruleset.revision,
-        ...(replayToSave
-          ? {
-              replay: replayToSave,
-              ...(runReplayOwnerId ? { replayOwnerId: runReplayOwnerId } : {})
-            }
-          : {})
-      },
-      undefined,
-      runReplayOwnerId ?? undefined
-    );
-    shellState.pendingRunReplay = null;
-    shellState.bestEscapeRecord = bestEscape(shellState.runRecords);
-    if (!wasOffline) {
-      if (won) {
-        void playerController.submitEscapedRun(
-          {
-            seed: currentRun.seed,
-            moves: currentRun.moves,
-            elapsedMs: currentRun.elapsedMs,
-            score: currentRun.score,
-            wardensDefeated: currentRun.wardensDefeated,
-            echoesCollected,
-            atlasRegionId: currentRun.ruleset.atlasRegionId,
-            rulesetRevision: currentRun.ruleset.revision
-          },
-          finishedLevel.id,
-          finishedLabyrinthNumber
-        );
-        shellState.questProgress = saveQuestProgress(advanceQuest(shellState.questProgress));
-      } else {
-        shellState.activeRunLocator = null;
-        clearActiveRunLocator();
-      }
-    }
-    if (!playerController.hasAuthenticatedUser()) {
-      markGuestDemoPendingAuthentication();
-      shellState.demoAccessPending = true;
-      void playerController.isAuthenticated().then((authenticated) => {
-        if (authenticated) {
-          clearPendingGuestDemo();
-          shellState.demoAccessPending = false;
-          syncDemoAccountAction(true);
-          return;
-        }
-        markGuestDemoComplete();
-        shellState.demoAccessPending = true;
-      });
-    }
-    const finishedProgress = shellState.questProgress;
-    if (!wasOffline) {
-      await applyPendingDeferredCloudQuest();
-      if (won) {
-        saveNextBoundaryLocator();
-      }
-    }
-    window.history.replaceState({}, "", "/play");
-    const updatedProgress = shellState.questProgress;
-    void loadQuestContinuityController("terminal").then(
-      (controller) =>
-        controller?.queueTerminal(
-          updatedProgress,
-          classroom,
-          !wasOffline,
-          currentRun.seed
-        ) ?? false
-    );
-    return /** @type {const} */ ({
-      kind: "quest",
-      run: currentRun,
-      won,
-      finishedProgress,
-      progress: updatedProgress,
-      levelId: finishedLevel.id,
-      levelName: finishedLevel.name,
-      labyrinthNumber: finishedLabyrinthNumber,
-      echoesCollected,
-      regionTheme: activeRegionTheme(),
-      oneFreeRunRemaining:
-        shellState.latestRunAccess?.state === "free" &&
-        shellState.latestRunAccess.freeRunsRemaining === 1
-    });
-  })();
-  shellState.terminalOutcomePromise = persisting.catch((error) => {
-    if (shellState.terminalOutcomePromise === persisting) {
-      shellState.terminalOutcomePromise = null;
-    }
-    throw error;
-  });
-  return shellState.terminalOutcomePromise;
-}
-
-async function finishRun() {
-  shellState.runFinished = true;
-  setTerminalPresentationPending(true);
-  showEvent("Preparing Run summary…");
-  try {
-    const persisted = await persistTerminalOutcome();
-    if (persisted.run !== shellState.run || !shellState.runFinished || persisted.kind === "removed") {
-      return;
-    }
-    const finishShell = await loadRunFinishShell();
-    if (!finishShell) {
-      showEvent("Run summary is unavailable. Try again.");
-      return;
-    }
-    await finishShell.finishRun(persisted);
-  } finally {
-    setTerminalPresentationPending(false);
-    updateInterface();
-  }
-}
-
 /**
  * First Light and Daily results: Gate or defeat art, Echoes cell, no Play This Seed.
  * @param {boolean} won
@@ -4200,42 +2966,6 @@ function clearPlaySeed() {
 function clearResultCard() {
   delete elements.resultDialog.dataset.resultState;
   clearPlaySeed();
-}
-
-/** @param {number} now */
-function tick(now) {
-  const deltaMs = Math.min(1000, now - shellState.lastTick);
-  shellState.lastTick = now;
-  if (!isDemoBlocked() && shellState.run.status === "active") {
-    shellState.run = applyAction(shellState.run, { type: "tick", deltaMs });
-    elements.time.textContent = formatTime(shellState.run.elapsedMs);
-  }
-  requestAnimationFrame(tick);
-}
-
-/** @param {string} type */
-function playEventSound(type) {
-  const cues = /** @type {Partial<Record<string, AudioCue>>} */ ({
-    moved: "move",
-    blocked: "blocked",
-    "gate-locked": "blocked",
-    "gate-warden-challenge": "challenge",
-    "gate-warden-defeated": "correct",
-    "echo-collected": "echo",
-    pulse: "pulse",
-    "signal-bell-rung": "bell",
-    "challenge-started": "challenge",
-    "question-skipped-free": "pulse",
-    "question-skipped-paid": "wrong",
-    "wrong-answer": "wrong",
-    "warden-defeated": "correct",
-    escaped: "won",
-    defeated: "lost"
-  });
-  const cue = cues[type];
-  if (cue) {
-    playAudio(cue);
-  }
 }
 
 /** @param {HTMLElement} container @param {number} total @param {number} filled @param {string} className */
