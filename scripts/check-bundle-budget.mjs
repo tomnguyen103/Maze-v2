@@ -186,6 +186,24 @@ export const budgets = [
     suffix: ".js",
     maxKb: 4
   },
+  {
+    label: "Journal workshop shell JavaScript",
+    prefix: "journal-workshop-shell-",
+    suffix: ".js",
+    maxKb: 4
+  },
+  {
+    label: "Lifetime shell JavaScript",
+    prefix: "lifetime-shell-",
+    suffix: ".js",
+    maxKb: 3
+  },
+  {
+    label: "Records shell JavaScript",
+    prefix: "records-shell-",
+    suffix: ".js",
+    maxKb: 3
+  },
   // Popup board art (six figures) measures 2.84 KB gzip; the limit is that plus 10%, rounded up.
   { label: "board art JavaScript", prefix: "board-art-", suffix: ".js", maxKb: 4 },
   // Popup motion (four one-shot motions) measures 0.81 KB gzip; the limit is 2 KB.

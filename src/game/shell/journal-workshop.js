@@ -3,6 +3,7 @@ import { elements } from "./elements.js";
 import {
   announce,
   lazyShellView,
+  loadShellWithFeedback,
   openDialog,
   showEvent
 } from "./hud.js";
@@ -11,65 +12,61 @@ import { replayPendingQuestSyncEvent } from "./quest-sync-bridge.js";
 import { togglePause } from "./run-loop.js";
 import { readRequired, shellState } from "./state.js";
 
-const loadQuestAtlasOpener = lazyShellView(
-  () => import("./quest-atlas-opener.js"),
-  // @ts-expect-error Vite treats the query as a distinct retry chunk.
-  () => import("./quest-atlas-opener.js?retry=1"),
-  "Echo Atlas"
-);
+/** @type {ReturnType<typeof import("./journal-workshop-shell.js").createJournalWorkshopShell> | null} */
+let loadedJournalWorkshopShell = null;
 
-const loadRunReplayOpener = lazyShellView(
-  () => import("./run-replay-opener.js"),
-  // @ts-expect-error Vite treats the query as a distinct retry chunk.
-  () => import("./run-replay-opener.js?retry=1"),
-  "This Trail"
-);
-
-const loadLanternJournalRender = lazyShellView(
-  () => import("./lantern-journal-render.js"),
-  // @ts-expect-error Vite treats the query as a distinct retry chunk.
-  () => import("./lantern-journal-render.js?retry=1"),
-  "Lantern Journal",
-  // The open flow announces once, so this only sets the copy it uses.
-  (retrying) => {
-    shellState.lanternJournalUiFailedTwice ||= retrying;
+const createLoadedJournalWorkshopShell = (
+  /** @type {typeof import("./journal-workshop-shell.js")} */ {
+    createJournalWorkshopShell
   }
+) => {
+  const shell = createJournalWorkshopShell({
+    elements,
+    shellState,
+    readRequired,
+    playerController,
+    recordLearningOutcome,
+    togglePause,
+    announce,
+    openDialog,
+    showEvent,
+    lazyShellView
+  });
+  loadedJournalWorkshopShell = shell;
+  return shell;
+};
+
+const loadJournalWorkshopShell = lazyShellView(
+  () =>
+    import("./journal-workshop-shell.js").then(
+      createLoadedJournalWorkshopShell
+    ),
+  () =>
+    import(
+      // @ts-expect-error Vite treats the query as a distinct retry chunk.
+      "./journal-workshop-shell.js?retry=1"
+    ).then(createLoadedJournalWorkshopShell),
+  "Journal and Workshop"
 );
 
-const loadWorkshopOpener = lazyShellView(
-  () => import("./workshop-opener.js"),
-  // @ts-expect-error Vite treats the query as a distinct retry chunk.
-  () => import("./workshop-opener.js?retry=1"),
-  "Lantern Trail Workshop"
-);
+/**
+ * @param {HTMLElement | null} trigger
+ * @param {string} label
+ */
+async function ensureJournalWorkshopShell(trigger, label) {
+  return (
+    loadedJournalWorkshopShell ??
+    (await loadShellWithFeedback(trigger, () => loadJournalWorkshopShell(), label))
+  );
+}
 
 /**
  * @param {HTMLElement} trigger
  * @param {{ resumePausedRun?: boolean }} [options]
  */
 async function showQuestAtlas(trigger, options) {
-  const opener = await loadQuestAtlasOpener();
-  if (!opener) return resumePausedRun(options?.resumePausedRun);
-  await opener.showQuestAtlas(
-    {
-      getRun: () => readRequired("run"),
-      getRunRecords: () => shellState.runRecords,
-      getQuestProgress: () => readRequired("questProgress"),
-      togglePause,
-      announce,
-      openRunReplay,
-      openWorkshop
-    },
-    trigger,
-    options
-  );
-}
-
-/** @param {boolean} [resume] */
-function resumePausedRun(resume) {
-  if (resume && shellState.run.status === "paused") {
-    togglePause();
-  }
+  const shell = await ensureJournalWorkshopShell(trigger, "Echo Atlas");
+  await shell?.showQuestAtlas(trigger, options);
 }
 
 /**
@@ -78,152 +75,37 @@ function resumePausedRun(resume) {
  * @param {boolean} resumeRun
  */
 async function openRunReplay(record, trigger, resumeRun) {
-  const opener = await loadRunReplayOpener();
-  if (!opener) return resumePausedRun(resumeRun);
-  await opener.openRunReplay(
-    { getRun: () => readRequired("run"), togglePause, announce },
-    record,
-    trigger,
-    resumeRun
-  );
-}
-
-/** @param {{ resumePausedRun?: boolean }} [options] */
-async function openLanternJournal({ resumePausedRun = false } = {}) {
-  if (shellState.journalOpenPending) {
-    return;
-  }
-  shellState.journalOpenPending = true;
-  try {
-    const pauseForJournal = shellState.run.status === "active";
-    if (pauseForJournal || resumePausedRun) {
-      elements.journalDialog.dataset.resumeRun = "true";
-    }
-    if (pauseForJournal) {
-      togglePause();
-    }
-    await renderLanternJournal();
-    openDialog(elements.journalDialog);
-  } catch {
-    if (
-      elements.journalDialog.dataset.resumeRun === "true" &&
-      shellState.run.status === "paused"
-    ) {
-      togglePause();
-    }
-    delete elements.journalDialog.dataset.resumeRun;
-    reportLanternJournalUnavailable();
-    return;
-  } finally {
-    shellState.journalOpenPending = false;
-  }
+  const shell = await ensureJournalWorkshopShell(trigger, "This Trail");
+  await shell?.openRunReplay(record, trigger, resumeRun);
 }
 
 async function renderLanternJournal() {
-  const { projectLanternJournal } = await loadLanternJournalUi();
-  const view = await loadLanternJournalRender();
-  if (!view) {
-    throw new Error("The Journal view is unavailable.");
-  }
-  view.renderLanternJournal(
-    {
-      status: elements.journalStatus,
-      clear: elements.journalClear,
-      bands: elements.journalBands
-    },
-    shellState.lanternJournalStatus ||
-      (playerController.getAuthenticatedUserId()
-        ? "Signed in: Journal entries sync with this account."
-        : "Guest Journal: entries stay on this device."),
-    projectLanternJournal(shellState.lanternJournal)
+  const shell = await ensureJournalWorkshopShell(
+    elements.journalButton,
+    "Lantern Journal"
   );
-}
-
-/**
- * @param {{
- *   levelId?: string,
- *   difficultyBand: string,
- *   learningObjectiveId?: string,
- *   origin: "play" | "journal" | "atlas",
- *   trigger: HTMLElement,
- *   resumePausedRun?: boolean
- * }} selection
- */
-async function openWorkshop(selection) {
-  const opener = await loadWorkshopOpener();
-  if (!opener) {
-    if (selection.origin === "atlas") {
-      return showQuestAtlas(elements.workshopButton, selection);
-    }
-    return;
-  }
-  await opener.openWorkshop(
-    {
-      getRun: () => readRequired("run"),
-      togglePause,
-      announce,
-      journalDialog: elements.journalDialog,
-      practiceDialog: elements.practiceDialog,
-      workshopButton: elements.workshopButton,
-      setReopenJournal: (/** @type {boolean} */ reopen) => {
-        shellState.reopenJournalAfterPractice = reopen;
-      },
-      openLanternJournal,
-      showQuestAtlas,
-      recordLearningOutcome
-    },
-    selection
-  );
-}
-
-async function openFirstPractice() {
-  const { projectLanternJournal } = await loadLanternJournalUi();
-  const objective = projectLanternJournal(shellState.lanternJournal).bands
-    .flatMap((band) => band.objectives)
-    .find((entry) => entry.status === "practice-ready");
-  if (!objective) return;
-  await openWorkshop({
-    difficultyBand: objective.difficultyBand,
-    learningObjectiveId: objective.learningObjectiveId,
-    origin: "play",
-    trigger: elements.resultPractice
-  });
+  await shell?.renderLanternJournal();
 }
 
 async function syncPracticeOffer() {
-  try {
-    const { projectLanternJournal } = await loadLanternJournalUi();
-    const hasPractice = projectLanternJournal(shellState.lanternJournal).bands
-      .some((band) =>
-        band.objectives.some(
-          (objective) => objective.status === "practice-ready"
-        )
+  if (!loadedJournalWorkshopShell) {
+    try {
+      const { projectLanternJournal } = await import(
+        "../../learning/lantern-journal-ui.js"
       );
-    elements.resultPractice.hidden = !hasPractice;
-  } catch {
-    elements.resultPractice.hidden = true;
-  }
-}
-
-function loadLanternJournalUi() {
-  if (!shellState.lanternJournalUiPromise) {
-    const retrying = shellState.lanternJournalUiRetry;
-    /** @type {Promise<typeof import("../../learning/lantern-journal-ui.js")>} */
-    let journalUiModule;
-    if (retrying) {
-      // @ts-expect-error Vite treats the query as a distinct retry chunk.
-      journalUiModule = import("../../learning/lantern-journal-ui.js?retry=1");
-    } else {
-      journalUiModule = import("../../learning/lantern-journal-ui.js");
+      const hasPractice = projectLanternJournal(shellState.lanternJournal).bands
+        .some((band) =>
+          band.objectives.some(
+            (objective) => objective.status === "practice-ready"
+          )
+        );
+      elements.resultPractice.hidden = !hasPractice;
+    } catch {
+      elements.resultPractice.hidden = true;
     }
-    shellState.lanternJournalUiRetry = true;
-    shellState.lanternJournalUiPromise = journalUiModule.catch((error) => {
-      shellState.lanternJournalUiPromise = null;
-      shellState.lanternJournalUiFailedTwice ||= retrying;
-      throw error;
-    });
+    return;
   }
-  return shellState.lanternJournalUiPromise;
+  await loadedJournalWorkshopShell.syncPracticeOffer();
 }
 
 function reportLanternJournalUnavailable() {
@@ -242,16 +124,24 @@ function initJournalWorkshopListeners() {
     }
     void showQuestAtlas(elements.atlasButton);
   });
-  elements.workshopButton.addEventListener("click", () => {
-    void openWorkshop({
+  elements.workshopButton.addEventListener("click", async () => {
+    const shell = await ensureJournalWorkshopShell(
+      elements.workshopButton,
+      "Lantern Trail Workshop"
+    );
+    await shell?.openWorkshop({
       levelId: shellState.currentLevel.id,
       difficultyBand: getDifficultyBand(shellState.currentLabyrinthNumber).id,
       origin: "play",
       trigger: elements.workshopButton
     });
   });
-  elements.journalButton.addEventListener("click", () => {
-    void openLanternJournal();
+  elements.journalButton.addEventListener("click", async () => {
+    const shell = await ensureJournalWorkshopShell(
+      elements.journalButton,
+      "Lantern Journal"
+    );
+    await shell?.openLanternJournal();
   });
   elements.journalClose.addEventListener("click", () => {
     elements.journalDialog.close();
@@ -269,14 +159,18 @@ function initJournalWorkshopListeners() {
       delete elements.journalDialog.dataset.resumeRun;
     }
   });
-  elements.journalBands.addEventListener("click", (event) => {
+  elements.journalBands.addEventListener("click", async (event) => {
     const button =
       event.target instanceof Element
         ? event.target.closest("button[data-practice-question]")
         : null;
     if (!(button instanceof HTMLButtonElement)) return;
     const learningObjectiveId = button.dataset.objective ?? "";
-    void openWorkshop({
+    const shell = await ensureJournalWorkshopShell(
+      button,
+      "Lantern Trail Workshop"
+    );
+    await shell?.openWorkshop({
       difficultyBand: button.dataset.band ?? "",
       learningObjectiveId,
       origin: "journal",
@@ -297,21 +191,20 @@ function initJournalWorkshopListeners() {
     void renderLanternJournal().catch(reportLanternJournalUnavailable);
     elements.journalClose.focus();
   });
-  elements.resultPractice.addEventListener("click", () => {
-    void openFirstPractice();
+  elements.resultPractice.addEventListener("click", async () => {
+    const shell = await ensureJournalWorkshopShell(
+      elements.resultPractice,
+      "Lantern Trail Workshop"
+    );
+    await shell?.openFirstPractice();
   });
 }
 
 export {
   initJournalWorkshopListeners,
-  loadLanternJournalUi,
-  openFirstPractice,
-  openLanternJournal,
   openRunReplay,
-  openWorkshop,
   renderLanternJournal,
   reportLanternJournalUnavailable,
-  resumePausedRun,
   showQuestAtlas,
   syncPracticeOffer
 };

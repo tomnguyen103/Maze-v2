@@ -60,7 +60,7 @@ import {
   bindOfflineDeps,
   clearActiveRunRecoveryForIdentityChange
 } from "./offline.js";
-import { learningDeckForNewQuest, playerController, setPlayerHooks } from "./player.js";
+import { initPlayerController, learningDeckForNewQuest, playerController } from "./player.js";
 import { bindQuestSyncHandlers } from "./quest-sync-bridge.js";
 import {
   bindRunLoopDeps,
@@ -164,7 +164,7 @@ function boot(now = () => 0) {
   shellState.run.status = "paused";
   shellState.lanternJournal = createLanternJournal();
 
-  setPlayerHooks({
+  initPlayerController({
     onAuthenticationChange: handleAuthenticationChange,
     onIdentityEnd: clearActiveRunRecoveryForIdentityChange,
     onJournalChange: (journal) => {

@@ -84,23 +84,37 @@ const loadRunFinishShell = lazyShellView(
   "Run summary"
 );
 
-const loadRunRecordsView = lazyShellView(
-  () => import("./run-records-view.js"),
-  // @ts-expect-error Vite treats the query as a distinct retry chunk.
-  () => import("./run-records-view.js?retry=1"),
-  "Run Records"
+const createLoadedRecordsShell = (
+  /** @type {typeof import("./records-shell.js")} */ { createRecordsShell }
+) =>
+  createRecordsShell({
+    elements,
+    shellState,
+    playerController,
+    announce,
+    formatTime,
+    formatRunRulesetLabel,
+    lazyShellView,
+    loadShellWithFeedback,
+    loadLevelPickerShell,
+    openRunReplay,
+    togglePause
+  });
+
+const loadRecordsShell = lazyShellView(
+  () => import("./records-shell.js").then(createLoadedRecordsShell),
+  () =>
+    import(
+      // @ts-expect-error Vite treats the query as a distinct retry chunk.
+      "./records-shell.js?retry=1"
+    ).then(createLoadedRecordsShell),
+  "Records"
 );
 
 /** @returns {Promise<boolean>} */
 async function renderRunRecords() {
-  const view = await loadRunRecordsView();
-  return (
-    view?.renderRunRecords(elements.runRecords, shellState.runRecords, {
-      formatTime,
-      formatRunRulesetLabel,
-      announce
-    }) ?? false
-  );
+  const shell = await loadRecordsShell();
+  return shell ? shell.renderRunRecords() : false;
 }
 
 function showThemeChoice() {
@@ -293,18 +307,9 @@ function initFirstLightAndRecordsListeners() {
       return;
     }
     elements.recordsButton.setAttribute("aria-busy", "true");
-    const rendered = await renderRunRecords().finally(() =>
-      elements.recordsButton.removeAttribute("aria-busy")
-    );
-    // A Warden challenge can start while the Records render loads.
-    if (!rendered || shellState.run.status === "challenge") {
-      return;
-    }
-    shellState.resumeAfterRecords = shellState.run.status === "active";
-    if (shellState.resumeAfterRecords) {
-      togglePause();
-    }
-    elements.recordsDialog.showModal();
+    await loadRecordsShell()
+      .then((shell) => shell?.openRecords())
+      .finally(() => elements.recordsButton.removeAttribute("aria-busy"));
   });
   // Held in memory: blocked storage must not stall the cycle on its fallback.
   shellState.themeChoice = readThemeChoice();
@@ -331,70 +336,8 @@ function initFirstLightAndRecordsListeners() {
   });
 
   elements.runRecords.addEventListener("click", async (event) => {
-    const button =
-      event.target instanceof Element
-        ? event.target.closest("button[data-seed]")
-        : null;
-    if (
-      !(button instanceof HTMLButtonElement) ||
-      !button.dataset.seed
-    ) {
-      return;
-    }
-
-    if (button.dataset.recordAction === "watch") {
-      const record = shellState.runRecords[Number(button.dataset.recordIndex)];
-      if (!record?.replay) {
-        announce(
-          "This Trail is missing or corrupt. Play This Seed is still available."
-        );
-        return;
-      }
-      const resumeRun = shellState.resumeAfterRecords;
-      shellState.resumeAfterRecords = false;
-      elements.recordsDialog.close();
-      await openRunReplay(record, elements.recordsButton, resumeRun);
-      return;
-    }
-
-    if (button.dataset.recordAction === "replay") {
-      if (shellState.runRecordReplayPending) {
-        return;
-      }
-      shellState.runRecordReplayPending = true;
-      try {
-        const ownerId = playerController.getAuthenticatedUserId();
-        const record = shellState.runRecords[Number(button.dataset.recordIndex)];
-        const shell = await loadShellWithFeedback(
-          button,
-          () => loadLevelPickerShell(),
-          "Quest Level Picker"
-        );
-        if (!shell || playerController.getAuthenticatedUserId() !== ownerId) {
-          return;
-        }
-        await shell.startRecordedLabyrinth(
-          button.dataset.level ?? "trail-scout",
-          Number(button.dataset.labyrinth ?? 1),
-          button.dataset.seed ?? "",
-          {
-            atlasRegionId: button.dataset.region,
-            revision: button.dataset.ruleset
-          },
-          record?.questId
-        );
-      } finally {
-        shellState.runRecordReplayPending = false;
-      }
-      return;
-    }
-
-    if (button.dataset.recordAction === "copy") {
-      const view = await loadRunRecordsView();
-      if (view) {
-        await view.copyRecordShareLink(button, announce);
-      }
-    }
+    const shell = await loadRecordsShell();
+    await shell?.handleRunRecordClick(event);
   });
   elements.freshRun.addEventListener("click", async () => {
     if (shellState.resultCardStartPending) {
@@ -514,7 +457,6 @@ function initFirstLightAndRecordsListeners() {
 export {
   initFirstLightAndRecordsListeners,
   loadRunFinishShell,
-  loadRunRecordsView,
   openFirstLightOffer,
   renderRunRecords,
   runResultCardStart,

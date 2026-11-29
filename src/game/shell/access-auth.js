@@ -1,4 +1,3 @@
-import { LIFETIME_PRICE_ONCE } from "../../../shared/lifetime-product.js";
 import { applyAccessSettings, loadAccessSettings } from "../../player/access-settings.js";
 import { saveActiveRunLocator } from "../active-run-locator.js";
 import { clearPendingGuestDemo, markGuestDemoComplete, requiresDemoAccount } from "../demo-access.js";
@@ -42,6 +41,56 @@ const accessAuthHooks = {
 /** @param {typeof accessAuthHooks} hooks */
 function setAccessAuthHooks(hooks) {
   Object.assign(accessAuthHooks, hooks);
+}
+
+/** @type {ReturnType<typeof import("./lifetime-shell.js").createLifetimeShell> | null} */
+let loadedLifetimeShell = null;
+
+const createLoadedLifetimeShell = (
+  /** @type {typeof import("./lifetime-shell.js")} */ {
+    createLifetimeShell
+  }
+) => {
+  const shell = createLifetimeShell({
+    elements,
+    shellState,
+    playerController,
+    rulesetIdentityFromLocator,
+    announce,
+    clearResultCard,
+    closeDialogs,
+    lazyShellView,
+    openDialog,
+    startSharedRun,
+    initializeRunEntry: (skipLifetimeReturn) =>
+      accessAuthHooks.initializeRunEntry(skipLifetimeReturn)
+  });
+  loadedLifetimeShell = shell;
+  return shell;
+};
+
+const loadLifetimeShell = lazyShellView(
+  () => import("./lifetime-shell.js").then(createLoadedLifetimeShell),
+  () =>
+    import(
+      // @ts-expect-error Vite treats the query as a distinct retry chunk.
+      "./lifetime-shell.js?retry=1"
+    ).then(createLoadedLifetimeShell),
+  "Lifetime Membership"
+);
+
+async function resolveLifetimeReturn() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has("checkout") && url.searchParams.get("membership") !== "open") {
+    return true;
+  }
+  const shell = loadedLifetimeShell ?? (await loadLifetimeShell("; no Run was used"));
+  return shell ? await shell.resolveLifetimeReturn() : true;
+}
+
+async function resumePendingRun() {
+  const shell = loadedLifetimeShell ?? (await loadLifetimeShell());
+  return shell ? await shell.resumePendingRun() : false;
 }
 
 /**
@@ -113,47 +162,6 @@ const loadAccessSettingsOpener = lazyShellView(
   () => import("./access-settings-opener.js?retry=1"),
   "Explorer Access Settings"
 );
-
-const createLoadedLifetimeView = (
-  /** @type {typeof import("../../player/lifetime-view.js")} */ { createLifetimeView }
-) => createLifetimeView({ onUnlock: openLifetimeCheckout });
-
-const loadLifetimeView = lazyShellView(
-  () => import("../../player/lifetime-view.js").then(createLoadedLifetimeView),
-  // @ts-expect-error Vite treats the query as a distinct retry chunk.
-  () => import("../../player/lifetime-view.js?retry=1").then(createLoadedLifetimeView),
-  "Lifetime Membership"
-);
-
-/**
- * The view loads on first need. `close` and `setStatus` never import: a view
- * that never loaded has no dialog state to change.
- */
-const lifetimeView = {
-  /** @returns {Promise<boolean>} false when the import fails, so no Run starts */
-  confirmLastFreeRun: () =>
-    withLifetimeView(
-      (view) => view.confirmLastFreeRun(),
-      false,
-      "; no Run was used"
-    ),
-  /**
-   * @param {string} [message]
-   * @param {"idle" | "success" | "error"} [state]
-   * @returns {Promise<boolean>} false when the import fails
-   */
-  showMembership: (message, state) =>
-    withLifetimeView((view) => {
-      view.showMembership(message, state);
-      return true;
-    }, false),
-  close: () => shellState.loadedLifetimeView?.close(),
-  /**
-   * @param {string} message
-   * @param {"idle" | "loading" | "success" | "error"} [state]
-   */
-  setStatus: (message, state) => shellState.loadedLifetimeView?.setStatus(message, state)
-};
 
 /** @param {{ runId: string, seed: string, levelId: string, labyrinthNumber: number } & Record<string, unknown>} locator */
 async function authorizeRunLocator(locator) {
@@ -268,10 +276,12 @@ async function canStartAnotherLabyrinth(locator, resumingAdmittedRun = false) {
     if (
       !resumingAdmittedRun &&
       accessBeforeStart.state === "free" &&
-      accessBeforeStart.freeRunsRemaining === 1 &&
-      !(await lifetimeView.confirmLastFreeRun())
+      accessBeforeStart.freeRunsRemaining === 1
     ) {
-      return false;
+      const shell = loadedLifetimeShell ?? (await loadLifetimeShell("; no Run was used"));
+      if (!(await shell?.confirmLastFreeRun())) {
+        return false;
+      }
     }
     const access = await playerController.authorizeRun(locator);
     shellState.latestRunAccess = {
@@ -289,248 +299,11 @@ async function canStartAnotherLabyrinth(locator, resumingAdmittedRun = false) {
       void prepareOfflineContinuity(locator).catch(() => {});
       return true;
     }
-    showRunAccessGate(access);
+    const shell = loadedLifetimeShell ?? (await loadLifetimeShell());
+    shell?.showRunAccessGate(access);
     return false;
   } catch {
     return reportRunAccessCheckFailed();
-  }
-}
-
-/** @param {{ state: string, freeRunsRemaining: number }} access */
-function showRunAccessGate(access) {
-  if (access.state !== "membership-blocked") {
-    closeDialogs(
-      elements.levelDialog,
-      elements.recordsDialog,
-      elements.resultDialog
-    );
-    void lifetimeView.showMembership();
-    announce(
-      `No free Runs remain. Lifetime Membership is ${LIFETIME_PRICE_ONCE}. ${access.freeRunsRemaining} free Runs remaining.`
-    );
-    return;
-  }
-  elements.resultKicker.textContent = "Explorer access";
-  elements.resultTitle.textContent = "Lifetime access needs attention.";
-  elements.resultSummary.textContent =
-    "This account's purchase was refunded or disputed. Your current Labyrinth is saved; ask a parent or guardian to contact support.";
-  elements.resultAccessNote.hidden = true;
-  clearResultCard();
-  elements.replay.dataset.resultAction = "dismiss-access";
-  elements.replay.textContent = "Close";
-  elements.freshRun.hidden = true;
-  closeDialogs(elements.levelDialog);
-  openDialog(elements.resultDialog);
-  announce("Lifetime access needs attention before a new Run can start.");
-}
-
-/**
- * @template T
- * @param {(view: NonNullable<typeof shellState.loadedLifetimeView>) => T | Promise<T>} use
- * @param {T} fallback
- * @param {string} [note] text after "Try again" when a Run is at stake
- * @returns {Promise<T>}
- */
-async function withLifetimeView(use, fallback, note) {
-  const view = await loadLifetimeView(note);
-  if (!view) {
-    return fallback;
-  }
-  shellState.loadedLifetimeView = view;
-  return use(view);
-}
-
-async function openLifetimeCheckout() {
-  if (shellState.pendingLifetimeSessionId) {
-    await confirmLifetimeSession(shellState.pendingLifetimeSessionId);
-    shellState.pendingLifetimeSessionId = "";
-    removeCheckoutParameters(new URL(window.location.href));
-    await resumeAfterUnlock();
-    return;
-  }
-  const checkout = await playerController.createLifetimeCheckout();
-  if (checkout.state === "lifetime_active") {
-    lifetimeView.setStatus(
-      "Lifetime access is already active. Resuming your saved Run.",
-      "success"
-    );
-    await resumeAfterUnlock();
-    return;
-  }
-  const checkoutUrl = String(checkout.checkoutUrl ?? "");
-  let destination;
-  try {
-    destination = new URL(checkoutUrl);
-  } catch {
-    throw new Error("Checkout URL was invalid.");
-  }
-  if (
-    destination.protocol !== "https:" ||
-    destination.hostname !== "checkout.stripe.com"
-  ) {
-    throw new Error("Checkout URL was invalid.");
-  }
-  window.location.assign(destination.href);
-}
-
-async function resumeAfterUnlock() {
-  shellState.lifetimeUnlockResumed = shellState.activeRunLocator !== null;
-  lifetimeView.close();
-  if (!shellState.lifetimeUnlockResumed) {
-    return;
-  }
-  let started = false;
-  try {
-    started = await resumePendingRun();
-  } finally {
-    if (!started) {
-      shellState.lifetimeUnlockResumed = false;
-      // A refusal opens its own dialog. Otherwise reopen this one, so the
-      // Explorer can try again or choose "Not now".
-      if (!document.querySelector("dialog[open]")) {
-        void lifetimeView.showMembership(
-          "Your saved Run did not start. Try again.",
-          "error"
-        );
-      }
-    }
-  }
-}
-
-async function resolveLifetimeReturn() {
-  const url = new URL(window.location.href);
-  const checkout = url.searchParams.get("checkout");
-  if (!checkout) {
-    // The owner pilot link: it reaches checkout while enforcement is off.
-    if (url.searchParams.get("membership") !== "open") {
-      return true;
-    }
-    url.searchParams.delete("membership");
-    removeCheckoutParameters(url);
-    enterRunOnLifetimeClose(lifetimeView.showMembership());
-    return false;
-  }
-  const sessionId = url.searchParams.get("session_id");
-  if (checkout === "canceled") {
-    removeCheckoutParameters(url);
-    enterRunOnLifetimeClose(
-      lifetimeView.showMembership(
-        "Checkout canceled. Nothing was charged. Your Run is still saved."
-      )
-    );
-    return false;
-  }
-  if (
-    checkout !== "success" ||
-    !sessionId ||
-    !/^cs_[A-Za-z0-9_]{6,255}$/.test(sessionId)
-  ) {
-    removeCheckoutParameters(url);
-    enterRunOnLifetimeClose(
-      lifetimeView.showMembership(
-        "Checkout could not be confirmed. Your Run is still saved.",
-        "error"
-      )
-    );
-    return false;
-  }
-  try {
-    shellState.pendingLifetimeSessionId = sessionId;
-    await confirmLifetimeSession(sessionId);
-    shellState.pendingLifetimeSessionId = "";
-    removeCheckoutParameters(url);
-    shellState.lifetimeReturnConfirmed = shellState.activeRunLocator !== null;
-    return true;
-  } catch {
-    enterRunOnLifetimeClose(
-      lifetimeView.showMembership(
-        "Payment confirmation is taking longer than expected. Try again; your saved Run is safe.",
-        "error"
-      )
-    );
-    return false;
-  }
-}
-
-/**
- * "Not now" on a Lifetime return falls through to the normal Run entry. A
- * close that already resumed the saved Run (Unlock with access active) starts
- * nothing more. The listener stays while a resume runs, so a failed resume
- * that reopens the dialog keeps "Not now" working. The close removes the
- * Checkout parameters and the pending Checkout Session, so neither the Run
- * entry nor a later Unlock retries a failed confirm.
- */
-/** @param {Promise<boolean>} opened resolves false when the dialog could not load */
-function enterRunOnLifetimeClose(opened) {
-  const offerFirstLight = shellState.firstLightEntryPending;
-  const enter = (/** @type {boolean} */ keepSession) => {
-    // The close event is queued, so a dialog that reopened since then wins.
-    if (shellState.lifetimeUnlockResumed || elements.lifetimeDialog.open) {
-      return;
-    }
-    elements.lifetimeDialog.removeEventListener("close", enterOnClose);
-    // A view that never loaded was not dismissed, so the next Unlock may retry the confirm.
-    if (!keepSession) {
-      shellState.pendingLifetimeSessionId = "";
-      removeCheckoutParameters(new URL(window.location.href));
-    }
-    shellState.firstLightEntryPending = offerFirstLight;
-    void accessAuthHooks.initializeRunEntry(keepSession);
-  };
-  const enterOnClose = () => enter(false);
-  elements.lifetimeDialog.addEventListener("close", enterOnClose);
-  // No dialog will open, so no close event will enter the Run.
-  void opened.then((shown) => {
-    if (!shown) {
-      enter(true);
-    }
-  });
-}
-
-/** @param {string} sessionId */
-async function confirmLifetimeSession(sessionId) {
-  if (!(await playerController.isAuthenticated())) {
-    throw new Error("Sign in is required.");
-  }
-  const confirmation =
-    await playerController.confirmLifetimeCheckout(sessionId);
-  if (
-    confirmation.lifetime !== true ||
-    confirmation.state !== "lifetime_active"
-  ) {
-    throw new Error("Payment was not verified.");
-  }
-}
-
-/** @param {URL} url */
-function removeCheckoutParameters(url) {
-  url.searchParams.delete("checkout");
-  url.searchParams.delete("session_id");
-  window.history.replaceState(
-    {},
-    "",
-    `${url.pathname}${url.search}${url.hash}`
-  );
-}
-
-async function resumePendingRun() {
-  if (!shellState.activeRunLocator) {
-    shellState.lifetimeReturnConfirmed = false;
-    return false;
-  }
-  shellState.lifetimeReturnConfirmed = true;
-  try {
-    return await startSharedRun(
-      shellState.activeRunLocator.seed,
-      shellState.activeRunLocator.levelId,
-      shellState.activeRunLocator.labyrinthNumber,
-      false,
-      shellState.activeRunLocator.runId,
-      rulesetIdentityFromLocator(shellState.activeRunLocator)
-    );
-  } finally {
-    // A Campfire resume or a failed start returns before startRun reads the flag.
-    shellState.lifetimeReturnConfirmed = false;
   }
 }
 
@@ -689,24 +462,16 @@ export {
   authorizeRunLocator,
   canOpenStartChoice,
   canStartAnotherLabyrinth,
-  confirmLifetimeSession,
-  enterRunOnLifetimeClose,
   handleAuthenticationChange,
   initAccessAuthListeners,
-  lifetimeView,
   loadAccessSettingsContinuity,
-  openLifetimeCheckout,
-  removeCheckoutParameters,
   renderAccessSettings,
   reportRunAccessCheckFailed,
   requestDemoAccount,
   resolveLifetimeReturn,
-  resumeAfterUnlock,
   resumePendingRun,
   selectAccessSettingsUser,
   setAccessAuthHooks,
   showDemoAccountGate,
-  showRunAccessGate,
-  syncDemoAccountAction,
-  withLifetimeView
+  syncDemoAccountAction
 };

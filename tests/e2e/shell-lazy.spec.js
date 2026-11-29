@@ -141,7 +141,7 @@ test("US-04.1 keeps lazy shell chunks out of initial Run boot", async ({
   await page.goto("/?seed=SHELL-RUN-BOOT&level=trail-scout");
   await expectGameReady(page);
   const forbidden = requestedUrls.filter((url) =>
-    /\/assets\/(daily-shell|quest-sync-shell|run-finish-shell|level-picker-shell)-/.test(
+    /\/assets\/(daily-shell|quest-sync-shell|run-finish-shell|level-picker-shell|journal-workshop-shell|lifetime-shell|records-shell)-/.test(
       url
     )
   );
@@ -366,4 +366,39 @@ test("US-04.3 sign-out mid quest-sync-shell load discards stale conflict", async
 
   await expect(page.locator("#quest-conflict-dialog")).toBeHidden();
   expect(gate.urls).toHaveLength(1);
+});
+
+test("US-04.2 US-04.3 delayed and aborted journal-workshop-shell preserves Run and opens on retry", async ({
+  page
+}) => {
+  const gate = await gateFirstChunkAttempt(
+    page,
+    "**/assets/journal-workshop-shell-*.js*"
+  );
+
+  await page.goto("/?seed=JOURNAL-RETRY");
+  await expectGameReady(page);
+  const seedBefore = await page.locator("#seed-value").textContent();
+
+  const journalButton = page.locator("#journal-button");
+  await journalButton.click();
+
+  await gate.requested;
+  await expect(journalButton).toHaveAttribute("aria-busy", "true");
+  await expect(page.locator("#event-ribbon")).toContainText(
+    "Loading Lantern Journal"
+  );
+
+  gate.release();
+  await expect(journalButton).not.toHaveAttribute("aria-busy", "true");
+  await expect(page.locator("#event-ribbon")).toContainText(
+    "Lantern Journal is unavailable. Try again."
+  );
+  await expect(page.locator("#journal-dialog")).toBeHidden();
+  await expect(page.locator("#seed-value")).toHaveText(seedBefore ?? "");
+
+  await journalButton.click();
+  await expect(page.locator("#journal-dialog")).toBeVisible();
+  expect(gate.urls).toHaveLength(2);
+  expect(gate.urls[1]).not.toBe(gate.urls[0]);
 });

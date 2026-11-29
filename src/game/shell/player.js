@@ -20,9 +20,36 @@ const playerHooks = {
   onJournalChange: () => {}
 };
 
-/** @param {typeof playerHooks} hooks */
-function setPlayerHooks(hooks) {
+/** @type {ReturnType<typeof createPlayerController>} */
+let playerController = /** @type {any} */ (null);
+
+/**
+ * Initializes `playerController` after `shellState.run` exists so boot
+ * partition/leaderboard reads never observe uninitialized Run state.
+ *
+ * @param {typeof playerHooks} hooks
+ */
+function initPlayerController(hooks) {
   Object.assign(playerHooks, hooks);
+  playerController = createPlayerController({
+    getScorePartition: () => {
+      const activeRun = readRequired("run");
+      return {
+        atlasRegionId: activeRun.ruleset.atlasRegionId,
+        rulesetRevision: activeRun.ruleset.revision,
+        regionLabel: getDifficultyBand(shellState.currentLabyrinthNumber).label,
+        rulesetLabel: activeRun.ruleset.label
+      };
+    },
+    onAuthenticationChange: (signedIn) => playerHooks.onAuthenticationChange(signedIn),
+    onIdentityEnd: () => playerHooks.onIdentityEnd(),
+    onJournalChange: (journal) => playerHooks.onJournalChange(journal),
+    onJournalStatusChange: (message) => {
+      shellState.lanternJournalStatus = message;
+      elements.journalStatus.textContent = message;
+    }
+  });
+  return playerController;
 }
 
 /**
@@ -50,25 +77,6 @@ function currentLearningDeckOption() {
   return learningDeck;
 }
 
-const playerController = createPlayerController({
-  getScorePartition: () => {
-    const activeRun = readRequired("run");
-    return {
-      atlasRegionId: activeRun.ruleset.atlasRegionId,
-      rulesetRevision: activeRun.ruleset.revision,
-      regionLabel: getDifficultyBand(shellState.currentLabyrinthNumber).label,
-      rulesetLabel: activeRun.ruleset.label
-    };
-  },
-  onAuthenticationChange: (signedIn) => playerHooks.onAuthenticationChange(signedIn),
-  onIdentityEnd: () => playerHooks.onIdentityEnd(),
-  onJournalChange: (journal) => playerHooks.onJournalChange(journal),
-  onJournalStatusChange: (message) => {
-    shellState.lanternJournalStatus = message;
-    elements.journalStatus.textContent = message;
-  }
-});
-
 /** @param {{ id: string, topicId: string, learningObjectiveId: string, difficultyBand: string }} question @param {"correct" | "wrong" | "hint" | "skip"} outcome */
 function recordLearningOutcome(question, outcome) {
   !shellState.offlineContinuityActive && playerController.recordLearningOutcome(question, outcome);
@@ -82,9 +90,9 @@ function recordCurrentSkip() {
 
 export {
   currentLearningDeckOption,
+  initPlayerController,
   learningDeckForNewQuest,
   playerController,
   recordCurrentSkip,
-  recordLearningOutcome,
-  setPlayerHooks
+  recordLearningOutcome
 };
