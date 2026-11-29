@@ -135,19 +135,18 @@ test("opens the maintained Clerk SignIn dialog when configured", async ({
   await page.goto("/");
   const signIn = page.locator("#landing-sign-in");
 
-  // A deadline loop rather than a throwing poll: a Clerk development
-  // instance that hangs (or throttles) leaves the control on "loading"
-  // forever, and that external outage must reach the skip below, not fail
-  // the gate.
-  for (
-    let waited = 0;
-    waited < 10_000 &&
-    !(await signIn.isEnabled()) &&
-    (await signIn.textContent()) !== "Sign-in unavailable";
-    waited += 250
-  ) {
-    await page.waitForTimeout(250);
-  }
+  // A non-throwing poll: a Clerk development instance that hangs (or throttles)
+  // leaves the control on "loading" forever, and that external outage must
+  // reach the skip below, not fail the gate.
+  await expect
+    .poll(
+      async () =>
+        (await signIn.isEnabled()) ||
+        (await signIn.textContent()) === "Sign-in unavailable",
+      { timeout: 10_000 }
+    )
+    .toBe(true)
+    .catch(() => false);
   test.skip(
     !(await signIn.isEnabled()),
     "Clerk could not initialize during this browser run."
@@ -170,13 +169,12 @@ test("opens the maintained Clerk SignIn dialog when configured", async ({
   // from Clerk throttling its development instance, so an exhausted deadline
   // skips exactly like the detectable failures above rather than failing the
   // gate on an external outage.
-  for (
-    let waited = 0;
-    waited < 20_000 && !(await dialog.isVisible()) && !clerkUiUnavailable;
-    waited += 250
-  ) {
-    await page.waitForTimeout(250);
-  }
+  await expect
+    .poll(async () => (await dialog.isVisible()) || clerkUiUnavailable, {
+      timeout: 20_000
+    })
+    .toBe(true)
+    .catch(() => false);
   test.skip(
     !(await dialog.isVisible()),
     "Clerk UI could not load during this browser run."
@@ -226,6 +224,7 @@ test("completes First Light without writing product progress", async ({
     }
   });
 
+  await page.clock.install();
   await page.goto("/play");
   await expectGameReady(page);
 
@@ -272,7 +271,7 @@ test("completes First Light without writing product progress", async ({
   await expect(page.locator(".challenge-choice")).toHaveCount(0);
   await expect(page.locator("#skip-question")).toBeHidden();
   const challengeTime = await page.locator("#time-value").textContent();
-  await page.waitForTimeout(1100);
+  await page.clock.runFor(1100);
   await expect(page.locator("#time-value")).toHaveText(challengeTime ?? "");
   await page.getByRole("button", { name: "Show Hint" }).click();
   await expect(page.locator("#question-hint")).toHaveText(
@@ -334,6 +333,7 @@ test("completes First Light without writing product progress", async ({
 test("offers First Light again after an unfinished attempt is abandoned", async ({
   page
 }) => {
+  await page.clock.install();
   await page.goto("/play");
   await expectGameReady(page);
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
@@ -391,6 +391,7 @@ test("scrubs prior Challenge history on sign out without loading Campfire Resume
     }
   );
 
+  await page.clock.install();
   await page.goto("/play");
   await expectGameReady(page);
   await expect(page.locator("#player-name")).toHaveText("Moss Runner");
@@ -448,6 +449,7 @@ test("warns when sign out cannot scrub the prior Quest checkpoint", async ({
     };
   });
 
+  await page.clock.install();
   await page.goto("/play");
   await expectGameReady(page);
   await expect(page.locator("#player-name")).toHaveText("Moss Runner");
@@ -492,6 +494,7 @@ test("defeats and freely retries First Light through touch controls", async ({
     }
   });
 
+  await page.clock.install();
   await page.goto("/play");
   await expectGameReady(page);
   await page.getByRole("button", { name: "Start First Light" }).click();
@@ -607,6 +610,7 @@ test("defers incoming Cloud Quest progress until First Light is over", async ({
     }
   );
 
+  await page.clock.install();
   await page.goto("/play");
   await expectGameReady(page);
   await page.getByRole("button", { name: "Start First Light" }).click();
@@ -687,6 +691,7 @@ test("defers incoming Cloud Quest progress until First Light is over", async ({
 test("lets a new Explorer skip First Light without starting a Quest", async ({
   page
 }) => {
+  await page.clock.install();
   await page.goto("/play");
   await expectGameReady(page);
 
@@ -711,6 +716,7 @@ test("keeps the First Light offer operable with reduced motion and 200 percent t
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.install();
   await page.goto("/play");
   await expectGameReady(page);
   await page.evaluate(() => {
@@ -757,6 +763,7 @@ test("blocks a completed guest demo on return, reload, and direct links", async 
     );
   });
 
+  await page.clock.install();
   await page.goto("/play");
   await expectGameReady(page);
 
@@ -865,6 +872,7 @@ test("hands the top layer from the demo gate to Clerk account creation", async (
     );
   });
 
+  await page.clock.install();
   await page.goto("/play");
   await expectGameReady(page);
 
@@ -879,20 +887,20 @@ test("hands the top layer from the demo gate to Clerk account creation", async (
   const createAccountHeading = page.getByRole("heading", {
     name: "Create your account"
   });
-  // A deadline loop rather than a throwing poll: a hanging Clerk development
-  // instance leaves this on "loading" forever, and that external outage must
-  // reach the skip below, not fail the gate.
-  for (
-    let waited = 0;
-    waited < 15_000 &&
-    !(await createAccountHeading.isVisible()) &&
-    !(await page.locator("#result-summary").textContent())?.includes(
-      "Account creation is unavailable"
-    );
-    waited += 250
-  ) {
-    await page.waitForTimeout(250);
-  }
+  // A non-throwing poll: a hanging Clerk development instance leaves this on
+  // "loading" forever, and that external outage must reach the skip below, not
+  // fail the gate.
+  await expect
+    .poll(
+      async () =>
+        (await createAccountHeading.isVisible()) ||
+        (
+          (await page.locator("#result-summary").textContent()) ?? ""
+        ).includes("Account creation is unavailable"),
+      { timeout: 15_000 }
+    )
+    .toBe(true)
+    .catch(() => false);
   test.skip(
     !(await createAccountHeading.isVisible()),
     "Clerk could not initialize during this browser run."

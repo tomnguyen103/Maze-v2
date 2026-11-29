@@ -546,11 +546,7 @@ for (const outcome of /** @type {const} */ ([
 ])) {
   test(`reports a signed-in verified Daily ${outcome} result`, async ({
     page
-  }, testInfo) => {
-    test.skip(
-      Boolean(testInfo.project.use.isMobile),
-      "Signed-in outcome copy needs one desktop profile per engine."
-    );
+  }) => {
     await page.clock.install({ time: FIXED_DAILY_NOW });
     await installSignedInDailyPlayer(page, outcome);
     await preserveQuestState(page);
@@ -598,11 +594,7 @@ for (const outcome of /** @type {const} */ ([
 
 test("keeps a rejected signed-in Daily replay local and truthful", async ({
   page
-}, testInfo) => {
-  test.skip(
-    Boolean(testInfo.project.use.isMobile),
-    "One rejected-submission browser check per desktop engine is sufficient."
-  );
+}) => {
   await page.clock.install({ time: FIXED_DAILY_NOW });
   await installSignedInDailyPlayer(page, "rejected");
   const daily = createDailyContract(utcDateKey(FIXED_DAILY_NOW));
@@ -624,11 +616,7 @@ test("keeps a rejected signed-in Daily replay local and truthful", async ({
 
 test("explains an empty verified board and keeps the Daily action available", async ({
   page
-}, testInfo) => {
-  test.skip(
-    Boolean(testInfo.project.use.isMobile),
-    "One empty-board browser check per desktop engine is sufficient."
-  );
+}) => {
   await page.clock.install({ time: FIXED_DAILY_NOW });
   await preserveQuestState(page);
   await page.route("**/api/daily/leaderboard", (route) =>
@@ -663,11 +651,7 @@ test("explains an empty verified board and keeps the Daily action available", as
 
 test("retries a network-failed verified board without blocking local play", async ({
   page
-}, testInfo) => {
-  test.skip(
-    Boolean(testInfo.project.use.isMobile),
-    "One network retry browser check per desktop engine is sufficient."
-  );
+}) => {
   await page.clock.install({ time: FIXED_DAILY_NOW });
   await preserveQuestState(page);
   let attempts = 0;
@@ -709,11 +693,7 @@ test("retries a network-failed verified board without blocking local play", asyn
 
 test("separates server unavailability and rejects a different UTC board", async ({
   page
-}, testInfo) => {
-  test.skip(
-    Boolean(testInfo.project.use.isMobile),
-    "One server-state browser check per desktop engine is sufficient."
-  );
+}) => {
   await page.clock.install({ time: FIXED_DAILY_NOW });
   await preserveQuestState(page);
   let attempts = 0;
@@ -802,11 +782,7 @@ test("switches an open tab to the new UTC Daily at midnight", async ({
 
 test("does not save or verify a Daily that crosses UTC midnight before escape", async ({
   page
-}, testInfo) => {
-  test.skip(
-    Boolean(testInfo.project.use.isMobile),
-    "One mid-Run UTC boundary proof per desktop engine is sufficient."
-  );
+}) => {
   await page.clock.install({
     time: new Date("2026-07-26T23:59:59.000Z")
   });
@@ -915,11 +891,7 @@ test("saves a Daily Personal Best without changing Quest, Records, or demo state
 
 test("does not claim an unsaved Daily result is a Personal Best", async ({
   page
-}, testInfo) => {
-  test.skip(
-    Boolean(testInfo.project.use.isMobile),
-    "One storage-failure browser check per desktop engine is sufficient."
-  );
+}) => {
   await page.clock.install({ time: FIXED_DAILY_NOW });
   const daily = createDailyContract(utcDateKey(FIXED_DAILY_NOW));
   await page.addInitScript(() => {

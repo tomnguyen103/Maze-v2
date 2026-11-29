@@ -1062,6 +1062,18 @@ describe("Canvas renderer", () => {
       expect(paintCalls({ ...entity, revealed: [] }).calls).toEqual(paintCalls({ ...hidden, revealed: [] }).calls);
     });
 
+    it("R-05 paints no Gate fill while its tile is in Fog", () => {
+      document.body.style.setProperty("--color-board-gate", "rgb(17, 18, 19)");
+      try {
+        const { context, renderer } = stubCanvas();
+        const paints = recordPaints(context);
+        renderer.render(board({ ...gate, revealed: [] }));
+        expect(paintsOf(paints, "fill", "rgb(17, 18, 19)")).toHaveLength(0);
+      } finally {
+        document.body.style.removeProperty("--color-board-gate");
+      }
+    });
+
     it.each([
       ["R-05 the Gate", gate],
       ["R-06 an Echo", echo],

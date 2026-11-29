@@ -113,11 +113,9 @@ import {
   LIFETIME_PRICE_ONCE
 } from "../shared/lifetime-product.js";
 import {
-  applyAccessSettings
+  applyAccessSettings,
+  loadAccessSettings
 } from "./player/access-settings.js";
-import {
-  createAccessSettingsContinuity
-} from "./player/access-settings-continuity.js";
 import { announceCopyResult } from "./game/shell/copy-result.js";
 import { createPlayerController } from "./player/player-controller.js";
 import { createMotionPlayer } from "./game/motion-player.js";
@@ -533,23 +531,46 @@ let trailCompassController = null;
 let trailCompassPromise;
 let trailCompassActive = false;
 
-const accessSettingsContinuity = createAccessSettingsContinuity({
-  client: {
-    getAccessSettings: () => playerController.getCloudAccessSettings(),
-    saveAccessSettings: (settings, expectedRevision) =>
-      playerController.saveCloudAccessSettings(settings, expectedRevision)
-  },
-  onApply: (settings) => {
-    applyAccessSettings(settings);
-    renderer.render(run);
-    syncTrailCompass();
-  },
-  onStatus: (message) => {
-    if (message) {
-      announce(message);
-    }
+/** @type {ReturnType<typeof import("./player/access-settings-continuity.js").createAccessSettingsContinuity> | null} */
+let loadedAccessSettingsContinuity = null;
+let syncedAccessSettingsUserId = "";
+const createLoadedAccessSettingsContinuity = (
+  /** @type {typeof import("./player/access-settings-continuity.js")} */ {
+    createAccessSettingsContinuity
   }
-});
+) =>
+  createAccessSettingsContinuity({
+    client: {
+      getAccessSettings: () => playerController.getCloudAccessSettings(),
+      saveAccessSettings: (settings, expectedRevision) =>
+        playerController.saveCloudAccessSettings(settings, expectedRevision)
+    },
+    onApply: (settings) => {
+      applyAccessSettings(settings);
+      renderer.render(run);
+      syncTrailCompass();
+    },
+    onStatus: (message) => {
+      if (message) {
+        announce(message);
+      }
+    }
+  });
+const loadAccessSettingsContinuity = lazyShellView(
+  () =>
+    import("./player/access-settings-continuity.js").then(
+      createLoadedAccessSettingsContinuity
+    ),
+  () =>
+    // @ts-expect-error Vite treats the query as a distinct retry chunk.
+    import("./player/access-settings-continuity.js?retry=1").then(
+      createLoadedAccessSettingsContinuity
+    ),
+  "Explorer Access Settings sync"
+);
+applyAccessSettings(loadAccessSettings());
+renderer.render(run);
+syncTrailCompass();
 /** @type {Promise<ReturnType<typeof import("./player/quest-conflict-view.js").createQuestConflictView>> | null} */
 let questConflictViewPromise = null;
 let questConflictViewRetry = false;
@@ -1127,8 +1148,28 @@ elements.settingsButton.addEventListener("click", async () => {
         renderer.render(run);
         syncTrailCompass();
       },
-      onSave: (/** @type {import("./player/access-settings-view.js").AccessSettings} */ settings) =>
-        accessSettingsContinuity.save(settings)
+      onSave: async (
+        /** @type {import("./player/access-settings-view.js").AccessSettings} */ settings
+      ) => {
+        const continuity =
+          loadedAccessSettingsContinuity ??
+          (await loadAccessSettingsContinuity());
+        if (!continuity) {
+          return {
+            close: false,
+            message: "Settings sync is unavailable. Try again."
+          };
+        }
+        loadedAccessSettingsContinuity = continuity;
+        const userId = playerController.auth()
+          ? playerController.getAuthenticatedUserId() ?? ""
+          : "";
+        if (userId && syncedAccessSettingsUserId !== userId) {
+          syncedAccessSettingsUserId = userId;
+          await continuity.selectUser(userId);
+        }
+        return continuity.save(settings);
+      }
     },
     elements.settingsButton
   );
@@ -3389,9 +3430,29 @@ function handleAuthenticationChange(signedIn) {
   if (elements.recordsDialog.open) {
     void renderRunRecords();
   }
-  void accessSettingsContinuity.selectUser(userId ?? "").then((record) => {
-    loadedAccessSettingsOpener?.replaceSavedSettings(record.settings);
-  });
+  if (signedIn || loadedAccessSettingsContinuity) {
+    void (
+      loadedAccessSettingsContinuity
+        ? Promise.resolve(loadedAccessSettingsContinuity)
+        : loadAccessSettingsContinuity()
+    ).then(async (continuity) => {
+      if (!continuity) {
+        return;
+      }
+      loadedAccessSettingsContinuity = continuity;
+      const nextUserId = userId ?? "";
+      syncedAccessSettingsUserId = nextUserId;
+      const record = await continuity.selectUser(nextUserId);
+      loadedAccessSettingsOpener?.replaceSavedSettings(record.settings);
+    });
+  } else {
+    syncedAccessSettingsUserId = "";
+    const local = loadAccessSettings();
+    applyAccessSettings(local);
+    renderer.render(run);
+    syncTrailCompass();
+    loadedAccessSettingsOpener?.replaceSavedSettings(local);
+  }
   void loadQuestContinuityController().then((controller) => {
     if (!controller) {
       return false;

@@ -54,6 +54,28 @@ export function missingEnv(env, required) {
 }
 
 /**
+ * Pure migration order plan for PostgreSQL integration verification:
+ * `0018` in a transaction, `0019` and `0037` outside a wrapping transaction
+ * (`CREATE INDEX CONCURRENTLY` / `VALIDATE CONSTRAINT`), followed by one
+ * `windways-v2` score insert check. Scheduled only when the PostgreSQL lane
+ * is armed.
+ *
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {Array<{ file?: string, verify?: string, inTransaction: boolean }>}
+ */
+export function planMigrationOrder(env = {}) {
+  if (!planDatabaseLane(env).patterns.includes(DATABASE_LANE_PATTERN)) {
+    return [];
+  }
+  return [
+    { file: "0018_verified_daily_entries.sql", inTransaction: true },
+    { file: "0019_score_entry_ruleset_partitions.sql", inTransaction: false },
+    { file: "0037_windways_v2_score_partition.sql", inTransaction: false },
+    { verify: "windways-v2-score-insert", inTransaction: true }
+  ];
+}
+
+/**
  * @param {Record<string, string | undefined>} env
  * @returns {{ patterns: string[], problems: string[] }}
  */

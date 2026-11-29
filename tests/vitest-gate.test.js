@@ -685,4 +685,15 @@ describe("test identity", () => {
     });
     expect(result.report).toBeNull();
   });
+
+  it("US-03.3: pins lint zero-warning check and scripts typecheck inclusion", async () => {
+    const pkg = JSON.parse(
+      await readFile(new URL("../package.json", import.meta.url), "utf8")
+    );
+    const tsconfig = JSON.parse(
+      await readFile(new URL("../tsconfig.json", import.meta.url), "utf8")
+    );
+    expect(pkg.scripts?.lint).toBe("eslint . --max-warnings 0");
+    expect(tsconfig.include).toContain("scripts/**/*.mjs");
+  });
 });

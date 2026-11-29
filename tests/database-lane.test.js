@@ -5,7 +5,8 @@ import {
   AUDIT_SINK_LANE_ENV,
   DATABASE_LANE_ENV,
   missingEnv,
-  planDatabaseLane
+  planDatabaseLane,
+  planMigrationOrder
 } from "../scripts/run-database-lane.mjs";
 
 const FULL_DATABASE_ENV = {
@@ -123,5 +124,20 @@ describe("the documented operator command", () => {
     ]) {
       expect(runbook).toContain(name);
     }
+  });
+});
+
+describe("H6 database lane migration order pin", () => {
+  it("orders 0018 (in tx), 0019 (non-tx), 0037 (non-tx), and the windways-v2 score verify step when armed", () => {
+    expect(planMigrationOrder(FULL_DATABASE_ENV)).toEqual([
+      { file: "0018_verified_daily_entries.sql", inTransaction: true },
+      { file: "0019_score_entry_ruleset_partitions.sql", inTransaction: false },
+      { file: "0037_windways_v2_score_partition.sql", inTransaction: false },
+      { verify: "windways-v2-score-insert", inTransaction: true }
+    ]);
+  });
+
+  it("returns no migration order steps when the PostgreSQL lane is dark", () => {
+    expect(planMigrationOrder({})).toEqual([]);
   });
 });

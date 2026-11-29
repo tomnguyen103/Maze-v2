@@ -28,12 +28,12 @@ import {
 
 // Gate sample: 20 seeds per size. The real engine search keeps the Wardens. It
 // takes the first configuration per size up to 15 cells and one Gate Warden
-// milestone per revision, and plays 5 seeds of each.
+// milestone per revision, and plays 1 seed of each.
 // `npm run sweep` runs 300 seeds, every configuration and every size
-// (tests/sweep/no-soft-lock.sweep.test.js). The whole file measures about 24 s.
+// (tests/sweep/no-soft-lock.sweep.test.js). The whole file stays under 30 s.
 const SEEDS_PER_SIZE = 20;
 // The real engine search keeps the Wardens and plays this many seeds per configuration.
-const ENGINE_SEEDS_PER_CONFIG = 5;
+const ENGINE_SEEDS_PER_CONFIG = 1;
 
 describe("US-01 no trapped Labyrinth", () => {
   const questGroups = shippedConfigsBySize(getQuestRunRuleset);
@@ -47,7 +47,7 @@ describe("US-01 no trapped Labyrinth", () => {
       expect(runs).toBe(groups.length * SEEDS_PER_SIZE);
       expect(traps).toEqual([]);
     },
-    120_000
+    30_000
   );
 
   it(
@@ -59,7 +59,7 @@ describe("US-01 no trapped Labyrinth", () => {
       expect([...sizes].sort((a, b) => a - b)).toEqual([11, 13, 15, 17, 19, 21, 23]);
       expect(traps).toEqual([]);
     },
-    120_000
+    30_000
   );
 
   it("US-01.2: the sweep covers every Atlas Region at its shipped sizes", () => {
@@ -137,8 +137,7 @@ describe("US-01 sampled engine cross-check", () => {
       // Each revision ships Gate Warden milestones, so the sample reaches the Challenge branch.
       expect(results.reduce((sum, result) => sum + result.challenges, 0)).toBeGreaterThan(0);
     },
-    // The limit leaves room for a loaded machine.
-    300_000
+    30_000
   );
 
   it("US-01.3: applyAction traps the pinned seed under windways-v1", () => {

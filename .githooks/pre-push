@@ -1,12 +1,32 @@
 #!/bin/sh
 set -eu
 
+GIT_BIN="${ECHO_MAZE_PRE_PUSH_GIT:-git}"
+
+if ! "$GIT_BIN" diff --quiet || ! "$GIT_BIN" diff --cached --quiet; then
+  printf 'pre-push FAILED: tracked working tree or index has uncommitted changes.\n' >&2
+  exit 1
+fi
+
+head_sha=$("$GIT_BIN" rev-parse HEAD)
+while read -r local_ref local_sha _remote_ref _remote_sha; do
+  [ -n "${local_ref:-}" ] || continue
+  case "$local_sha" in
+    *[!0]*) ;;
+    *) continue ;;
+  esac
+  if [ "$local_sha" != "$head_sha" ]; then
+    printf 'pre-push FAILED: pushed SHA (%s) differs from HEAD (%s) for %s.\n' "$local_sha" "$head_sha" "$local_ref" >&2
+    exit 1
+  fi
+done
+
 # `npm run check` chains these behind a single exit code, so a blocked push said
 # only that the gate was red, never which step to go fix. Running them one at a
 # time costs the same and names the failure.
 #
-# Kept in step with the `check` script by tests/pre-push-hook.test.js.
-STEPS="lint typecheck test build check:bundle"
+# Kept in step with the `check` script plus `test:e2e` by tests/pre-push-hook.test.js.
+STEPS="lint typecheck test build check:bundle test:e2e"
 
 for step in $STEPS; do
   printf 'pre-push: %s\n' "$step"

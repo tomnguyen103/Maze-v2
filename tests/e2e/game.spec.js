@@ -781,7 +781,12 @@ test("enters the Run once when a failed confirm meets a failed Lifetime chunk, a
     page.getByRole("group", { name: "Choose a Practice Intention" })
   ).toBeVisible();
   // A loop would confirm and import again; one import proves the Run entry skipped the return.
-  await page.waitForTimeout(500);
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      )
+  );
   expect(requests).toBe(1);
   expect(new URL(page.url()).searchParams.get("session_id")).toBe(
     "cs_test_return"
@@ -934,7 +939,12 @@ test("US-03.1 resumes the saved Run once when Unlock finds access already active
     "Lifetime access unlocked"
   );
   // A second start follows the dialog close event within a few frames.
-  await page.waitForTimeout(500);
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      )
+  );
   expect(await runStarts()).toBe(1);
 });
 
@@ -977,14 +987,24 @@ test("US-03.1 reopens membership when the saved Run fails to resume after Unlock
   );
   await expect(page.locator("#lifetime-dialog")).toBeVisible();
   // A queued close event must not start the Run behind the reopened dialog.
-  await page.waitForTimeout(500);
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      )
+  );
   expect(await runStarts()).toBe(1);
 
   // "Not now" takes the normal Run entry, which retries the saved Run once.
   await page.getByRole("button", { name: "Not now" }).click();
   await expect(page.locator("#lifetime-dialog")).not.toBeVisible();
   await expect.poll(runStarts).toBe(2);
-  await page.waitForTimeout(500);
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      )
+  );
   expect(await runStarts()).toBe(2);
 });
 
@@ -1532,6 +1552,7 @@ test("retries Region presentation after a failed optional chunk", async ({
 test("opens the full Echo Atlas, pauses time, and restores trigger focus", async ({
   page
 }) => {
+  await page.clock.install();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto("/?seed=ATLAS-CHECK&level=trail-scout&labyrinth=4");
@@ -1580,7 +1601,7 @@ test("opens the full Echo Atlas, pauses time, and restores trigger focus", async
     "aria-pressed",
     "true"
   );
-  await page.waitForTimeout(1100);
+  await page.clock.runFor(1100);
   await expect(page.locator("#time-value")).toHaveText(timeBefore ?? "00:00");
 
   const bounds = await atlas.boundingBox();
@@ -3239,6 +3260,7 @@ test("keeps event messages outside the playable maze", async ({ page }) => {
 
 test("keeps touch controls usable without horizontal overflow", async ({ page }) => {
   await page.goto("/?seed=TOUCH-CONTROLS&level=trail-scout");
+  await expectGameReady(page);
 
   for (const action of await page.locator(".command-bar__actions button").all()) {
     const dimensions = await action.evaluate((element) => ({
@@ -4226,6 +4248,7 @@ test("normalizes an impossible shared ruleset to safe Classic Rules", async ({
 test("preserves native button keyboard behavior and pause timing", async ({
   page
 }) => {
+  await page.clock.install();
   await page.goto("/?seed=BUTTON-KEYS");
   await expectGameReady(page);
   const pulseCount = page.locator("#pulse-count");
@@ -4236,7 +4259,7 @@ test("preserves native button keyboard behavior and pause timing", async ({
   await expect(page.locator("#run-state")).toHaveText("Paused");
   await expect(pulseCount).toHaveText("2");
   const pausedTime = await page.locator("#time-value").textContent();
-  await page.waitForTimeout(250);
+  await page.clock.runFor(1100);
   await expect(page.locator("#time-value")).toHaveText(pausedTime ?? "00:00");
 
   await page.getByRole("button", { name: "Resume" }).press("Space");
@@ -4319,8 +4342,7 @@ test("starts fresh from a 24-character seed with repeated random values", async 
 
 test("requires account creation before a guest starts a second Labyrinth", async ({
   page
-}, testInfo) => {
-  test.skip(Boolean(testInfo.project.use.isMobile), "One terminal browser Run per desktop engine is sufficient.");
+}) => {
   const getCurrentQuestion = await mockQuestionApi(page);
   await page.goto(`/?seed=${DEFEAT_SEED}&level=trail-scout`);
   await expectGameReady(page);
@@ -5301,8 +5323,7 @@ test("resumes an active Run after a double-click during slow Journal loading", a
 
 test("completes a guest Labyrinth and persists Quest progress before account creation", async ({
   page
-}, testInfo) => {
-  test.skip(Boolean(testInfo.project.use.isMobile), "One full browser passage per desktop engine is sufficient.");
+}) => {
   const getCurrentQuestion = await mockQuestionApi(page);
   await page.goto(`/?seed=${WINNING_SEED}&level=trail-scout`);
   await expectGameReady(page);
@@ -5679,11 +5700,7 @@ test("defeats the deterministic Labyrinth 4 Gate Warden before escape", async ({
 
 test("keeps a saved terminal result usable when Atlas presentation fails", async ({
   page
-}, testInfo) => {
-  test.skip(
-    Boolean(testInfo.project.use.isMobile),
-    "One terminal presentation fallback per desktop engine is sufficient."
-  );
+}) => {
   const getCurrentQuestion = await mockQuestionApi(page);
   await page.route("**/assets/quest-atlas-*.js", (route) => route.abort());
   // A signed-in Explorer keeps the defeat card; a guest would see the demo gate.
@@ -5965,9 +5982,10 @@ test("preserves layout with reduced motion and 200 percent text", async ({ page 
 test("recovers the last movement and Pulse checkpoint behind an explicit Campfire choice", async ({
   page
 }) => {
+  await page.clock.install();
   await page.goto("/?seed=CAMPFIRE-17&level=trail-scout");
   await expectGameReady(page);
-  await page.waitForTimeout(1100);
+  await page.clock.runFor(1100);
   await page.getByLabel(/Interactive maze/).focus();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("q");
@@ -6006,7 +6024,7 @@ test("recovers the last movement and Pulse checkpoint behind an explicit Campfir
   await expect(page.locator("#time-value")).toHaveText(
     checkpointTime ?? "00:01"
   );
-  await page.waitForTimeout(1100);
+  await page.clock.runFor(1100);
   await expect(page.locator("#time-value")).toHaveText(
     checkpointTime ?? "00:01"
   );
@@ -6017,6 +6035,7 @@ test("recovers the last movement and Pulse checkpoint behind an explicit Campfir
   await expect(campfire).not.toBeVisible();
   await expect(page.locator("#run-state")).toHaveText("Exploring");
   await expect(page.getByLabel(/Interactive maze/)).toBeFocused();
+  await page.clock.runFor(1100);
   await expect
     .poll(() => page.locator("#time-value").textContent())
     .not.toBe(checkpointTime);
@@ -6566,7 +6585,12 @@ test("recovers the exact reviewed Question revision and revealed Hint without an
   await expect(
     page.getByRole("button", { name: "Hide Hint" })
   ).toHaveAttribute("aria-expanded", "true");
-  await page.waitForTimeout(200);
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      )
+  );
   expect(requestCount).toBe(1);
   expect(
     await page.evaluate(() => ({
@@ -7539,4 +7563,41 @@ test("paints the browser bar with the stored Theme Choice and gives it back for 
   await button.click();
   await expect(button).toHaveAttribute("data-choice", "light");
   await expect.poll(barColors).toEqual(["oklch(96.6% 0.024 85.8)", "oklch(96.6% 0.024 85.8)"]);
+});
+
+test("#282: completes a windways-v2 Developing Run escape via Windways and Questions", async ({
+  page
+}) => {
+  const seed = "WINDWAYS-ESCAPE-5";
+  const plan = milestoneWinningPlan(seed, 5);
+  const getCurrentQuestion = await mockQuestionApi(page);
+  await installSignedInQuestPlayer(page);
+
+  await page.goto(
+    `/?seed=${seed}&level=trail-scout&labyrinth=5&region=developing&rules=windways-v2`
+  );
+  await expectGameReady(page);
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-region-theme",
+    "windcall-ridge"
+  );
+  await page.getByLabel(/Interactive maze/).focus();
+
+  for (const action of plan.actions) {
+    if (action.type === "move") {
+      await page.keyboard.press(KEY_BY_DIRECTION[action.direction]);
+      continue;
+    }
+    await answerCorrectlyIfChallenged(page, getCurrentQuestion);
+  }
+
+  const result = page.locator("#result-dialog");
+  await expect(result).toBeVisible();
+  await expect(page.locator("#result-kicker")).toHaveText(
+    "Labyrinth 5 of 20 complete"
+  );
+  await expect(page.locator("#result-title")).toHaveText(
+    "You brought these Echoes home."
+  );
+  await expect(page.locator("#result-seed")).toHaveText(seed);
 });

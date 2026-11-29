@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { applyAction, createRun } from "../src/game/game-session.js";
 import {
   RUN_REPLAY_MAX_ECHOES,
@@ -452,7 +452,11 @@ function buildTimeline(replay) {
 }
 
 describe("R-23 device-local replay guards (B-33)", () => {
-  const replay = deviceReplay(classic);
+  /** @type {ReturnType<typeof deviceReplay>} */
+  let replay;
+  beforeAll(() => {
+    replay = deviceReplay(classic);
+  });
 
   it("builds the timeline of the golden log", () => {
     expect(buildTimeline(replay).terminal).toEqual(replay.terminal);
@@ -510,7 +514,11 @@ describe("R-23 device-local replay guards (B-33)", () => {
 describe("B-132 normalizeTerminal bounds come from the ruleset configs", () => {
   const maxEchoes = Math.max(...QUEST_LEVELS.flatMap((level) => level.progression.echoCounts));
   const maxWardens = Math.max(...QUEST_LEVELS.flatMap((level) => level.progression.wardenCounts));
-  const replay = deviceReplay(classic);
+  /** @type {ReturnType<typeof deviceReplay>} */
+  let replay;
+  beforeAll(() => {
+    replay = deviceReplay(classic);
+  });
   /** @param {Record<string, unknown>} terminal */
   const normalize = (terminal) => normalizeRunReplay({ ...replay, terminal: { ...replay.terminal, ...terminal } });
 

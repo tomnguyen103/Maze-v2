@@ -13,6 +13,9 @@ import { defineConfig, devices } from "@playwright/test";
  * so the suite cannot pass against a stale bundle.
  */
 
+const jsonReportFile =
+  process.env.PLAYWRIGHT_JSON_OUTPUT_NAME || "test-results/e2e-report.json";
+
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: true,
@@ -24,7 +27,7 @@ export default defineConfig({
   // A committed `test.only` silently narrows the suite and still exits 0.
   // Actions are disabled for this repo, so nothing downstream would catch it.
   forbidOnly: true,
-  reporter: "line",
+  reporter: [["line"], ["json", { outputFile: jsonReportFile }]],
   use: {
     baseURL: "http://127.0.0.1:4173",
     trace: "retain-on-failure"
@@ -32,32 +35,63 @@ export default defineConfig({
   projects: [
     {
       name: "desktop",
+      testIgnore: /production-smoke\.spec\.js/,
       use: { ...devices["Desktop Chrome"] }
     },
     {
       name: "mobile",
+      testIgnore: /production-smoke\.spec\.js/,
       use: { ...devices["Pixel 7"] }
+    },
+    {
+      name: "production",
+      testMatch: /production-smoke\.spec\.js/,
+      use: { ...devices["Desktop Chrome"], baseURL: "http://127.0.0.1:4174" }
     },
     // Cross-browser matrix: `npm run test:e2e:xbrowser`. WebKit on Windows runs
     // the 4-viewport tests near the 30 s default, so these projects get 60 s.
-    { name: "firefox", timeout: 60_000, use: { ...devices["Desktop Firefox"] } },
-    { name: "webkit", timeout: 60_000, use: { ...devices["Desktop Safari"] } },
-    { name: "iphone", timeout: 60_000, use: { ...devices["iPhone 14"] } }
+    {
+      name: "firefox",
+      testIgnore: /production-smoke\.spec\.js/,
+      timeout: 60_000,
+      use: { ...devices["Desktop Firefox"] }
+    },
+    {
+      name: "webkit",
+      testIgnore: /production-smoke\.spec\.js/,
+      timeout: 60_000,
+      use: { ...devices["Desktop Safari"] }
+    },
+    {
+      name: "iphone",
+      testIgnore: /production-smoke\.spec\.js/,
+      timeout: 60_000,
+      use: { ...devices["iPhone 14"] }
+    }
   ],
-  webServer: {
-    // The server builds the e2e bundle, with its test player seam, into its own
-    // directory. A direct `npx playwright test` therefore never serves the
-    // production bundle, and `dist/` keeps the production build (B-142).
-    command:
-      "npx vite build --mode e2e --outDir dist-e2e && npx vite preview --host 127.0.0.1 --outDir dist-e2e",
-    timeout: 180_000,
-    url: "http://127.0.0.1:4173",
-    // Reuse attaches to whatever already answers on :4173 and skips the e2e
-    // build, so the suite can run against a stale or production bundle. Default
-    // to our own server and make reuse an explicit opt-in (`PW_REUSE_SERVER=1`)
-    // for a preview of `dist-e2e` that you started yourself.
-    // (`process.env.CI` is the usual switch, but Actions are disabled for this
-    // repo and nothing sets `CI`, so keying on it would leave reuse always on.)
-    reuseExistingServer: process.env.PW_REUSE_SERVER === "1"
-  }
+  webServer: [
+    {
+      // The server builds the e2e bundle, with its test player seam, into its own
+      // directory. A direct `npx playwright test` therefore never serves the
+      // production bundle, and `dist/` keeps the production build (B-142).
+      command:
+        "npx vite build --mode e2e --outDir dist-e2e && npx vite preview --host 127.0.0.1 --port 4173 --strictPort --outDir dist-e2e",
+      timeout: 180_000,
+      url: "http://127.0.0.1:4173",
+      // Reuse attaches to whatever already answers on :4173 and skips the e2e
+      // build, so the suite can run against a stale or production bundle. Default
+      // to our own server and make reuse an explicit opt-in (`PW_REUSE_SERVER=1`)
+      // for a preview of `dist-e2e` that you started yourself.
+      // (`process.env.CI` is the usual switch, but Actions are disabled for this
+      // repo and nothing sets `CI`, so keying on it would leave reuse always on.)
+      reuseExistingServer: process.env.PW_REUSE_SERVER === "1"
+    },
+    {
+      command:
+        "npx vite build && npx vite preview --host 127.0.0.1 --port 4174 --strictPort --outDir dist",
+      timeout: 180_000,
+      url: "http://127.0.0.1:4174",
+      reuseExistingServer: process.env.PW_REUSE_SERVER === "1"
+    }
+  ]
 });
