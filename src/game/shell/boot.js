@@ -264,7 +264,7 @@ async function boot(now = () => 0) {
       }
       shellState.dailyRequest = dailyShell.resolveDailyRequest(rawDailyParam);
       if (shellState.dailyRequest.status === "current") {
-        dailyShell.startDailyRun();
+        await dailyShell.startDailyRun();
         return;
       }
       if (shellState.dailyRequest.status === "expired") {

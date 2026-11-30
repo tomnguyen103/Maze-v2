@@ -8,7 +8,7 @@ import {
   utcDateKey
 } from "../daily-labyrinth.js";
 import { getLabyrinthConfig } from "../../questions/quest-levels.js";
-import { dailyVersionFor } from "../run-ruleset.js";
+import { dailyDateIsStale, dailyVersionFor } from "../run-ruleset.js";
 
 const DAILY_COPY_MESSAGES = {
   copied: "Today’s Daily link copied.",
@@ -229,7 +229,11 @@ export function createDailyShell(deps) {
     );
   }
 
-  function startDailyRun() {
+  async function startDailyRun() {
+    // A missing or stale Daily date fetches the config once; a failure keeps version 1.
+    if (dailyDateIsStale(utcDateKey())) {
+      await playerController.getRunAccessConfig().catch(() => {});
+    }
     const daily = currentDailyContract();
     const locator = /** @type {{
      *   version: 2,

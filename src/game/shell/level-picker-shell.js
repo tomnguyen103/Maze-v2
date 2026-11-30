@@ -44,6 +44,7 @@ const DEFAULT_PRACTICE_INTENTION = "explore";
  *   updateInterface?: () => void,
  *   canOpenStartChoice: () => Promise<boolean>,
  *   authorizeRunLocator: (locator: any) => Promise<boolean>,
+ *   readRunAccessConfig: () => Promise<unknown>,
  *   createFreshLocator: (levelId: string, labyrinthNumber: number) => any,
  *   createRunAccessId: () => string,
  *   withRunAccessId: typeof import("../run-access.js").withRunAccessId,
@@ -89,6 +90,7 @@ export function createLevelPickerShell(deps) {
     updateInterface,
     canOpenStartChoice,
     authorizeRunLocator,
+    readRunAccessConfig,
     createFreshLocator,
     createRunAccessId,
     withRunAccessId,
@@ -282,6 +284,8 @@ export function createLevelPickerShell(deps) {
       createQuestId(getNextQuestContentPackId(questProgress)),
       learningDeck
     );
+    // A new Run reads the current Offer before it selects its revision.
+    await readRunAccessConfig();
     const ruleset = newRunRuleset(nextProgress.labyrinthNumber);
     const locator = seed
       ? {

@@ -291,6 +291,8 @@ async function startFreshRun(replaceRunIdentity = false) {
       questId: readRequired("questProgress").questId
     };
   } else {
+    // A new Run reads the current Offer before it selects its revision.
+    await playerController.getRunAccessConfig().catch(() => {});
     locator = {
       ...createFreshLocator(levelId, labyrinthNumber),
       questId: readRequired("questProgress").questId

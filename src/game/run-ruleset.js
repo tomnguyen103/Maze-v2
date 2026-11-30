@@ -1,5 +1,5 @@
 import { getDifficultyBand } from "../questions/quest-levels.js";
-import { lastRunAccessConfig } from "./access-config-cache.js";
+import { isRunAccessConfig, lastRunAccessConfig } from "./access-config-cache.js";
 
 export const CLASSIC_RULESET_REVISION = "classic-v1";
 
@@ -89,18 +89,12 @@ export function getQuestRunRuleset(labyrinthNumber) {
  * @returns {{ offer: boolean, dailyDate: string | null, dailyVersion: 1 | 2 }}
  */
 function offerFacts() {
-  const c = /** @type {Record<string, unknown> | null} */ (lastRunAccessConfig());
-  const valid =
-    c !== null &&
-    typeof c === "object" &&
-    (c.rulesetGeneration === 1 || c.rulesetGeneration === 2) &&
-    (c.dailyVersion === 1 || c.dailyVersion === 2) &&
-    typeof c.dailyDate === "string";
-  return valid
+  const c = lastRunAccessConfig();
+  return isRunAccessConfig(c)
     ? {
         offer: c.rulesetGeneration === 2,
-        dailyDate: /** @type {string} */ (c.dailyDate),
-        dailyVersion: /** @type {1 | 2} */ (c.dailyVersion)
+        dailyDate: c.dailyDate,
+        dailyVersion: c.dailyVersion
       }
     : { offer: false, dailyDate: null, dailyVersion: 1 };
 }
@@ -120,9 +114,10 @@ export function newRunRuleset(labyrinthNumber, successorTable = null) {
 }
 
 /**
- * The Daily contract version for `date`. The remembered version applies only
- * to a fresh date with Offer on and a mapped `classic-v1`. A stale remembered
- * date calls `onStale` only when a refresh can change the version.
+ * The Daily contract version for `date`. The Daily does not follow Offer:
+ * the remembered version applies to a fresh date with a mapped `classic-v1`.
+ * A stale remembered date calls `onStale` only when a refresh can change the
+ * version.
  *
  * @param {string} date
  * @param {Readonly<Record<string, string>> | null} [successorTable]
@@ -130,7 +125,7 @@ export function newRunRuleset(labyrinthNumber, successorTable = null) {
  */
 export function dailyVersionFor(date, successorTable = null, onStale) {
   const facts = offerFacts();
-  if (!facts.offer || !successorTable?.[CLASSIC_RULESET_REVISION]) return 1;
+  if (!successorTable?.[CLASSIC_RULESET_REVISION]) return 1;
   if (facts.dailyDate === date) return facts.dailyVersion;
   if (facts.dailyDate !== null) onStale?.();
   return 1;
@@ -199,3 +194,11 @@ export function normalizeKnownRunRuleset(value) {
       legacy.revision === candidate.revision
   ) ?? null;
 }
+
+/**
+ * True when the remembered Daily date differs from `date`, so a Daily start
+ * fetches the config once more (plan: The Daily).
+ *
+ * @param {string} date
+ */
+export const dailyDateIsStale = (date) => offerFacts().dailyDate !== date;

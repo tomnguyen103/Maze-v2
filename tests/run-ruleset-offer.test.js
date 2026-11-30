@@ -52,16 +52,18 @@ describe("newRunRuleset", () => {
 });
 
 describe("dailyVersionFor", () => {
-  it("returns the remembered version for a matching date, Offer on, with the table", () => {
+  it("returns the remembered version for a matching date with the table, with Offer on or off", () => {
     rememberRunAccessConfig(offer(2));
+    expect(dailyVersionFor("2026-12-01", SUCCESSOR_BY_REVISION)).toBe(2);
+    rememberRunAccessConfig(offer(1));
     expect(dailyVersionFor("2026-12-01", SUCCESSOR_BY_REVISION)).toBe(2);
   });
 
-  it("returns 1 for a stale date, Offer off, or no table", () => {
+  it("returns 1 for a stale date, no table, or no config", () => {
     rememberRunAccessConfig(offer(2));
     expect(dailyVersionFor("2026-12-02", SUCCESSOR_BY_REVISION)).toBe(1);
     expect(dailyVersionFor("2026-12-01")).toBe(1);
-    rememberRunAccessConfig(offer(1));
+    rememberRunAccessConfig(null);
     expect(dailyVersionFor("2026-12-01", SUCCESSOR_BY_REVISION)).toBe(1);
   });
 
@@ -70,8 +72,6 @@ describe("dailyVersionFor", () => {
     rememberRunAccessConfig(offer(2));
     dailyVersionFor("2026-12-01", SUCCESSOR_BY_REVISION, onStale);
     dailyVersionFor("2026-12-02", null, onStale);
-    rememberRunAccessConfig(offer(1));
-    dailyVersionFor("2026-12-02", SUCCESSOR_BY_REVISION, onStale);
     expect(onStale).not.toHaveBeenCalled();
     rememberRunAccessConfig(offer(2));
     dailyVersionFor("2026-12-02", SUCCESSOR_BY_REVISION, onStale);

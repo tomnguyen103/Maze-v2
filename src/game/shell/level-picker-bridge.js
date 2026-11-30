@@ -16,7 +16,7 @@ import {
   warnStorageSaveFailed
 } from "./hud.js";
 import { beginActiveRunRecovery } from "./offline.js";
-import { learningDeckForNewQuest } from "./player.js";
+import { learningDeckForNewQuest, playerController } from "./player.js";
 import {
   applyPendingDeferredCloudQuest,
   loadQuestContinuityController
@@ -73,6 +73,8 @@ const createLoadedLevelPickerShell = (
     updateInterface,
     canOpenStartChoice,
     authorizeRunLocator,
+    readRunAccessConfig: () =>
+      playerController.getRunAccessConfig().catch(() => {}),
     createFreshLocator,
     createRunAccessId,
     withRunAccessId,
