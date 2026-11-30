@@ -114,8 +114,8 @@ describe("Q-04 / Q-34 — a rejected offline replay must be terminal, not a 500"
 
 describe("Q-46 — the server verifier and the replay viewer must agree", () => {
   it("uses one owner for whether an action advanced the Run", async () => {
-    const engine = await import("../src/game/game-session.js");
-    expect(typeof engine.actionAdvancedRun).toBe("function");
+    const helpers = await import("../src/game/engine-gen1/helpers.js");
+    expect(typeof helpers.actionAdvancedRun).toBe("function");
 
     // Neither verifier may keep its own copy of the rule.
     for (const relative of ["server/run-replay.js", "src/game/run-replay.js"]) {
@@ -125,8 +125,11 @@ describe("Q-46 — the server verifier and the replay viewer must agree", () => 
   });
 
   it("treats a rung Signal Bell as an advance on both sides", async () => {
-    const { createRun, applyAction, actionAdvancedRun } = await import(
-      "../src/game/game-session.js"
+    const { createRun, applyAction } = await import(
+      "../src/game/engine-gen1/game-session.js"
+    );
+    const { actionAdvancedRun } = await import(
+      "../src/game/engine-gen1/helpers.js"
     );
     const run = createRun("ECHO-BELLS-AGREE", {
       size: 11,

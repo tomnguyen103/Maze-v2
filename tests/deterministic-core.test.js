@@ -45,7 +45,7 @@ function read(relative) {
 
 describe("the deterministic core", () => {
   it("covers the modules a Run is reproduced from", () => {
-    expect(CORE).toContain("src/game/game-session.js");
+    expect(CORE).toContain("src/game/engine-gen1/game-session.js");
     expect(CORE).toContain("shared/offline-receipt.js");
     // R-04: the server replay belongs to the core, so a clock or entropy read there fails too.
     expect(CORE).toContain("server/run-replay.js");
@@ -130,8 +130,9 @@ describe("the deterministic core", () => {
 
 describe("createRun", () => {
   it("refuses a seed that normalizes to nothing instead of inventing one", async () => {
-    const { createRun, normalizeSeed } = await import(
-      "../src/game/game-session.js"
+    const { createRun } = await import("../src/game/engine-gen1/game-session.js");
+    const { normalizeSeed } = await import(
+      "../src/game/engine-gen1/helpers.js"
     );
     expect(normalizeSeed("---")).toBe("");
     expect(() => createRun("---")).toThrow("needs a seed");
@@ -139,7 +140,7 @@ describe("createRun", () => {
   });
 
   it("still builds the same Labyrinth twice from one seed", async () => {
-    const { createRun } = await import("../src/game/game-session.js");
+    const { createRun } = await import("../src/game/engine-gen1/game-session.js");
     expect(createRun("ECHO-DETERMINISM").labyrinth).toEqual(
       createRun("ECHO-DETERMINISM").labyrinth
     );

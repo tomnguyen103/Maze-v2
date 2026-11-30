@@ -7,7 +7,7 @@ import {
   listenCueVoice,
   createTrailCompass
 } from "../src/game/trail-compass.js";
-import { createRun, applyAction } from "../src/game/game-session.js";
+import { createRun, applyAction } from "../src/game/engine-gen1/game-session.js";
 import {
   getClassicRunRuleset,
   getQuestRunRuleset
@@ -293,7 +293,7 @@ describe("Trail Compass exits match the engine", () => {
         for (let seed = 0; seed < 20; seed += 1) {
           // Wardens never change which tiles a Move reaches, so the sweep
           // removes them and no Warden challenge ends the walk early.
-          /** @type {import("../src/game/game-session.js").GameRun} */
+          /** @type {import("../src/game/engine-gen1/game-session.js").GameRun} */
           let run = structuredClone({
             ...createRun(`compass-sweep-${seed}`, {
               size,
@@ -360,7 +360,7 @@ describe("Trail Compass exits match the engine", () => {
               break;
             }
             // Take the least visited destination, so the walk covers the board.
-            const visitCount = (/** @type {import("../src/game/game-session.js").GameRun} */ next) =>
+            const visitCount = (/** @type {import("../src/game/engine-gen1/game-session.js").GameRun} */ next) =>
               visits.get(`${next.explorer.row},${next.explorer.col}`) ?? 0;
             const fewest = Math.min(...legal.map(visitCount));
             const choices = legal.filter((next) => visitCount(next) === fewest);
@@ -410,7 +410,7 @@ function listenFixture(revealedKeys) {
   return run;
 }
 
-/** @param {() => import("../src/game/game-session.js").GameRun} getRun */
+/** @param {() => import("../src/game/engine-gen1/game-session.js").GameRun} getRun */
 function compassController(getRun) {
   document.body.innerHTML = `
     <div id="trail-compass" hidden>

@@ -147,7 +147,7 @@ describe("P1a timer & announcements (B-90, B-101, B-103, B-105)", () => {
   it("updates time only when visible second changes, stops rAF while paused, and preserves full active deltaMs (B-90, B-103)", async () => {
     vi.resetModules();
     baseBody();
-    const { createRun } = await import("../src/game/game-session.js");
+    const { createRun } = await import("../src/game/engine-gen1/game-session.js");
     const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById("maze-canvas"));
     const timeEl = /** @type {HTMLElement} */ (document.getElementById("time-value"));
     let textWrites = 0;

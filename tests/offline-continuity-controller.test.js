@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { applyAction, createRun } from "../src/game/game-session.js";
+import { applyAction, createRun } from "../src/game/engine-gen1/game-session.js";
 import {
   OFFLINE_ACTION_LOG_KEY,
   OFFLINE_CONTENT_PACK_KEY,

@@ -1,5 +1,5 @@
 import { expect } from "vitest";
-import { createRun } from "../../src/game/game-session.js";
+import { createRun } from "../../src/game/engine-gen1/game-session.js";
 import { getQuestRunRuleset } from "../../src/game/run-ruleset.js";
 import { getLabyrinthConfig } from "../../src/questions/quest-levels.js";
 

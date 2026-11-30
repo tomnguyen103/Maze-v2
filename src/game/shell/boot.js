@@ -3,7 +3,8 @@ import { getLabyrinthConfig, getQuestLevel } from "../../questions/quest-levels.
 import { clearActiveRunLocator, loadActiveRunLocator } from "../active-run-locator.js";
 import { hasCompletedGuestDemo } from "../demo-access.js";
 import { shouldOfferFirstLight } from "../first-light.js";
-import { createRun, normalizeSeed } from "../game-session.js";
+import { createRun } from "../engine-gen1/game-session.js";
+import { normalizeSeed } from "../engine-gen1/helpers.js";
 import { createLanternJournal } from "../../learning/lantern-journal.js";
 import { createQuestProgress, loadQuestProgress, saveQuestProgress } from "../quest-progress.js";
 import { runLocatorMatches } from "../run-access.js";

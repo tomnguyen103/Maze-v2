@@ -5,7 +5,7 @@
  * @typedef {ReturnType<typeof import("../offline-continuity-bridge.js").createOfflineContinuityBridge>} OfflineContinuityBridge
  * @typedef {InstanceType<typeof import("../audio.js").EchoAudio>} EchoAudio
  * @typedef {typeof import("../region-theme.js").getRegionTheme} RegionThemeLookup
- * @typedef {ReturnType<typeof import("../game-session.js").createRun>} GameRun
+ * @typedef {ReturnType<typeof import("../engine-gen1/game-session.js").createRun>} GameRun
  * @typedef {import("../quest-progress.js").QuestProgress} QuestProgress
  * @typedef {ReturnType<typeof import("../../questions/quest-levels.js").getQuestLevel>} QuestLevel
  * @typedef {ReturnType<typeof import("../run-action-log.js").createRunActionLog>} RunActionLog

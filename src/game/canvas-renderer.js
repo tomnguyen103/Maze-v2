@@ -1,5 +1,5 @@
 /**
- * @typedef {ReturnType<typeof import("./game-session.js").createRun>} GameRun
+ * @typedef {ReturnType<typeof import("./engine-gen1/game-session.js").createRun>} GameRun
  * @typedef {{ row: number, col: number }} Position
  * @typedef {Position & { vitality: number, maxVitality: number }} Explorer
  * @typedef {Position & { collected: boolean }} Echo

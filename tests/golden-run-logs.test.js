@@ -21,7 +21,7 @@ import {
 } from "../scripts/generate-golden-run-logs.mjs";
 
 /** @typedef {ReturnType<typeof generateGoldenLogs>[number]} Golden */
-/** @typedef {import("../src/game/game-session.js").GameRun} Run */
+/** @typedef {import("../src/game/engine-gen1/game-session.js").GameRun} Run */
 
 // The golden logs pin the rules. A rule change turns these tests red on
 // purpose: regenerate with `node scripts/generate-golden-run-logs.mjs` and

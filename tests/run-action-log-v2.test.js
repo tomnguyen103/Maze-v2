@@ -5,7 +5,7 @@ import {
   RUN_ACTION_LOG_V2_VERSION,
   tryAppendRunActionV2
 } from "../src/game/run-action-log-v2.js";
-import { applyAction, createRun } from "../src/game/game-session.js";
+import { applyAction, createRun } from "../src/game/engine-gen1/game-session.js";
 import {
   ReplayInputError,
   verifyOfflineRunReplay,

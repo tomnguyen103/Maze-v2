@@ -8,7 +8,7 @@ import {
   saveDailyResult,
   utcDateKey
 } from "../src/game/daily-labyrinth.js";
-import { createRun } from "../src/game/game-session.js";
+import { createRun } from "../src/game/engine-gen1/game-session.js";
 import { getLabyrinthConfig } from "../src/questions/quest-levels.js";
 
 function createStorage() {

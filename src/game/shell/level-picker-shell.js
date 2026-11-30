@@ -7,7 +7,7 @@ import {
   getNextQuestContentPackId,
   getQuestContentPackId
 } from "../quest-content.js";
-import { applyAction } from "../game-session.js";
+import { applyAction } from "../engine-gen1/game-session.js";
 import { getQuestRunRuleset, normalizeRunRuleset } from "../run-ruleset.js";
 import { getQuestLevel } from "../../questions/quest-levels.js";
 

@@ -44,7 +44,7 @@ import { selectOfflineLearningDeckQuestion } from "../questions/offline-deck-sel
  *     }) => Promise<{ status: "accepted" | "rejected" | "expired" | "invalid", duplicate?: boolean }>
  *   },
  *   getActiveRunLocator: () => { runId?: string, pending?: boolean, seed: string, levelId: string, labyrinthNumber: number, rulesetRevision?: string, questId?: string } | null,
- *   getRun: () => ReturnType<typeof import("./game-session.js").createRun>,
+ *   getRun: () => ReturnType<typeof import("./engine-gen1/game-session.js").createRun>,
  *   isFirstLight: () => boolean,
  *   isDaily: () => boolean,
  *   isOnline: () => boolean,

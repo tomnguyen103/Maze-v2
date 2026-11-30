@@ -10,7 +10,7 @@ import {
   publicJwkFor
 } from "../server/offline-receipt.js";
 import { createRunActionLogV2, tryAppendRunActionV2 } from "../src/game/run-action-log-v2.js";
-import { applyAction, createRun } from "../src/game/game-session.js";
+import { applyAction, createRun } from "../src/game/engine-gen1/game-session.js";
 import { getDifficultyBand, getLabyrinthConfig } from "../src/questions/quest-levels.js";
 import { getQuestRunRuleset } from "../src/game/run-ruleset.js";
 import { getDailyQuestion } from "../src/game/daily-labyrinth.js";

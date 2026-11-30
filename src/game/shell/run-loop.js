@@ -14,7 +14,7 @@ import {
   markGuestDemoPendingAuthentication
 } from "../demo-access.js";
 import { markFirstLightSeen } from "../first-light.js";
-import { applyAction, createRun } from "../game-session.js";
+import { applyAction, createRun } from "../engine-gen1/game-session.js";
 import { createMotionPlayer } from "../motion-player.js";
 import {
   getQuestContentPackId,

@@ -421,7 +421,7 @@ export function createOfflineSubmissionService({
       try {
         /**
          * @param {string} revisionId
-         * @param {{ run: ReturnType<typeof import("../src/game/game-session.js").createRun> } | undefined} [context]
+         * @param {{ run: ReturnType<typeof import("../src/game/engine-gen1/game-session.js").createRun> } | undefined} [context]
          */
         const questionForRevision = (revisionId, context = undefined) => {
           const expected = context?.run

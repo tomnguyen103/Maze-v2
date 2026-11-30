@@ -45,3 +45,14 @@ describe("vite config side effects", () => {
     expect(test.build).toEqual(dev.build);
   });
 });
+
+describe("engine chunk", () => {
+  it("keeps the gen1 engine helpers in the game-session chunk", () => {
+    const resolved = factory({ mode: "production", command: "build" });
+    const groups = resolved.build.rolldownOptions.output.advancedChunks.groups;
+    const engine = groups.find((/** @type {{ name: string }} */ group) => group.name === "game-session");
+    expect(engine.test.test("src/game/engine-gen1/game-session.js")).toBe(true);
+    expect(engine.test.test("src/game/engine-gen1/helpers.js")).toBe(true);
+    expect(engine.test.test("src/game/canvas-renderer.js")).toBe(false);
+  });
+});

@@ -50,6 +50,11 @@ export default defineConfig(({ mode }) => {
                 test: /src[/\\]game[/\\](run-ruleset|quest-constants|quest-progress|quest-content|compare-keys|unique-id)[.]js$/
               },
               {
+                // The gen1 engine helpers stay in the engine chunk, so the game budget row and the preload filter still cover them.
+                name: "game-session",
+                test: /src[/\\]game[/\\]engine-gen1[/\\](game-session|helpers)[.]js$/
+              },
+              {
                 // The Reduced Motion check is shared by the game and Run Replay. Its own chunk keeps the renderer chunk name stable.
                 name: "reduced-motion",
                 test: /src[/\\]game[/\\]reduced-motion[.]js$/

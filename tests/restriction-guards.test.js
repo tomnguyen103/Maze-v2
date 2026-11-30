@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
-import { applyAction, createRun } from "../src/game/game-session.js";
+import { applyAction, createRun } from "../src/game/engine-gen1/game-session.js";
 import {
   RUN_REPLAY_MAX_ECHOES,
   RUN_REPLAY_MAX_SCORE,
@@ -25,7 +25,7 @@ import {
 // One test per restriction row of the rebuild plan section 4. Each test pins a
 // guard: remove the guard and the test goes red.
 
-/** @typedef {import("../src/game/game-session.js").GameRun} Run */
+/** @typedef {import("../src/game/engine-gen1/game-session.js").GameRun} Run */
 
 const STEP = /** @type {const} */ ({
   up: [-1, 0],

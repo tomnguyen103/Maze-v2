@@ -1,7 +1,7 @@
 // Generates board-data.js for the 2026-11-26 play-screen mockups.
 // Run once: node docs/design/mockups/2026-11-26/generate-board.mjs
 import { writeFileSync } from "node:fs";
-import { createRun, applyAction } from "../../../../src/game/game-session.js";
+import { createRun, applyAction } from "../../../../src/game/engine-gen1/game-session.js";
 
 const SEED = "PILOT-CHART";
 const REGIONS = {

@@ -1,4 +1,4 @@
-import { applyAction, createRun, isCorrectAnswer } from "./game-session.js";
+import { applyAction, createRun, isCorrectAnswer } from "./engine-gen1/game-session.js";
 import { normalizeQuestion } from "../questions/question-contract.js";
 import { getLabyrinthConfig } from "../questions/quest-levels.js";
 import {

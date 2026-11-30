@@ -1,9 +1,8 @@
+import { applyAction, createRun } from "../src/game/engine-gen1/game-session.js";
 import {
   actionAdvancedRun,
-  applyAction,
-  createRun,
   normalizeSeed
-} from "../src/game/game-session.js";
+} from "../src/game/engine-gen1/helpers.js";
 import {
   RUN_ACTION_LOG_MAX_ACTIONS,
   RUN_ACTION_LOG_VERSION
