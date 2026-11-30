@@ -8,7 +8,7 @@ import {
 } from "../server/offline-receipt.js";
 import { createRunActionLogV2, tryAppendRunActionV2 } from "../src/game/run-action-log-v2.js";
 import { applyAction, createRun } from "../src/game/game-session.js";
-import { getLabyrinthConfig } from "../src/questions/quest-levels.js";
+import { getDifficultyBand, getLabyrinthConfig } from "../src/questions/quest-levels.js";
 import { getQuestRunRuleset } from "../src/game/run-ruleset.js";
 import { getDailyQuestion } from "../src/game/daily-labyrinth.js";
 import {
@@ -17,6 +17,7 @@ import {
   dailyWinningLog
 } from "./helpers/daily-replay-fixture.js";
 import { offlineReceiptWindows } from "../shared/offline-receipt.js";
+import { createReceiptQuestionPackLoader } from "../server/player-api.js";
 
 const DEVICE = "a".repeat(64);
 const PACK_HASH = "b".repeat(64);
@@ -448,6 +449,54 @@ describe("Offline submission authority", () => {
     await expect(
       harness.service.submit(submission({ terminalAt: "2026-08-07T00:00:00.000Z" }))
     ).resolves.toMatchObject({ status: "accepted" });
+  });
+
+  it("B-120: loads the content pack from the stored receipt, never from the action log", async () => {
+    const contentPackFor = vi.fn(async () => ({
+      hash: PACK_HASH,
+      questionForRevision: () => null
+    }));
+    const harness = service({ contentPackFor });
+    const { log } = winningOfflineRun();
+    const foreign = {
+      ...log,
+      actions: log.actions.map((action) => ({
+        ...action,
+        questionRevisionId: "database:other-pack-question:v3"
+      }))
+    };
+
+    await harness.service.submit(submission({ actionLog: foreign }));
+
+    expect(contentPackFor).toHaveBeenCalledTimes(1);
+    const [stored, ...rest] = /** @type {unknown[]} */ (
+      /** @type {unknown} */ (contentPackFor.mock.calls[0])
+    );
+    expect(rest).toHaveLength(0);
+    expect(stored).toMatchObject({
+      runId: RUN_ID,
+      levelId: DAILY_REPLAY_FIXTURE.levelId,
+      labyrinthNumber: DAILY_REPLAY_FIXTURE.labyrinthNumber,
+      contentPackHash: PACK_HASH,
+      issuedAt: ISSUED_AT
+    });
+  });
+
+  it("B-120: the pack loader asks the store for the receipt's own scope and time only", async () => {
+    const publishedQuestionRevisionsForScope = vi.fn(async () => []);
+    const load = createReceiptQuestionPackLoader(
+      { publishedQuestionRevisionsForScope },
+      PACK_HASH
+    );
+
+    const pack = await load(storedReceipt());
+
+    expect(publishedQuestionRevisionsForScope).toHaveBeenCalledExactlyOnceWith({
+      levelId: DAILY_REPLAY_FIXTURE.levelId,
+      difficultyBand: getDifficultyBand(DAILY_REPLAY_FIXTURE.labyrinthNumber).id,
+      publishedBefore: ISSUED_AT
+    });
+    expect(pack.hash).toBe(PACK_HASH);
   });
 
   it("never puts detailed replay data into persistent storage", async () => {

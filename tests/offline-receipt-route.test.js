@@ -269,7 +269,8 @@ describe("Offline Continuity receipt route", () => {
       allowed: false,
       limit: 10,
       remaining: 0,
-      retryAfterSeconds: 30
+      retryAfterSeconds: 30,
+      degraded: false
     }));
     const harness = createHarness({ rateLimit });
     const input = /** @type {import("node:http").IncomingMessage} */ (

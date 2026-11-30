@@ -106,15 +106,36 @@ export function createQuestionBankStore(pool) {
         .filter((row) =>
           requested.has(`${String(row.id)}\u0000${Number(row.version)}`)
         )
-        .map((row) => ({
-          question: normalizePublishedQuestion(
-            row,
-            String(row.difficulty_band)
-          ),
-          levelId: String(row.level_id),
-          difficultyBand: String(row.difficulty_band),
-          questionOrdinal: Number(row.question_ordinal)
-        }));
+        .map(publishedRevisionFromRow);
+    },
+
+    /**
+     * Loads the published revisions for one receipt's own scope, with no input
+     * from the action log. Per question it keeps the newest version published
+     * before the receipt was issued, so the replay sees the card the Explorer
+     * could have been served and a later edit cannot rewrite an earlier Run.
+     *
+     * @param {{ levelId: string, difficultyBand: string, publishedBefore: string }} scope
+     */
+    async publishedQuestionRevisionsForScope({
+      levelId,
+      difficultyBand,
+      publishedBefore
+    }) {
+      const result = await pool.query(
+        `SELECT DISTINCT ON (q.id)
+                q.id, q.level_id, q.difficulty_band, q.question_ordinal,
+                v.version, v.content
+         FROM questions q
+         JOIN question_versions v
+           ON v.question_id = q.id
+          AND v.published_at IS NOT NULL
+          AND v.published_at <= $3::timestamptz
+         WHERE q.level_id = $1 AND q.difficulty_band = $2
+         ORDER BY q.id, v.version DESC`,
+        [levelId, difficultyBand, publishedBefore]
+      );
+      return result.rows.map(publishedRevisionFromRow);
     },
 
     async listQuestions() {
@@ -481,4 +502,14 @@ function asIso(value) {
 /** @param {string} questionId @param {number} version */
 function databaseRevisionId(questionId, version) {
   return `database:${questionId}:v${version}`;
+}
+
+/** @param {Record<string, unknown>} row */
+function publishedRevisionFromRow(row) {
+  return {
+    question: normalizePublishedQuestion(row, String(row.difficulty_band)),
+    levelId: String(row.level_id),
+    difficultyBand: String(row.difficulty_band),
+    questionOrdinal: Number(row.question_ordinal)
+  };
 }

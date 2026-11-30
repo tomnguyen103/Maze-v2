@@ -96,6 +96,7 @@ import { createOfflineSubmissionService } from "./offline-submission.js";
 import { createOfflineSubmissionStore } from "./offline-submission-store.js";
 import { createOfflineCloudOutcomeApplier } from "./offline-cloud-outcome.js";
 import { createOfflineContentPack } from "./offline-content-pack.js";
+import { getDifficultyBand } from "../src/questions/quest-levels.js";
 import { createOfflineReceiptSigner } from "./offline-receipt.js";
 import { createOfflineReceiptVerifier } from "./offline-receipt.js";
 import { loadOfflineReceiptConfig } from "./offline-receipt-config.js";
@@ -186,6 +187,47 @@ export function databaseQuestionRevisions(actionLog) {
     revisions.set(`${questionId}\u0000${version}`, { questionId, version });
   }
   return [...revisions.values()];
+}
+
+/**
+ * B-120: the offline replay pack is a function of the stored receipt alone: its
+ * Level, its Labyrinth's difficulty band, and its issue time. A Question id in
+ * the client's action log never decides which cards load.
+ *
+ * @param {{
+ *   publishedQuestionRevisionsForScope: (scope: {
+ *     levelId: string,
+ *     difficultyBand: string,
+ *     publishedBefore: string
+ *   }) => Promise<Parameters<typeof createOfflineContentPack>[1]>
+ * }} questionBankStore
+ * @param {string} contentPackHash
+ */
+export function createReceiptQuestionPackLoader(
+  questionBankStore,
+  contentPackHash
+) {
+  return async (
+    /** @type {{ levelId: string, labyrinthNumber: number, issuedAt: string }} */ receipt
+  ) => {
+    const scope = {
+      levelId: receipt.levelId,
+      difficultyBand: getDifficultyBand(receipt.labyrinthNumber).id
+    };
+    /** @type {Awaited<ReturnType<typeof questionBankStore.publishedQuestionRevisionsForScope>>} */
+    let published = [];
+    try {
+      published = await questionBankStore.publishedQuestionRevisionsForScope({
+        ...scope,
+        publishedBefore: new Date(receipt.issuedAt).toISOString()
+      });
+    } catch {
+      // A database outage cannot make an unbound card authoritative. Bundled
+      // and Deck content stays available, and a missing exact revision fails
+      // the replay below as before.
+    }
+    return createOfflineContentPack(contentPackHash, published, scope);
+  };
 }
 
 const PLAYER_PATHS = new Set([
@@ -510,12 +552,10 @@ export function createPlayerApi(env = process.env) {
                   deviceHash
                 ),
               labyrinthConfigFor: offlineReplayConfigFor,
-              contentPackFor: async (_receipt, actionLog) =>
-                loadQuestionPack(
-                  actionLog,
-                  offlineContinuityConfig.contentPackHash,
-                  { throwOnDatabaseError: false }
-                ),
+              contentPackFor: createReceiptQuestionPackLoader(
+                questionBankStore,
+                offlineContinuityConfig.contentPackHash
+              ),
               recordSubmission: (value) =>
                 offlineSubmissionStore.recordSubmission(playerId, value),
               completeSubmission: async (key) => {
