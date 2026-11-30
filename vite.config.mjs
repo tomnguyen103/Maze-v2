@@ -32,10 +32,14 @@ export default defineConfig(({ mode }) => {
       fileParallelism: false,
       // Node 25+ ships a global `localStorage` that shadows the DOM test
       // environment's Storage, so storage-backed tests read `undefined`.
-      execArgv: ["--no-experimental-webstorage"]
+      execArgv: ["--no-experimental-webstorage"],
+      // The sync engine wrappers need the engine loaded before a test runs.
+      setupFiles: ["tests/setup-engine.js"]
     },
     build: {
       outDir: "dist",
+      // The offline asset sync reads the build manifest.
+      manifest: true,
       sourcemap: true,
       rolldownOptions: {
         output: {
@@ -50,9 +54,9 @@ export default defineConfig(({ mode }) => {
                 test: /src[/\\]game[/\\](run-ruleset|quest-constants|quest-progress|quest-content|compare-keys|unique-id)[.]js$/
               },
               {
-                // The gen1 engine helpers stay in the engine chunk, so the game budget row and the preload filter still cover them.
+                // The gen1 engine body loads at Run start, never from landing.
                 name: "game-session",
-                test: /src[/\\]game[/\\]engine-gen1[/\\](game-session|helpers)[.]js$/
+                test: /src[/\\]game[/\\]engine-gen1[/\\]game-session[.]js$/
               },
               {
                 // The Reduced Motion check is shared by the game and Run Replay. Its own chunk keeps the renderer chunk name stable.

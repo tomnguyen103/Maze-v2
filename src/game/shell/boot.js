@@ -3,7 +3,8 @@ import { getLabyrinthConfig, getQuestLevel } from "../../questions/quest-levels.
 import { clearActiveRunLocator, loadActiveRunLocator } from "../active-run-locator.js";
 import { hasCompletedGuestDemo } from "../demo-access.js";
 import { shouldOfferFirstLight } from "../first-light.js";
-import { createRun } from "../engine-gen1/game-session.js";
+import { createRun } from "../engine-handle.js";
+import { ensureEngineOrShowNotice } from "./engine-load.js";
 import { normalizeSeed } from "../engine-gen1/helpers.js";
 import { createLanternJournal } from "../../learning/lantern-journal.js";
 import { createQuestProgress, loadQuestProgress, saveQuestProgress } from "../quest-progress.js";
@@ -85,7 +86,7 @@ import {
 import { shellState } from "./state.js";
 
 /** @param {() => number} [now] */
-function boot(now = () => 0) {
+async function boot(now = () => 0) {
   const locationSeed = seedFromLocation();
   const storedQuestProgress = loadQuestProgress();
   const normalizedLocationSeed =
@@ -155,6 +156,16 @@ function boot(now = () => 0) {
         )
       : sharedLocationRuleset ??
         getQuestRunRuleset(shellState.currentLabyrinthNumber);
+  // The engine loads before the first Run. A failed load shows the retry
+  // notice, starts no Run, and lets the page become ready. Retry runs boot again.
+  const engineReady = await ensureEngineOrShowNotice(
+    (initialRuleset ?? getClassicRunRuleset(shellState.currentLabyrinthNumber))
+      .revision,
+    () => boot(now)
+  );
+  if (!engineReady) {
+    return;
+  }
   shellState.run = createRun(
     normalizedLocationSeed ?? shellState.activeRunLocator?.seed ?? createSeed(),
     {
