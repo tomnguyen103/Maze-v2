@@ -419,7 +419,12 @@ tests/billing-mode-records.test.js > Billing Mode records US-14.4 marks the appl
 tests/billing-mode-records.test.js > Billing Mode records US-14.4 names the Billing Mode variable in the env example and setup guide
 tests/billing-mode-records.test.js > Billing Mode records US-14.4 states that live waits for migration 0031 and complete classification
 tests/billing-mode-records.test.js > Billing Mode records US-14.5 cites only source files that exist in the solutions note
+tests/bundle-budget.test.js > bundle budget US-01.7 adds the renderer and Run start rows, and keeps Other at 84.42 KB
+tests/bundle-budget.test.js > bundle budget US-01.7 holds engine chunks through the game row, not through the overlap row
 tests/bundle-budget.test.js > bundle budget US-04.7 pins the game JavaScript row at 42 KB gzip
+tests/bundle-budget.test.js > bundle measure US-01.7 counts only the larger engine of a larger-of group
+tests/bundle-budget.test.js > bundle measure US-01.7 fails a larger-of row with no engine chunk
+tests/bundle-budget.test.js > bundle measure US-01.7 lets an overlap row count a chunk without holding it from Other
 tests/bundle-budget.test.js > bundle measure US-03.2 counts two chunks of equal bytes one time, ignoring the sourceMappingURL line
 tests/bundle-budget.test.js > bundle measure US-03.2 sums chunks of one row that differ
 tests/bundle-budget.test.js > bundle measure US-03.3 fails an Other JavaScript chunk over its limit
@@ -914,6 +919,10 @@ tests/echo-postcard.test.js > Echo Postcard contract ignores unrelated query dat
 tests/echo-postcard.test.js > Echo Postcard contract keeps only the invitation contract and never exposes personal or replay fields
 tests/echo-postcard.test.js > Echo Postcard contract rejects invalid values when creating a Postcard
 tests/echo-postcard.test.js > Echo Postcard contract returns null for missing or mismatched Postcard fields
+tests/engine-handle.test.js > engine handle US-01.4 caches one import per revision
+tests/engine-handle.test.js > engine handle US-01.4 drops a rejected entry and retries on the retry import
+tests/engine-handle.test.js > engine handle US-01.4 maps every revision a new Run can start on
+tests/engine-handle.test.js > engine handle US-01.4 rejects an unknown revision without importing
 tests/entitlement-pin.test.js > B-118 refunded or disputed Explorer keeps the free Runs that remain admits a disputed Explorer with free Runs left and blocks at the limit
 tests/entitlement-pin.test.js > B-118 refunded or disputed Explorer keeps the free Runs that remain admits a refunded Explorer with free Runs left and blocks at the limit
 tests/entitlement-pin.test.js > H6 / N-09 entitlement pin (§2.6) admits 3 free Personal Runs and blocks the 4th when enforcement is on
@@ -1574,6 +1583,10 @@ tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.2: windways-
 tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.3: applyAction traps the pinned seed under windways-v1
 tests/no-soft-lock.test.js > US-01 shortcut placement check US-01.1: accepts the Labyrinth when no crossing leads into the pocket
 tests/no-soft-lock.test.js > US-01 shortcut placement check US-01.1: rejects a crossing whose far side has no base-graph path to the Gate
+tests/offline-asset-sync.test.js > offline asset sync US-01.6 builds a valid public package whose version follows the file list
+tests/offline-asset-sync.test.js > offline asset sync US-01.6 fails when the build has no engine handle chunk
+tests/offline-asset-sync.test.js > offline asset sync US-01.6 lists the lazy engine chunk with its imports, styles, and fonts
+tests/offline-asset-sync.test.js > offline asset sync US-01.6 names every required URL a configured package leaves out
 tests/offline-cloud-outcome.test.js > Offline replay cloud boundary applies the compact Journal summary idempotently
 tests/offline-cloud-outcome.test.js > Offline replay cloud boundary does not advance a different Quest at the same Labyrinth
 tests/offline-cloud-outcome.test.js > Offline replay cloud boundary does not write a score or Quest boundary for a replayed loss
@@ -2668,7 +2681,8 @@ tests/visit-route.test.js > Adult offer visit route US-09.3 refuses a body over 
 tests/visit-route.test.js > Adult offer visit route US-09.4 answers an over-budget caller with 429 before it reads the body
 tests/visit-route.test.js > Adult offer visit route US-09.4 counts nothing when the rate limit is unmetered
 tests/visit-route.test.js > Adult offer visit route US-09.5 answers 204 when the count fails
-tests/vite-config.test.js > engine chunk keeps the gen1 engine helpers in the game-session chunk
+tests/vite-config.test.js > engine chunk groups only the gen1 engine body, never the async handle
+tests/vite-config.test.js > engine chunk never preloads the engine chunk from landing
 tests/vite-config.test.js > vite config side effects keeps ports and build output identical across modes
 tests/vite-config.test.js > vite config side effects keeps the API plugin for dev and preview servers
 tests/vite-config.test.js > vite config side effects registers no API middleware plugin for a vitest run
