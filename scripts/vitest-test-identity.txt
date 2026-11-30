@@ -420,7 +420,7 @@ tests/billing-mode-records.test.js > Billing Mode records US-14.4 names the Bill
 tests/billing-mode-records.test.js > Billing Mode records US-14.4 states that live waits for migration 0031 and complete classification
 tests/billing-mode-records.test.js > Billing Mode records US-14.5 cites only source files that exist in the solutions note
 tests/bundle-budget.test.js > bundle budget US-01.7 adds the renderer and Run start rows, and keeps Other at 84.42 KB
-tests/bundle-budget.test.js > bundle budget US-01.7 holds engine chunks through the game row, not through the overlap row
+tests/bundle-budget.test.js > bundle budget US-01.7 names a chunk as held only when a row other than Other JavaScript measures it
 tests/bundle-budget.test.js > bundle budget US-04.7 pins the game JavaScript row at 42 KB gzip
 tests/bundle-budget.test.js > bundle measure US-01.7 counts only the larger engine of a larger-of group
 tests/bundle-budget.test.js > bundle measure US-01.7 fails a larger-of row with no engine chunk
@@ -1585,7 +1585,7 @@ tests/no-soft-lock.test.js > US-01 shortcut placement check US-01.1: accepts the
 tests/no-soft-lock.test.js > US-01 shortcut placement check US-01.1: rejects a crossing whose far side has no base-graph path to the Gate
 tests/offline-asset-sync.test.js > offline asset sync US-01.6 builds a valid public package whose version follows the file list
 tests/offline-asset-sync.test.js > offline asset sync US-01.6 fails when the build has no engine handle chunk
-tests/offline-asset-sync.test.js > offline asset sync US-01.6 lists the lazy engine chunk with its imports, styles, and fonts
+tests/offline-asset-sync.test.js > offline asset sync US-01.6 lists the lazy engine chunk and the lazy Run start chunks with their imports, styles, and fonts
 tests/offline-asset-sync.test.js > offline asset sync US-01.6 names every required URL a configured package leaves out
 tests/offline-cloud-outcome.test.js > Offline replay cloud boundary applies the compact Journal summary idempotently
 tests/offline-cloud-outcome.test.js > Offline replay cloud boundary does not advance a different Quest at the same Labyrinth

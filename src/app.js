@@ -121,14 +121,17 @@ async function startGameplay() {
   } finally {
     gameRoot.inert = false;
     gameRoot.removeAttribute("aria-busy");
-    const canvas = gameRoot.querySelector("#maze-canvas");
+    // A failed engine load leaves Retry as the one next step, so it takes focus instead of the board.
+    const focusTarget =
+      gameRoot.querySelector("#engine-notice:not([hidden]) #engine-retry") ??
+      gameRoot.querySelector("#maze-canvas");
     if (
       gameRoot.dataset.gameReady === "true" &&
       document.activeElement === document.body &&
       !gameRoot.querySelector("dialog[open]") &&
-      canvas instanceof HTMLCanvasElement
+      focusTarget instanceof HTMLElement
     ) {
-      canvas.focus({ preventScroll: true });
+      focusTarget.focus({ preventScroll: focusTarget.id === "maze-canvas" });
     }
   }
 }

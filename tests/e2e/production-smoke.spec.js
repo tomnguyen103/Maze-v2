@@ -30,7 +30,7 @@ test("B-44: landing enters a production Run without the e2e test player seam", a
 });
 
 /**
- * Records every JavaScript request until `data-game-ready`, so a chunk that
+ * Records every build JavaScript request until `data-game-ready`, so a chunk that
  * lands on the critical path of a Run shows up here.
  *
  * @param {import("@playwright/test").Page} page
@@ -41,7 +41,7 @@ async function recordRunStartScripts(page, url) {
   const scripts = [];
   page.on("request", (request) => {
     const { pathname } = new URL(request.url());
-    if (pathname.endsWith(".js")) {
+    if (pathname.startsWith("/assets/") && pathname.endsWith(".js")) {
       scripts.push(pathname.split("/").pop() ?? pathname);
     }
   });

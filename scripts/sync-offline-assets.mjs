@@ -4,12 +4,15 @@ import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { normalizeOfflineAssetPackage } from "../shared/offline-asset-package.js";
+import { RUN_START_ROWS, isChunkHeldByRow } from "./check-bundle-budget.mjs";
 
 /**
  * Keeps `OFFLINE_ASSET_PACKAGE` in step with the Vite build. Continue Offline
  * pins only the URLs the package lists, so a lazy chunk the package misses
  * fails to load with no network. This script reads the build manifest, lists
- * every file a Run needs, and checks a configured package against that list.
+ * every file a Run needs, and writes that package to
+ * `dist/.vite/offline-asset-package.json` for the operator to copy. When
+ * `OFFLINE_ASSET_PACKAGE` is set, it also fails on every file the variable misses.
  *
  * @typedef {{ file: string, imports?: string[], dynamicImports?: string[], css?: string[], assets?: string[] }} ManifestChunk
  */
@@ -44,13 +47,18 @@ function addStaticClosure(manifest, keys, files) {
 
 /**
  * Every same-origin URL an offline Run loads: the page entry and the game
- * entry with their static imports, the lazy engine chunk with its static
- * imports, the stylesheets, and the Popup fonts.
+ * entry with their static imports, the lazy engine chunk and every other
+ * chunk the Run start budget row names, each with its static imports, the
+ * stylesheets, and the Popup fonts. The Run start row keeps the package
+ * under the 128-asset limit that a full import closure would pass.
  *
  * @param {Record<string, ManifestChunk>} manifest
  * @param {string[]} assetFiles file names inside `dist/assets`
  */
 export function requiredOfflineUrls(manifest, assetFiles) {
+  if (RUN_START_ROWS.length === 0) {
+    throw new Error("The bundle budget has no Run start row.");
+  }
   const handleKey = Object.keys(manifest).find((key) =>
     manifest[key].file.startsWith(ENGINE_HANDLE_PREFIX)
   );
@@ -61,8 +69,15 @@ export function requiredOfflineUrls(manifest, assetFiles) {
   if (engineKeys.length === 0) {
     throw new Error("The engine handle chunk imports no engine chunk.");
   }
+  const runStartKeys = Object.keys(manifest).filter((key) =>
+    isChunkHeldByRow(manifest[key].file.slice("assets/".length), RUN_START_ROWS)
+  );
   const files = new Set();
-  addStaticClosure(manifest, ["index.html", "src/main.js", handleKey, ...engineKeys], files);
+  addStaticClosure(
+    manifest,
+    ["index.html", "src/main.js", handleKey, ...engineKeys, ...runStartKeys],
+    files
+  );
   for (const name of assetFiles) {
     if (FONT_PATTERN.test(name)) {
       files.add(`assets/${name}`);

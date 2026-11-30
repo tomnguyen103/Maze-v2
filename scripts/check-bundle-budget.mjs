@@ -33,10 +33,13 @@ export const budgets = [
     maxKb: 42
   },
   // The Run renderer alone, so the next engine slice cannot grow it unseen.
+  // Limit: the E0b baseline of 6.22 KB plus a small margin.
   { label: "renderer", prefix: "canvas-renderer-", suffix: ".js", maxKb: 6.25 },
   // Every shared chunk a Quest, Daily, or demo Run requests before data-game-ready,
-  // read from the request record in tests/e2e/run-start-requests.spec.js. Clerk and
-  // the post-ready chunks stay out. Limit: the E0b baseline plus 5 percent.
+  // read from the request record in tests/e2e/production-smoke.spec.js. Clerk and
+  // the post-ready chunks stay out, except that the `lantern-journal-` and
+  // `access-settings-` prefixes also match their own lazy sub-chunks; the E0b
+  // baseline includes them. Limit: the E0b baseline plus 5 percent.
   {
     label: "Run start shared JavaScript",
     prefixes: [
@@ -266,9 +269,13 @@ function contentKey(bytes) {
     .trimEnd();
 }
 
+/** The budget row that names the chunks a Run loads before `data-game-ready`. */
+export const RUN_START_ROWS = budgets.filter((row) => row.label === "Run start shared JavaScript");
+
 /**
  * True when a budget row other than `Other JavaScript` names the chunk. A
- * chunk that only the `others` row holds ships without its own measure.
+ * chunk that only the `others` row holds ships without its own measure. The
+ * Run start e2e request record uses this check.
  *
  * @param {string} name chunk file name, such as `main-abc.js`
  * @param {BudgetRow[]} [rows]
@@ -277,7 +284,6 @@ export function isChunkHeldByRow(name, rows = budgets) {
   return rows.some(
     (row) =>
       !row.others &&
-      !row.overlap &&
       name.endsWith(row.suffix) &&
       [...(row.prefixes ?? [row.prefix]), ...(row.largerOf ?? [])].some(
         (prefix) => prefix && name.startsWith(prefix)

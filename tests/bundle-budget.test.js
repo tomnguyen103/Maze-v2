@@ -19,10 +19,12 @@ describe("bundle budget", () => {
     expect(byLabel("Other JavaScript")?.maxKb).toBe(84.42);
   });
 
-  it("US-01.7 holds engine chunks through the game row, not through the overlap row", () => {
+  it("US-01.7 names a chunk as held only when a row other than Other JavaScript measures it", () => {
     expect(isChunkHeldByRow("game-session-abc.js")).toBe(true);
     expect(isChunkHeldByRow("engine-gen2-abc.js")).toBe(true);
-    expect(isChunkHeldByRow("engine-handle-abc.js")).toBe(false);
+    expect(isChunkHeldByRow("engine-handle-abc.js")).toBe(true);
+    expect(isChunkHeldByRow("unlisted-lazy-abc.js")).toBe(false);
+    expect(isChunkHeldByRow("engine-handle-abc.css")).toBe(false);
   });
 });
 
