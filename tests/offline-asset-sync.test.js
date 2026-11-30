@@ -22,23 +22,57 @@ const manifest = {
   "_game-session-a.js": { file: "assets/game-session-a.js", imports: ["_shared-a.js"] },
   "src/game/board-art.js": { file: "assets/board-art-a.js", imports: ["_shared-a.js"] },
   "_clerk-a.js": { file: "assets/clerk-a.js" },
-  "src/other-lazy.js": { file: "assets/other-lazy-a.js" }
+  "src/other-lazy.js": { file: "assets/other-lazy-a.js" },
+  "src/game/offline-continuity-bridge.js": {
+    file: "assets/offline-continuity-bridge-a.js",
+    imports: ["index.html"],
+    dynamicImports: ["src/game/offline-continuity-runtime.js"]
+  },
+  "src/game/offline-continuity-runtime.js": {
+    file: "assets/offline-continuity-runtime-a.js",
+    imports: ["_shared-a.js"],
+    dynamicImports: ["src/game/offline-continuity-view.js"]
+  },
+  "src/game/offline-continuity-view.js": { file: "assets/offline-continuity-view-a.js" },
+  "src/game/active-run-recovery.js": {
+    file: "assets/active-run-recovery-a.js",
+    imports: ["_engine-handle-a.js"]
+  },
+  "src/game/region-theme.js": { file: "assets/region-theme-a.js", css: ["assets/region-theme-a.css"] },
+  "src/game/fossil-runtime.js": { file: "assets/fossil-runtime-a.js" },
+  "src/game/shell/daily-shell.js": { file: "assets/daily-shell-a.js", imports: ["_shared-a.js"] },
+  "src/game/shell/level-picker-shell.js": { file: "assets/level-picker-shell-a.js" },
+  "src/player/deck-picker.js": { file: "assets/deck-picker-a.js" },
+  "src/player/quest-continuity-controller.js": { file: "assets/quest-continuity-controller-a.js" }
 };
 const fonts = ["chewy-a.woff2", "chewy-a.woff", "readme.txt"];
 
 describe("offline asset sync", () => {
-  it("US-01.6 lists the lazy engine chunk and the lazy Run start chunks with their imports, styles, and fonts", () => {
+  it("US-01.6 lists the page URLs, the lazy engine chunk, the offline entry modules, and the lazy Run start chunks with their imports, styles, and fonts", () => {
     const urls = requiredOfflineUrls(manifest, fonts);
     expect(urls).toEqual([
+      "/",
+      "/play",
+      "/assets/active-run-recovery-a.js",
       "/assets/board-art-a.js",
       "/assets/chewy-a.woff",
       "/assets/chewy-a.woff2",
+      "/assets/daily-shell-a.js",
+      "/assets/deck-picker-a.js",
       "/assets/engine-handle-a.js",
+      "/assets/fossil-runtime-a.js",
       "/assets/game-session-a.js",
       "/assets/index-a.css",
       "/assets/index-a.js",
+      "/assets/level-picker-shell-a.js",
       "/assets/main-a.css",
       "/assets/main-a.js",
+      "/assets/offline-continuity-bridge-a.js",
+      "/assets/offline-continuity-runtime-a.js",
+      "/assets/offline-continuity-view-a.js",
+      "/assets/quest-continuity-controller-a.js",
+      "/assets/region-theme-a.css",
+      "/assets/region-theme-a.js",
       "/assets/shared-a.js"
     ]);
     expect(urls).not.toContain("/assets/other-lazy-a.js");
@@ -64,6 +98,19 @@ describe("offline asset sync", () => {
     expect(missingOfflineUrls(partial, required)).toEqual(["/assets/game-session-a.js"]);
     const full = JSON.stringify(buildOfflineAssetPackage(manifest, fonts));
     expect(missingOfflineUrls(full, required)).toEqual([]);
+  });
+
+  it("US-01.6 fails when the bundle budget has no Run start row", () => {
+    expect(() => requiredOfflineUrls(manifest, fonts, [])).toThrow("no Run start row");
+  });
+
+  it("US-01.6 fails when the build has no offline continuity module", () => {
+    const rest = Object.fromEntries(
+      Object.entries(manifest).filter(([key]) => key !== "src/game/offline-continuity-view.js")
+    );
+    expect(() => requiredOfflineUrls(rest, fonts)).toThrow(
+      'no entry "src/game/offline-continuity-view.js"'
+    );
   });
 
   it("US-01.6 fails when the build has no engine handle chunk", () => {

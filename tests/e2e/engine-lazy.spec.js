@@ -75,16 +75,10 @@ test("US-01.6 Continue Offline loads the lazy engine chunk from the pinned packa
       if (!worker) {
         return { ok: false };
       }
-      const shell = [location.pathname + location.search, "/play", "/"].map(
-        (url) => ({ url, scope: "public" }),
-      );
       return new Promise((resolve) => {
         const channel = new MessageChannel();
         channel.port1.onmessage = (event) => resolve(event.data);
-        worker.postMessage(
-          { type: "pin", version, assets: [...shell, ...assets] },
-          [channel.port2],
-        );
+        worker.postMessage({ type: "pin", version, assets }, [channel.port2]);
       });
     },
     { version: assetPackage.version, assets: assetPackage.assets },

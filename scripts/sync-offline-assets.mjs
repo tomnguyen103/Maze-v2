@@ -19,6 +19,25 @@ import { RUN_START_ROWS, isChunkHeldByRow } from "./check-bundle-budget.mjs";
 
 const ENGINE_HANDLE_PREFIX = "assets/engine-handle-";
 const FONT_PATTERN = /[.]woff2?$/;
+/** The page URLs a reload opens offline. The worker matches a navigation without its query string. */
+const NAVIGATION_URLS = ["/", "/play"];
+/**
+ * Lazy modules an offline Run loads outside the Run start row: the offline
+ * continuity offer, the Campfire resume, and the shell chunks that a Quest,
+ * Daily, or demo Run imports before `data-game-ready`.
+ */
+const OFFLINE_ENTRY_KEYS = [
+  "src/game/offline-continuity-bridge.js",
+  "src/game/offline-continuity-runtime.js",
+  "src/game/offline-continuity-view.js",
+  "src/game/active-run-recovery.js",
+  "src/game/region-theme.js",
+  "src/game/fossil-runtime.js",
+  "src/game/shell/daily-shell.js",
+  "src/game/shell/level-picker-shell.js",
+  "src/player/deck-picker.js",
+  "src/player/quest-continuity-controller.js"
+];
 
 /**
  * @param {Record<string, ManifestChunk>} manifest
@@ -46,17 +65,18 @@ function addStaticClosure(manifest, keys, files) {
 }
 
 /**
- * Every same-origin URL an offline Run loads: the page entry and the game
- * entry with their static imports, the lazy engine chunk and every other
- * chunk the Run start budget row names, each with its static imports, the
- * stylesheets, and the Popup fonts. The Run start row keeps the package
+ * Every same-origin URL an offline Run loads: the page URLs, the page entry
+ * and the game entry with their static imports, the lazy engine chunk, the
+ * offline continuity modules, and every other chunk the Run start budget row
+ * names, each with its static imports, the stylesheets, and the Popup fonts. The Run start row keeps the package
  * under the 128-asset limit that a full import closure would pass.
  *
  * @param {Record<string, ManifestChunk>} manifest
  * @param {string[]} assetFiles file names inside `dist/assets`
+ * @param {typeof RUN_START_ROWS} runStartRows
  */
-export function requiredOfflineUrls(manifest, assetFiles) {
-  if (RUN_START_ROWS.length === 0) {
+export function requiredOfflineUrls(manifest, assetFiles, runStartRows = RUN_START_ROWS) {
+  if (runStartRows.length === 0) {
     throw new Error("The bundle budget has no Run start row.");
   }
   const handleKey = Object.keys(manifest).find((key) =>
@@ -70,12 +90,19 @@ export function requiredOfflineUrls(manifest, assetFiles) {
     throw new Error("The engine handle chunk imports no engine chunk.");
   }
   const runStartKeys = Object.keys(manifest).filter((key) =>
-    isChunkHeldByRow(manifest[key].file.slice("assets/".length), RUN_START_ROWS)
+    isChunkHeldByRow(manifest[key].file.slice("assets/".length), runStartRows)
   );
   const files = new Set();
   addStaticClosure(
     manifest,
-    ["index.html", "src/main.js", handleKey, ...engineKeys, ...runStartKeys],
+    [
+      "index.html",
+      "src/main.js",
+      handleKey,
+      ...engineKeys,
+      ...OFFLINE_ENTRY_KEYS,
+      ...runStartKeys
+    ],
     files
   );
   for (const name of assetFiles) {
@@ -83,7 +110,7 @@ export function requiredOfflineUrls(manifest, assetFiles) {
       files.add(`assets/${name}`);
     }
   }
-  return [...files].sort().map((file) => `/${file}`);
+  return [...NAVIGATION_URLS, ...[...files].sort().map((file) => `/${file}`)];
 }
 
 /**

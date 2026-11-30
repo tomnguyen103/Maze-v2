@@ -1,5 +1,19 @@
+import { readFileSync, readdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { expectGameReady } from "./game-ready.js";
+import { buildOfflineAssetPackage } from "../../scripts/sync-offline-assets.mjs";
+
+/**
+ * The offline package of the build that the current project serves.
+ *
+ * @param {import("@playwright/test").TestInfo} testInfo
+ */
+function offlinePackageUrls(testInfo) {
+  const dist = String(testInfo.project.use.baseURL).endsWith(":4174") ? "dist" : "dist-e2e";
+  const manifest = JSON.parse(readFileSync(`${dist}/.vite/manifest.json`, "utf8"));
+  const assetPackage = buildOfflineAssetPackage(manifest, readdirSync(`${dist}/assets`));
+  return new Set(assetPackage.assets.map((asset) => asset.url));
+}
 
 test("B-44: landing enters a production Run without the e2e test player seam", async ({
   page,
@@ -79,7 +93,7 @@ for (const [kind, url] of /** @type {const} */ ([
 ])) {
   test(`US-01.3 a ${kind} Run loads the engine once, after the handle, before ready`, async ({
     page,
-  }) => {
+  }, testInfo) => {
     await page.addInitScript(() => {
       localStorage.setItem("echo-maze:first-light:v1", "seen");
     });
@@ -92,5 +106,13 @@ for (const [kind, url] of /** @type {const} */ ([
     expect(
       scripts.findIndex((name) => name.startsWith("game-session-")),
     ).toBeGreaterThan(handleAt);
+    // Continue Offline replays this load with no network, so the package must hold every
+    // chunk. Clerk is the one exception: sign-in needs the network.
+    const packaged = offlinePackageUrls(testInfo);
+    expect(
+      scripts.filter(
+        (name) => !name.startsWith("clerk-") && !packaged.has(`/assets/${name}`),
+      ),
+    ).toEqual([]);
   });
 }

@@ -275,7 +275,7 @@ export const RUN_START_ROWS = budgets.filter((row) => row.label === "Run start s
 /**
  * True when a budget row other than `Other JavaScript` names the chunk. A
  * chunk that only the `others` row holds ships without its own measure. The
- * Run start e2e request record uses this check.
+ * offline package sync and the offline e2e call it with `RUN_START_ROWS`.
  *
  * @param {string} name chunk file name, such as `main-abc.js`
  * @param {BudgetRow[]} [rows]

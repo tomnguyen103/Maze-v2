@@ -1585,7 +1585,9 @@ tests/no-soft-lock.test.js > US-01 shortcut placement check US-01.1: accepts the
 tests/no-soft-lock.test.js > US-01 shortcut placement check US-01.1: rejects a crossing whose far side has no base-graph path to the Gate
 tests/offline-asset-sync.test.js > offline asset sync US-01.6 builds a valid public package whose version follows the file list
 tests/offline-asset-sync.test.js > offline asset sync US-01.6 fails when the build has no engine handle chunk
-tests/offline-asset-sync.test.js > offline asset sync US-01.6 lists the lazy engine chunk and the lazy Run start chunks with their imports, styles, and fonts
+tests/offline-asset-sync.test.js > offline asset sync US-01.6 fails when the build has no offline continuity module
+tests/offline-asset-sync.test.js > offline asset sync US-01.6 fails when the bundle budget has no Run start row
+tests/offline-asset-sync.test.js > offline asset sync US-01.6 lists the page URLs, the lazy engine chunk, the offline entry modules, and the lazy Run start chunks with their imports, styles, and fonts
 tests/offline-asset-sync.test.js > offline asset sync US-01.6 names every required URL a configured package leaves out
 tests/offline-cloud-outcome.test.js > Offline replay cloud boundary applies the compact Journal summary idempotently
 tests/offline-cloud-outcome.test.js > Offline replay cloud boundary does not advance a different Quest at the same Labyrinth
@@ -2444,6 +2446,7 @@ tests/security-headers.test.js > vercel.json header parity declares the same hea
 tests/security-headers.test.js > vercel.json header parity gives the edge every Clerk host family the middleware needs
 tests/security-headers.test.js > vercel.json header parity keeps every non-Clerk CSP directive byte-identical to the middleware
 tests/security-headers.test.js > vercel.json header parity mirrors the Permissions-Policy feature list exactly
+tests/service-worker.test.js > Offline asset pinning service worker US-01.6 answers a page navigation with a query from the pinned page URL
 tests/service-worker.test.js > Offline asset pinning service worker activates only after terminal state and durable pending storage
 tests/service-worker.test.js > Offline asset pinning service worker drops a Run that has reached a terminal state durably
 tests/service-worker.test.js > Offline asset pinning service worker drops account-scoped content on sign-out and keeps the public shell

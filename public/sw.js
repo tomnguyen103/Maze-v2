@@ -299,6 +299,8 @@ worker.addEventListener("fetch", (event) => {
  * @param {WorkerState} state
  */
 function fetchFromPinnedVersion(request, state) {
+  // The app serves one page for every query, so a pinned "/play" answers "/play?seed=…".
+  const matchOptions = { ignoreVary: true, ignoreSearch: request.mode === "navigate" };
   const selected = versionForRequest(state);
   const version = selected?.version;
   if (!version) {
@@ -309,13 +311,13 @@ function fetchFromPinnedVersion(request, state) {
     ? caches.open(cacheName(version, ACCOUNT_SCOPED, accountScope))
     : Promise.resolve(null)
   )
-    .then((cache) => cache?.match(request, { ignoreVary: true }))
+    .then((cache) => cache?.match(request, matchOptions))
     .then(
       (hit) =>
         hit ??
         caches
           .open(cacheName(version, PUBLIC_SCOPED))
-          .then((cache) => cache.match(request, { ignoreVary: true }))
+          .then((cache) => cache.match(request, matchOptions))
           .then((publicHit) => publicHit ?? fetch(request))
     );
 }
