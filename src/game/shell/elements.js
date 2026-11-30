@@ -78,6 +78,8 @@ const elements = {
   echoLens: requiredElement("echo-lens", HTMLDetailsElement),
   echoLensContent: requiredElement("echo-lens-content", HTMLElement),
   echoMeter: requiredElement("echo-meter", HTMLElement),
+  engineNotice: requiredElement("engine-notice", HTMLElement),
+  engineRetryButton: requiredElement("engine-retry", HTMLButtonElement),
   eventRibbon: requiredElement("event-ribbon", HTMLElement),
   fieldNote: requiredElement("field-note", HTMLElement),
   firstLightDialog: requiredElement("first-light-dialog", HTMLDialogElement),

@@ -21,7 +21,8 @@ describe("vite config side effects", () => {
       pool: "threads",
       maxWorkers: 1,
       fileParallelism: false,
-      execArgv: ["--no-experimental-webstorage"]
+      execArgv: ["--no-experimental-webstorage"],
+      setupFiles: ["tests/setup-engine.js"]
     });
   });
 
@@ -47,12 +48,20 @@ describe("vite config side effects", () => {
 });
 
 describe("engine chunk", () => {
-  it("keeps the gen1 engine helpers in the game-session chunk", () => {
+  it("groups only the gen1 engine body, never the async handle", () => {
     const resolved = factory({ mode: "production", command: "build" });
     const groups = resolved.build.rolldownOptions.output.advancedChunks.groups;
     const engine = groups.find((/** @type {{ name: string }} */ group) => group.name === "game-session");
     expect(engine.test.test("src/game/engine-gen1/game-session.js")).toBe(true);
-    expect(engine.test.test("src/game/engine-gen1/helpers.js")).toBe(true);
+    expect(engine.test.test("src/game/engine-handle.js")).toBe(false);
     expect(engine.test.test("src/game/canvas-renderer.js")).toBe(false);
+  });
+
+  it("never preloads the engine chunk from landing", () => {
+    const resolved = factory({ mode: "production", command: "build" });
+    const filter = resolved.build.modulePreload.resolveDependencies;
+    expect(
+      filter("assets/main.js", ["assets/game-session-abc.js", "assets/quest-rules-abc.js"], { hostType: "js" })
+    ).toEqual(["assets/quest-rules-abc.js"]);
   });
 });

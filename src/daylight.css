@@ -817,6 +817,31 @@ kbd {
   opacity: 1;
 }
 
+/* Shown when the Run engine fails to load: no Run starts until Retry succeeds. */
+.engine-notice {
+  display: flex;
+  width: var(--board-w);
+  margin: var(--space-3) auto 0;
+  padding: var(--space-2) var(--space-3);
+  box-sizing: border-box;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  border: 1.5px dashed var(--color-line-soft);
+  border-radius: var(--radius-md);
+  background: var(--color-panel);
+  color: var(--color-ink);
+}
+
+.engine-notice[hidden] {
+  display: none;
+}
+
+.engine-notice p {
+  margin: 0;
+}
+
 /* Title block: the chart's corner block, below the rail. */
 
 /* Two ink rules close the block; one hairline sets the name row apart from the Explorer and seed row. */

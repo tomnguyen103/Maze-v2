@@ -1,4 +1,4 @@
-import { applyAction, createRun } from "./engine-gen1/game-session.js";
+import { applyAction, createRun } from "./engine-handle.js";
 import {
   CLASSIC_RULESET_REVISION,
   getClassicRunRuleset,

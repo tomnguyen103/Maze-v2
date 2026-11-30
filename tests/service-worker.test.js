@@ -94,8 +94,15 @@ function loadServiceWorker({
         async add(/** @type {{ url: string }} */ request) {
           entries.set(String(request.url), "cached");
         },
-        async match(/** @type {{ url: string }} */ request) {
-          return entries.get(String(request.url)) ?? undefined;
+        async match(
+          /** @type {{ url: string }} */ request,
+          /** @type {{ ignoreSearch?: boolean } | undefined} */ options
+        ) {
+          const url = new URL(String(request.url));
+          if (options?.ignoreSearch) {
+            url.search = "";
+          }
+          return entries.get(url.href) ?? undefined;
         }
       };
     },
@@ -156,8 +163,11 @@ function loadServiceWorker({
     });
   }
 
-  /** @param {string} url */
-  async function fetchThrough(url) {
+  /**
+   * @param {string} url
+   * @param {string} [mode]
+   */
+  async function fetchThrough(url, mode = "cors") {
     const listener = listeners.get("fetch");
     if (!listener) {
       throw new Error("The worker registered no fetch listener.");
@@ -165,7 +175,7 @@ function loadServiceWorker({
     /** @type {Promise<unknown> | null} */
     let answered = null;
     listener({
-      request: { url },
+      request: { url, mode },
       respondWith: (/** @type {Promise<unknown>} */ response) => {
         answered = response;
       }
@@ -247,6 +257,24 @@ describe("Offline asset pinning service worker", () => {
       "cached"
     );
     expect(worker.cacheNames()).toContain("echo-maze-pin-v1-account-user_01MOSS");
+  });
+
+  it("US-01.6 answers a page navigation with a query from the pinned page URL", async () => {
+    await worker.send({
+      type: "pin",
+      version: "v1",
+      assets: [
+        { url: "https://echo.test/play", scope: "public" },
+        { url: "https://echo.test/shell.js", scope: "public" }
+      ]
+    });
+
+    await expect(
+      worker.fetchThrough("https://echo.test/play?seed=RUN-1", "navigate")
+    ).resolves.toBe("cached");
+    await expect(
+      worker.fetchThrough("https://echo.test/shell.js?v=2")
+    ).resolves.toBe("network");
   });
 
   it("keeps every pinned asset while a Run is non-terminal", async () => {

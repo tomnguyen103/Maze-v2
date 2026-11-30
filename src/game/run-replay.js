@@ -1,4 +1,4 @@
-import { applyAction, createRun } from "./engine-gen1/game-session.js";
+import { applyAction, createRun } from "./engine-handle.js";
 import { actionAdvancedRun, normalizeSeed } from "./engine-gen1/helpers.js";
 import { getLabyrinthConfig } from "../questions/quest-levels.js";
 import { normalizeRunReplay } from "./run-replay-contract.js";

@@ -13,6 +13,8 @@ import { gzipSync } from "node:zlib";
  * @property {number} maxKb
  * @property {boolean} [optional]
  * @property {boolean} [others]
+ * @property {boolean} [overlap] The row counts chunks that other rows also own, so it never holds a chunk back from `Other JavaScript`.
+ * @property {string[]} [largerOf] Engine chunk prefixes, one per engine generation. A Run loads one engine, so the row counts only the larger one.
  */
 
 /** @type {BudgetRow[]} */
@@ -25,9 +27,34 @@ export const budgets = [
   // `reduced-motion-` is the small shared Reduced Motion check that the game loads at start.
   {
     label: "game JavaScript",
-    prefixes: ["main-", "game-session-", "canvas-renderer-", "reduced-motion-"],
+    prefixes: ["main-", "canvas-renderer-", "reduced-motion-"],
+    largerOf: ["game-session-", "engine-gen2-"],
     suffix: ".js",
     maxKb: 42
+  },
+  // The Run renderer alone, so the next engine slice cannot grow it unseen.
+  // Limit: the E0b baseline of 6.22 KB plus a small margin.
+  { label: "renderer", prefix: "canvas-renderer-", suffix: ".js", maxKb: 6.25 },
+  // Every shared chunk a Quest, Daily, or demo Run requests before data-game-ready,
+  // read from the request record in tests/e2e/production-smoke.spec.js. Clerk and
+  // the post-ready chunks stay out, except that the `lantern-journal-` and
+  // `access-settings-` prefixes also match their own lazy sub-chunks; the E0b
+  // baseline includes them. Limit: the E0b baseline plus 5 percent.
+  {
+    label: "Run start shared JavaScript",
+    prefixes: [
+      "index-", "main-", "theme-", "learning-objectives-", "classroom-selection-",
+      "quest-rules-", "rolldown-runtime-", "engine-handle-", "engine-helpers-", "quest-identity-",
+      "storage-", "run-replay-contract-", "offline-local-scrub-",
+      "local-recovery-scrub-", "question-bank-", "canvas-renderer-",
+      "reduced-motion-", "warden-mode-", "lantern-journal-", "access-settings-",
+      "journal-continuity-", "board-art-", "explorer-figure-",
+      "class-expedition-selection-"
+    ],
+    largerOf: ["game-session-", "engine-gen2-"],
+    overlap: true,
+    suffix: ".js",
+    maxKb: 93.81
   },
   {
     label: "Campfire Resume JavaScript",
@@ -242,6 +269,28 @@ function contentKey(bytes) {
     .trimEnd();
 }
 
+/** The budget row that names the chunks a Run loads before `data-game-ready`. */
+export const RUN_START_ROWS = budgets.filter((row) => row.label === "Run start shared JavaScript");
+
+/**
+ * True when a budget row other than `Other JavaScript` names the chunk. A
+ * chunk that only the `others` row holds ships without its own measure. The
+ * offline package sync and the offline e2e call it with `RUN_START_ROWS`.
+ *
+ * @param {string} name chunk file name, such as `main-abc.js`
+ * @param {BudgetRow[]} [rows]
+ */
+export function isChunkHeldByRow(name, rows = budgets) {
+  return rows.some(
+    (row) =>
+      !row.others &&
+      name.endsWith(row.suffix) &&
+      [...(row.prefixes ?? [row.prefix]), ...(row.largerOf ?? [])].some(
+        (prefix) => prefix && name.startsWith(prefix)
+      )
+  );
+}
+
 /**
  * Measures every budget row against the chunks in one directory. A row sums
  * every chunk that matches one of its prefixes; chunks with equal content
@@ -267,6 +316,35 @@ export async function measureBundle(directory, rows = budgets) {
     }
     return gzipKb;
   };
+  /**
+   * The larger engine generation of a `largerOf` row: its biggest chunk, plus every engine chunk the row holds.
+   * @param {BudgetRow} budget
+   */
+  const largestEngineChunk = async (budget) => {
+    /** @type {{ largest: string[], held: string[], size: number }} */
+    const choice = { largest: [], held: [], size: -1 };
+    if (!budget.largerOf) {
+      return choice;
+    }
+    for (const prefix of budget.largerOf) {
+      for (const name of names.filter(
+        (file) => file.startsWith(prefix) && file.endsWith(budget.suffix)
+      )) {
+        choice.held.push(name);
+        const size = gzipSync(await readFile(join(directory, name))).byteLength;
+        if (size > choice.size) {
+          choice.size = size;
+          choice.largest = [name];
+        }
+      }
+    }
+    if (choice.largest.length === 0) {
+      throw new Error(
+        `Could not find ${budget.label} engine in dist/assets (${budget.largerOf.join(", ")}).`
+      );
+    }
+    return choice;
+  };
   /** @type {Array<{ label: string, gzipKb: number, maxKb: number, status: "pass" | "over" | "skip" }>} */
   const results = [];
   for (const budget of rows.filter((row) => !row.others)) {
@@ -289,8 +367,12 @@ export async function measureBundle(directory, rows = budgets) {
       );
     }
     const chosen = matched.flat();
-    for (const file of chosen) held.add(file);
-    const gzipKb = await sumGzip(chosen);
+    const engineChoice = await largestEngineChunk(budget);
+    if (!budget.overlap) {
+      for (const file of chosen) held.add(file);
+      for (const file of engineChoice.held) held.add(file);
+    }
+    const gzipKb = await sumGzip([...chosen, ...engineChoice.largest]);
     results.push({
       label: budget.label,
       gzipKb,
