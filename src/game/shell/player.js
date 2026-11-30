@@ -3,6 +3,7 @@ import {
   getPublishedLearningDeckOption
 } from "../../questions/learning-deck-catalog.js";
 import { getDifficultyBand } from "../../questions/quest-levels.js";
+import { createPlayerApiClient } from "../../player/player-client.js";
 import { createPlayerController } from "../../player/player-controller.js";
 import { elements } from "./elements.js";
 import { readRequired, shellState } from "./state.js";
@@ -19,6 +20,9 @@ const playerHooks = {
   onIdentityEnd: async () => {},
   onJournalChange: () => {}
 };
+
+/** A slow config read must not hold the first Run for the full client timeout. */
+const BOOT_CONFIG_TIMEOUT_MS = 3000;
 
 /** @type {ReturnType<typeof createPlayerController>} */
 let playerController = /** @type {any} */ (null);
@@ -83,8 +87,11 @@ function recordLearningOutcome(question, outcome) {
 }
 
 // A failed config read keeps the last remembered Offer state.
+// Boot reads the public config before the controller exists, so a bare client answers.
 const readRunAccessConfig = () =>
-  playerController.getRunAccessConfig().catch(() => {});
+  (playerController ?? createPlayerApiClient({ timeoutMs: BOOT_CONFIG_TIMEOUT_MS }))
+    .getRunAccessConfig()
+    .catch(() => {});
 
 function recordCurrentSkip() {
   if (shellState.run.challenge?.question && !shellState.activeFirstLight) {

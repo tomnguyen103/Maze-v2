@@ -9,8 +9,9 @@ vi.mock("../src/game/engine-handle.js", async (importOriginal) => {
   const engine = await import("../src/game/engine-gen1/game-session.js");
   return {
     ...actual,
-    loadEngineForRevision: async () => engine,
-    createRun: engine.createRun,
+    // vi.fn so a test can assert which revision each path loads, and when.
+    loadEngineForRevision: vi.fn(async () => engine),
+    createRun: vi.fn(engine.createRun),
     applyAction: engine.applyAction,
     isCorrectAnswer: engine.isCorrectAnswer
   };

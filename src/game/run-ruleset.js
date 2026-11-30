@@ -1,5 +1,10 @@
 import { getDifficultyBand } from "../questions/quest-levels.js";
 import { isRunAccessConfig, lastRunAccessConfig } from "./access-config-cache.js";
+import {
+  SUCCESSOR_BY_REVISION,
+  SUCCESSOR_REVISIONS
+} from "./engine-gen2/successor-revisions.js";
+import { LABEL_BY_FAMILY, successorRules } from "./engine-gen2/successor-rules.js";
 
 export const CLASSIC_RULESET_REVISION = "classic-v1";
 
@@ -71,6 +76,20 @@ export function getClassicRunRuleset(labyrinthNumber) {
   };
 }
 
+/**
+ * The ruleset of a Daily Run. Version 2 plays on the Classic Rules successor,
+ * the same revision that the server replays (N-20).
+ *
+ * @param {number} labyrinthNumber
+ * @param {1 | 2} version
+ */
+export function dailyRunRuleset(labyrinthNumber, version) {
+  const classic = getClassicRunRuleset(labyrinthNumber);
+  return version === 2
+    ? { ...classic, revision: SUCCESSOR_BY_REVISION[CLASSIC_RULESET_REVISION] }
+    : classic;
+}
+
 /** @param {number} labyrinthNumber */
 export function getQuestRunRuleset(labyrinthNumber) {
   const region = getDifficultyBand(labyrinthNumber).id;
@@ -107,7 +126,6 @@ function offerFacts() {
  * @param {Readonly<Record<string, string>> | null} [successorTable]
  */
 export function newRunRuleset(labyrinthNumber, successorTable = null) {
-  // shortcut: live callers pass no successor table, so new Runs stay on generation 1; part (g) joins SUCCESSOR_BY_REVISION.
   const ruleset = getQuestRunRuleset(labyrinthNumber);
   const successor = offerFacts().offer ? successorTable?.[ruleset.revision] : null;
   return successor ? { ...ruleset, revision: successor } : ruleset;
@@ -138,9 +156,16 @@ export function admitNewRunRuleset(
     !runId &&
     !offerFacts().offer &&
     Object.values(successorTable ?? {}).includes(ruleset.revision);
-  return refused
-    ? { ruleset: getQuestRunRuleset(labyrinthNumber), adjusted: true }
-    : { ruleset, adjusted: false };
+  if (!refused) return { ruleset, adjusted: false };
+  // A refused successor keeps its Rules choice: Classic Rules stay Classic Rules.
+  const classic =
+    ruleset.revision === successorTable?.[CLASSIC_RULESET_REVISION];
+  return {
+    ruleset: classic
+      ? getClassicRunRuleset(labyrinthNumber)
+      : getQuestRunRuleset(labyrinthNumber),
+    adjusted: true
+  };
 }
 
 /**
@@ -215,6 +240,17 @@ export function normalizeKnownRunRuleset(value) {
     };
   }
   const quest = QUEST_RULESETS[candidate.atlasRegionId];
+  if (SUCCESSOR_REVISIONS.includes(/** @type {string} */ (candidate.revision))) {
+    // Classic Rules fit every Region. A twisted successor fits the Region of its family.
+    const { twist } = successorRules(/** @type {string} */ (candidate.revision));
+    return twist === "none" || quest.revision.startsWith(`${twist}-v`)
+      ? {
+          atlasRegionId: candidate.atlasRegionId,
+          revision: /** @type {string} */ (candidate.revision),
+          label: LABEL_BY_FAMILY[twist]
+        }
+      : null;
+  }
   if (quest && candidate.revision === quest.revision) {
     return quest;
   }

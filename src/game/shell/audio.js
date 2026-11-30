@@ -1,4 +1,4 @@
-import { CLASSIC_RULESET_REVISION } from "../run-ruleset.js";
+import { twistFamily } from "../twist-family.js";
 import { resolveStorage } from "../storage-safe.js";
 import { shellState } from "./state.js";
 
@@ -91,7 +91,7 @@ function activeRegionTheme() {
   if (
     shellState.activeFirstLight ||
     shellState.activeDaily !== null ||
-    shellState.run.ruleset.revision === CLASSIC_RULESET_REVISION
+    twistFamily(shellState.run.ruleset.revision) === "none"
   ) {
     return null;
   }

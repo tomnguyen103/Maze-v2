@@ -726,8 +726,7 @@ describe("Verified Daily API on generation 2", () => {
     };
   }
 
-  // Slice (g) replays version 2 on classic-v2; until then "on" refuses too.
-  it.each(["off", "unknown", "on"])(
+  it.each(["off", "unknown"])(
     "answers a retryable 503 for a version 2 submit when Accept is %s, and stores nothing",
     async (state) => {
       const store = createStore();
@@ -747,6 +746,27 @@ describe("Verified Daily API on generation 2", () => {
       expect(store.submitted).toBeNull();
     }
   );
+
+  it("accepts a version 2 submit when Accept is on and replays it on classic-v2", async () => {
+    const store = createStore();
+    const replay = vi.mocked(runReplay.verifyRunReplay);
+    replay.mockClear();
+    await withServer(
+      handler(store, { rulesetGeneration2: gen2("on") }),
+      async (origin) => {
+        const response = await fetch(`${origin}/api/daily/scores`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-test-user": "user_123" },
+          body: JSON.stringify(
+            submission({ contract: { ...DAILY_REPLAY_FIXTURE, version: 2 } })
+          )
+        });
+        expect(response.status).toBe(201);
+      }
+    );
+    expect(/** @type {any} */ (replay.mock.calls[0][1]).config.ruleset.revision).toBe("classic-v2");
+    expect(store.submitted).toMatchObject({ dailyVersion: 2 });
+  });
 
   it.each(["off", "unknown"])(
     "answers an empty version 2 board when Accept is %s",

@@ -55,6 +55,15 @@ describe("E0c (g) generation 2 entry rules row", () => {
     expect(run.ruleset.label).toBe("Tide Doors");
   });
 
+  it("labels a Run from its revision when the caller row names another family", () => {
+    const run = createRun("seed-a", {
+      ...config,
+      ruleset: /** @type {any} */ ({ ...successorRuleset("tide-doors-v2", 1), label: undefined }),
+      rules: { ...successorRules("classic-v2") }
+    });
+    expect(run.ruleset.label).toBe("Tide Doors");
+  });
+
   it("keeps a rules row the caller passes", () => {
     const rules = { ...successorRules("classic-v2"), huntDistance: 3 };
     const run = createRun("seed-a", {

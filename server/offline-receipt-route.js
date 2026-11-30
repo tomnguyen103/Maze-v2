@@ -1,6 +1,8 @@
 import { URL } from "node:url";
 import { classroomIdFromRequest } from "./classroom-context.js";
 import { getQuestRunRuleset } from "../src/game/run-ruleset.js";
+import { SUCCESSOR_BY_REVISION } from "../src/game/engine-gen2/successor-revisions.js";
+import { acceptsRevision } from "./ruleset-generation-2.js";
 import { offlineReceiptWindows } from "../shared/offline-receipt.js";
 import {
   OfflineDeviceInputError,
@@ -98,23 +100,36 @@ async function readReceiptRequest(request) {
  * The receipt binds the revision the server derives from the Run Grant's own
  * Labyrinth Number. The request only confirms it: a missing, retired, or other
  * value is refused, so a client never chooses the ruleset its replay uses.
+ * The successor of that revision also passes when the Accept gate is on.
+ * It returns null when the gate cannot answer yet, so the caller retries.
  *
  * @param {unknown} requested
  * @param {number} grantLabyrinthNumber
+ * @param {{ accept: () => Promise<"on" | "off" | "unknown">, successors: ReadonlyArray<{ atlasRegionId: string, revision: string }> } | undefined} revisionGate
  */
-function derivedRulesetRevision(requested, grantLabyrinthNumber) {
-  /** @type {string} */
-  let revision;
+async function derivedRulesetRevision(requested, grantLabyrinthNumber, revisionGate) {
+  /** @type {{ revision: string, atlasRegionId: string }} */
+  let ruleset;
   try {
-    revision = getQuestRunRuleset(grantLabyrinthNumber).revision;
+    ruleset = getQuestRunRuleset(grantLabyrinthNumber);
   } catch {
     // A Labyrinth with no Atlas Region ruleset is a bad request, not an outage.
     throw new RunAccessInputError("Ruleset revision is invalid.");
   }
-  if (requested !== revision) {
+  if (requested === ruleset.revision) {
+    return ruleset.revision;
+  }
+  const successor = /** @type {Record<string, string>} */ (SUCCESSOR_BY_REVISION)[ruleset.revision];
+  // No gate means no Accept: a successor is refused.
+  if (!revisionGate || typeof requested !== "string" || requested !== successor) {
     throw new RunAccessInputError("Ruleset revision is invalid.");
   }
-  return revision;
+  const verdict = await acceptsRevision(requested, ruleset.atlasRegionId, revisionGate);
+  if (verdict === "retry") return null;
+  if (verdict === "refuse") {
+    throw new RunAccessInputError("Ruleset revision is invalid.");
+  }
+  return requested;
 }
 
 /**
@@ -160,6 +175,7 @@ function derivedRulesetRevision(requested, grantLabyrinthNumber) {
  *   assetPackage: { version: string, assets: { url: string, scope: "public" | "account" }[] },
  *   classroomIdFor?: (request: import("node:http").IncomingMessage) => string | null,
  *   rateLimit?: import("./rate-limit-request.js").RateLimit,
+ *   revisionGate?: { accept: () => Promise<"on" | "off" | "unknown">, successors: ReadonlyArray<{ atlasRegionId: string, revision: string }> },
  *   now?: () => Date
  * }} dependencies
  */
@@ -175,6 +191,7 @@ export function createOfflineReceiptHandler({
   assetPackage,
   classroomIdFor = classroomIdFromRequest,
   rateLimit = async () => UNMETERED,
+  revisionGate,
   now = () => new Date()
 }) {
   /**
@@ -230,10 +247,17 @@ export function createOfflineReceiptHandler({
         });
         return;
       }
-      const rulesetRevision = derivedRulesetRevision(
+      const rulesetRevision = await derivedRulesetRevision(
         input.rulesetRevision,
-        Number(grant.labyrinthNumber)
+        Number(grant.labyrinthNumber),
+        revisionGate
       );
+      if (rulesetRevision === null) {
+        sendJson(response, 503, {
+          error: "The ruleset check is not ready. Try again shortly."
+        });
+        return;
+      }
       let questBinding = null;
       if (!getQuestProgress) {
         sendJson(response, 503, {

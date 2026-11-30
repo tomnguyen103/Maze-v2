@@ -599,6 +599,7 @@ describe("P2 shell storage, recovery, and access contracts", () => {
       setMustChooseLevel: vi.fn(),
       updateInterface: vi.fn(),
       readRunAccessConfig: async () => {},
+      ensureEngine: async () => true,
       authorizeRunLocator: async () => {
         resultDialog.showModal();
         return false;
@@ -1114,6 +1115,50 @@ describe("P2 shell storage, recovery, and access contracts", () => {
       "bright-start",
       1
     );
+  });
+
+  it("persistTerminalOutcome does not wait for the next-Run engine preload", async () => {
+    vi.resetModules();
+    vi.doUnmock("../src/game/active-run-recovery.js");
+    setupP2Dom();
+    const saveNextBoundaryLocator = vi.fn(() => new Promise(() => {}));
+    vi.doMock("../src/game/shell/player.js", () => ({
+      currentLearningDeckOption: () => ({ deckId: "mixed", revision: "1", label: "Mixed Trail" }),
+      playerController: {
+        getAuthenticatedUserId: () => null,
+        hasAuthenticatedUser: () => false,
+        isAuthenticated: async () => false,
+        submitEscapedRun: vi.fn(async () => {}),
+        updateScore: vi.fn()
+      }
+    }));
+    vi.doMock("../src/game/shell/quest-sync-bridge.js", () => ({
+      applyPendingDeferredCloudQuest: async () => false,
+      loadQuestContinuityController: async () => null,
+      replayPendingQuestSyncEvent: async () => {},
+      saveNextBoundaryLocator
+    }));
+
+    const { createQuestProgress } = await import("../src/game/quest-progress.js");
+    const { getQuestLevel } = await import("../src/questions/quest-levels.js");
+    const { shellState } = await import("../src/game/shell/state.js");
+    const runLoop = await import("../src/game/shell/run-loop.js");
+
+    shellState.currentLevel = getQuestLevel("bright-start");
+    shellState.questProgress = createQuestProgress("bright-start", 1, "quest_guest_test");
+    shellState.currentLabyrinthNumber = 1;
+    shellState.run = {
+      ...createRun("GUEST-18", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 }),
+      status: "won"
+    };
+    shellState.runFinished = true;
+
+    const outcome = await Promise.race([
+      runLoop.persistTerminalOutcome(),
+      new Promise((resolve) => setTimeout(() => resolve({ kind: "blocked" }), 200))
+    ]);
+    expect(outcome).toMatchObject({ kind: "quest" });
+    expect(saveNextBoundaryLocator).toHaveBeenCalledTimes(1);
   });
 
   it("still submits full actionLogV2 to /api/scores when Campfire Resume hits QuotaExceededError and surfaces refusal notices (V1 PR 3)", async () => {

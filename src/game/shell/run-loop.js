@@ -15,6 +15,8 @@ import {
 } from "../demo-access.js";
 import { markFirstLightSeen } from "../first-light.js";
 import { applyAction, createRun } from "../engine-handle.js";
+import { SUCCESSOR_BY_REVISION } from "../engine-gen2/successor-revisions.js";
+import { ensureEngineOrShowNotice, ensureNewRunEngine } from "./engine-load.js";
 import { createMotionPlayer } from "../motion-player.js";
 import {
   getQuestContentPackId,
@@ -29,8 +31,7 @@ import { createRunActionLog, tryAppendRunAction } from "../run-action-log.js";
 import {
   admitNewRunRuleset,
   currentRunRuleset,
-  getClassicRunRuleset,
-  newRunRuleset,
+  dailyRunRuleset,
   normalizeRunRuleset
 } from "../run-ruleset.js";
 import { GUEST_REPLAY_OWNER_ID, saveRunRecord } from "../storage.js";
@@ -124,10 +125,37 @@ function questIIStoryletFor(labyrinthNumber) {
  * @param {import("./daily-shell.js").DailyContract | null} [daily]
  * @param {ReturnType<typeof createRun> | null} [recoveredRun]
  * @param {string[]} [extraAnnouncements]
+ * @param {number} [start] The token of the calling start. A direct call takes a new token.
+ * @returns {Promise<boolean>} false when the engine did not load and no Run started
  */
-async function startRun(locator, daily = null, recoveredRun = null, extraAnnouncements = []) {
+async function startRun(
+  locator,
+  daily = null,
+  recoveredRun = null,
+  extraAnnouncements = [],
+  start = ++freshStartToken
+) {
+  // Any Run start supersedes an older start that still waits on an await.
+  // Quest picker and Daily starts reach this call, so a Cloud restore cannot overwrite them.
   if (!daily) {
     await loadRegionTheme();
+    if (start !== freshStartToken) {
+      return false;
+    }
+  }
+  const ruleset = daily
+    ? dailyRunRuleset(locator.labyrinthNumber, daily.version)
+    : normalizeRunRuleset(
+        rulesetIdentityFromLocator(locator),
+        locator.labyrinthNumber
+      );
+  if (!ruleset) {
+    throw new Error("Run ruleset identity is invalid.");
+  }
+  // The engine of this Run's revision loads before any Run or Daily state changes.
+  // A failed load shows the retry notice and starts no Run.
+  if (!(await ensureEngineOrShowNotice(ruleset.revision)) || start !== freshStartToken) {
+    return false;
   }
   shellState.activeFirstLight = false;
   shellState.offlineContinuityActive = false;
@@ -138,15 +166,6 @@ async function startRun(locator, daily = null, recoveredRun = null, extraAnnounc
   shellState.completedQuestIdle = false;
   shellState.currentLevel = getQuestLevel(locator.levelId);
   shellState.currentLabyrinthNumber = locator.labyrinthNumber;
-  const ruleset = daily
-    ? getClassicRunRuleset(shellState.currentLabyrinthNumber)
-    : normalizeRunRuleset(
-        rulesetIdentityFromLocator(locator),
-        shellState.currentLabyrinthNumber
-      );
-  if (!ruleset) {
-    throw new Error("Run ruleset identity is invalid.");
-  }
   shellState.run =
     recoveredRun ??
     createRun(
@@ -216,7 +235,7 @@ async function startRun(locator, daily = null, recoveredRun = null, extraAnnounc
   if (recoveredRun) {
     announce("Campfire checkpoint found. Choose Continue Run or Restart Run.");
     showEvent("Campfire checkpoint found. The Run remains paused.");
-    return;
+    return true;
   }
   canvas.focus({ preventScroll: true });
   const announcements = [
@@ -250,17 +269,26 @@ async function startRun(locator, daily = null, recoveredRun = null, extraAnnounc
     announce(combinedAnnouncement);
   }
   scheduleTick();
+  return true;
 }
 
 let freshStartToken = 0;
 
-/** @param {boolean} [replaceRunIdentity] */
-async function startFreshRun(replaceRunIdentity = false) {
+/**
+ * @param {boolean} [replaceRunIdentity]
+ * @param {number} [start] The token of the calling start. A direct call takes a new token.
+ */
+async function startFreshRun(replaceRunIdentity = false, start) {
   await applyPendingDeferredCloudQuest();
   // A new Run reads the current Offer before it selects its revision.
   // A later start during the read supersedes this one.
-  const start = ++freshStartToken;
+  start ??= ++freshStartToken;
+  if (start !== freshStartToken) {
+    return false;
+  }
   await readRunAccessConfig();
+  // A pending next-Run locator save writes activeRunLocator; the read below needs its result.
+  await shellState.boundaryLocatorSave?.catch(() => {});
   if (start !== freshStartToken) {
     return false;
   }
@@ -276,13 +304,24 @@ async function startFreshRun(replaceRunIdentity = false) {
       rulesetIdentityFromLocator(active),
       labyrinthNumber
     );
-    const ruleset = storedRuleset && currentRunRuleset(storedRuleset);
+    // A new Run ID makes a new Run, so it passes admission (N-07). A resume keeps its revision.
+    const admitted =
+      storedRuleset && replaceRunIdentity
+        ? admitNewRunRuleset(storedRuleset, labyrinthNumber, undefined, SUCCESSOR_BY_REVISION).ruleset
+        : storedRuleset;
+    const ruleset = admitted && currentRunRuleset(admitted);
     // A legacy revision can trap the Explorer (ADR 0053), so Restart and
     // Retry rebuild the same seed on the current revision.
     const upgrade =
       storedRuleset && ruleset?.revision !== storedRuleset.revision
         ? ruleset
         : null;
+    if (ruleset && !(await ensureEngineOrShowNotice(ruleset.revision))) {
+      return false;
+    }
+    if (start !== freshStartToken) {
+      return false;
+    }
     locator = {
       ...withRunAccessId(
         replaceRunIdentity || upgrade
@@ -301,14 +340,20 @@ async function startFreshRun(replaceRunIdentity = false) {
       questId
     };
   } else {
-    locator = { ...createFreshLocator(levelId, labyrinthNumber), questId };
+    const selected = await ensureNewRunEngine(labyrinthNumber);
+    if (!selected || start !== freshStartToken) {
+      return false;
+    }
+    locator = { ...createFreshLocator(levelId, labyrinthNumber, selected), questId };
   }
-  if (!(await runLoopDeps.authorizeRunLocator(locator))) {
+  if (!(await runLoopDeps.authorizeRunLocator(locator)) || start !== freshStartToken) {
     return false;
   }
   await beginActiveRunRecovery(locator);
-  await startRun(locator);
-  return true;
+  if (start !== freshStartToken) {
+    return false;
+  }
+  return startRun(locator, null, null, [], start);
 }
 
 /**
@@ -318,6 +363,7 @@ async function startFreshRun(replaceRunIdentity = false) {
  * @param {boolean} [showAdjustedNotice]
  * @param {string} [runId]
  * @param {{ atlasRegionId?: string, revision?: string } | null} [rulesetIdentity]
+ * @param {boolean} [configAlreadyRead] Boot read the Offer config just before this start.
  */
 async function startSharedRun(
   seed,
@@ -325,12 +371,15 @@ async function startSharedRun(
   labyrinthNumber,
   showAdjustedNotice = false,
   runId,
-  rulesetIdentity
+  rulesetIdentity,
+  configAlreadyRead = false
 ) {
   // A new Run reads the current Offer before it admits its revision.
   // A later start during the read supersedes this one.
   const start = ++freshStartToken;
-  await readRunAccessConfig();
+  if (!configAlreadyRead) {
+    await readRunAccessConfig();
+  }
   if (start !== freshStartToken) {
     return false;
   }
@@ -341,8 +390,12 @@ async function startSharedRun(
   const { ruleset, adjusted } = admitNewRunRuleset(
     normalizeRunRuleset(rulesetIdentity, labyrinthNumber),
     labyrinthNumber,
-    own ? runId : undefined
+    own ? runId : undefined,
+    SUCCESSOR_BY_REVISION
   );
+  if (!(await ensureEngineOrShowNotice(ruleset.revision)) || start !== freshStartToken) {
+    return false;
+  }
   showAdjustedNotice ||= adjusted;
   const locator = {
     ...withRunAccessId({
@@ -367,15 +420,21 @@ async function startSharedRun(
     ownRun && currentRunRuleset(ruleset).revision !== ruleset.revision;
   // A legacy Run decides the restart before admission, so one restart
   // admits only the replacement run ID. Other Runs admit before recovery.
-  if (!legacyOwnRun && !(await runLoopDeps.authorizeRunLocator(locator))) {
+  if (
+    !legacyOwnRun &&
+    (!(await runLoopDeps.authorizeRunLocator(locator)) || start !== freshStartToken)
+  ) {
     return false;
   }
   const recoveredRun = canRecover
     ? await loadRecoveredRun(locator)
     : null;
+  if (start !== freshStartToken) {
+    return false;
+  }
   if (legacyOwnRun && mustRestartOnCurrentRuleset(ruleset, recoveredRun)) {
     const savedLocator = shellState.activeRunLocator;
-    if (await startFreshRun(true)) {
+    if (await startFreshRun(true, start)) {
       // The v1 share URL would reject the v2 locator on the next reload.
       window.history.replaceState({}, "", "/play");
       const notice =
@@ -389,14 +448,21 @@ async function startSharedRun(
       return true;
     }
     // A refused replacement keeps the admitted legacy Run and its checkpoint.
-    if (!savedLocator || !canRecover) return false;
+    // The replacement shares this token, so a changed token means a newer start.
+    if (start !== freshStartToken || !savedLocator || !canRecover) return false;
     shellState.activeRunLocator = saveActiveRunLocator(savedLocator);
   }
-  if (legacyOwnRun && !(await runLoopDeps.authorizeRunLocator(locator))) {
+  if (
+    legacyOwnRun &&
+    (!(await runLoopDeps.authorizeRunLocator(locator)) || start !== freshStartToken)
+  ) {
     return false;
   }
   if (!canRecover) {
     await beginActiveRunRecovery(locator);
+    if (start !== freshStartToken) {
+      return false;
+    }
   }
   const notices = [];
   if (showAdjustedNotice) {
@@ -407,7 +473,9 @@ async function startSharedRun(
       "Echo Postcard opened. This is normal play from a seed-only invitation."
     );
   }
-  await startRun(locator, null, recoveredRun, recoveredRun ? [] : notices);
+  if (!(await startRun(locator, null, recoveredRun, recoveredRun ? [] : notices, start))) {
+    return false;
+  }
   if (recoveredRun) {
     await openCampfireResume();
     const combinedRecovered = notices.join(" ");
@@ -431,10 +499,13 @@ async function startSharedRun(
   return true;
 }
 
-/** @param {string} levelId @param {number} labyrinthNumber */
-function createFreshLocator(levelId, labyrinthNumber) {
+/**
+ * @param {string} levelId
+ * @param {number} labyrinthNumber
+ * @param {ReturnType<typeof import("../run-ruleset.js").newRunRuleset>} ruleset the ruleset whose engine the caller loaded
+ */
+function createFreshLocator(levelId, labyrinthNumber, ruleset) {
   const level = getQuestLevel(levelId);
-  const ruleset = newRunRuleset(labyrinthNumber);
   const config = {
     ...getLabyrinthConfig(levelId, labyrinthNumber),
     ruleset
@@ -901,7 +972,10 @@ function persistTerminalOutcome() {
         return /** @type {const} */ ({ kind: "stale", run: currentRun, won });
       }
       if (won) {
-        saveNextBoundaryLocator();
+        // The next-Run engine preload must not delay the result card.
+        Promise.resolve(saveNextBoundaryLocator()).catch((error) => {
+          console.error("Echo Maze could not save the next Run locator.", error);
+        });
       }
     }
     window.history.replaceState({}, "", "/play");

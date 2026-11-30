@@ -10,6 +10,10 @@ import {
   INITIAL_PLAYER_STATE,
   reducePlayerState
 } from "./player-state.js";
+import {
+  SUCCESSOR_BY_REVISION,
+  SUCCESSOR_REVISIONS
+} from "../game/engine-gen2/successor-revisions.js";
 import { createClerkBrowser } from "./clerk-browser.js";
 import { createLanternJournal } from "../learning/lantern-journal.js";
 import { loadSelectedClassroom } from "../classroom/classroom-selection.js";
@@ -709,14 +713,18 @@ export function createPlayerController({
     const refreshId = ++leaderboardRefreshId;
     const current = getScorePartition();
     if (resetPartition || elements.scoreboardPartition.options.length === 0) {
+      // Each generation lists its own Classic Rules revision.
+      const classicRevision = SUCCESSOR_REVISIONS.includes(current.rulesetRevision)
+        ? SUCCESSOR_BY_REVISION["classic-v1"]
+        : "classic-v1";
       const revisions = [
         {
           revision: current.rulesetRevision,
           label: current.rulesetLabel
         },
-        ...(current.rulesetRevision === "classic-v1"
+        ...(current.rulesetRevision === classicRevision
           ? []
-          : [{ revision: "classic-v1", label: "Classic Rules" }])
+          : [{ revision: classicRevision, label: "Classic Rules" }])
       ];
       elements.scoreboardPartition.replaceChildren(
         ...revisions.map(({ revision, label }) => {

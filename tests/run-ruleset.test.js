@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { SUCCESSOR_BY_REVISION } from "../src/game/engine-gen2/successor-revisions.js";
+import { DAILY_RULESET_REVISIONS } from "../server/ruleset-generation-2.js";
 import {
+  dailyRunRuleset,
   CLASSIC_RULESET_REVISION,
   getClassicRunRuleset,
   getQuestRunRuleset,
@@ -85,10 +88,37 @@ describe("Run ruleset identity", () => {
     ).toBeNull();
     expect(
       normalizeKnownRunRuleset({
-        atlasRegionId: "developing",
+        atlasRegionId: "foundation",
         revision: "windways-v3"
       })
     ).toBeNull();
+  });
+
+  it("accepts each successor on its own Labyrinth and refuses it on another", () => {
+    for (const n of [1, 5, 9, 13, 17]) {
+      const old = getQuestRunRuleset(n);
+      const revision = /** @type {Record<string, string>} */ (SUCCESSOR_BY_REVISION)[old.revision];
+      const known = normalizeKnownRunRuleset({ atlasRegionId: old.atlasRegionId, revision });
+      expect(known).toEqual({ atlasRegionId: old.atlasRegionId, revision, label: old.label });
+      expect(normalizeRunRuleset({ atlasRegionId: old.atlasRegionId, revision }, n)).toEqual(known);
+      const other = getQuestRunRuleset(n === 1 ? 5 : 1);
+      expect(
+        normalizeKnownRunRuleset({ atlasRegionId: other.atlasRegionId, revision })
+      ).toBeNull();
+      expect(normalizeRunRuleset({ atlasRegionId: other.atlasRegionId, revision }, n)).toBeNull();
+    }
+  });
+
+  it("fits classic-v2 to every Region and refuses an unknown Region", () => {
+    for (const n of [1, 5, 9, 13, 17]) {
+      const { atlasRegionId } = getQuestRunRuleset(n);
+      expect(normalizeKnownRunRuleset({ atlasRegionId, revision: "classic-v2" })).toEqual({
+        atlasRegionId,
+        revision: "classic-v2",
+        label: "Classic Rules"
+      });
+    }
+    expect(normalizeKnownRunRuleset({ atlasRegionId: "nowhere", revision: "classic-v2" })).toBeNull();
   });
 
   it("rejects unknown and mismatched Region revisions", () => {
@@ -119,5 +149,16 @@ describe("Run ruleset identity", () => {
         1
       )
     ).toBeNull();
+  });
+});
+
+describe("Daily Run ruleset", () => {
+  it.each(/** @type {const} */ ([1, 2]))("plays Daily version %i on the revision that the server replays", (version) => {
+    for (const labyrinthNumber of [1, 12, 20]) {
+      expect(dailyRunRuleset(labyrinthNumber, version)).toEqual({
+        ...getClassicRunRuleset(labyrinthNumber),
+        revision: DAILY_RULESET_REVISIONS[version]
+      });
+    }
   });
 });

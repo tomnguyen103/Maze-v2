@@ -377,10 +377,8 @@ describe("score route Accept gate", () => {
 
   it("goes on to the normalizer when Accept is on", async () => {
     const result = await post("on");
-    // The normalizer does not know the successor yet (slice g), so it refuses.
-    expect(result.status).toBe(400);
-    expect(result.body.code).toBeUndefined();
-    expect(result.body.error).toBe("Score Region or ruleset is not supported.");
+    // The normalizer knows the successor, so the Score Entry goes on to replay.
+    expect(result.status).toBe(201);
   });
 
   it("reads no Accept state for a generation 1 revision", async () => {

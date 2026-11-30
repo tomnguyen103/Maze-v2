@@ -1,5 +1,6 @@
 import { clearActiveRunLocator, saveActiveRunLocator } from "../active-run-locator.js";
 import { elements } from "./elements.js";
+import { ensureNewRunEngine } from "./engine-load.js";
 import {
   announce,
   lazyShellView,
@@ -232,16 +233,37 @@ function loadQuestContinuityController(loadKind = "initial") {
   return shellState.questContinuityControllerPromise;
 }
 
+// startFreshRun waits on shellState.boundaryLocatorSave, so a Continue tap cannot
+// read activeRunLocator before this save writes it.
+/** @returns {Promise<void>} */
 function saveNextBoundaryLocator() {
-  shellState.activeRunLocator = shellState.questProgress.complete
-    ? null
-    : saveActiveRunLocator(
-        questSyncHandlers.createFreshLocator(
-          shellState.questProgress.levelId,
-          shellState.questProgress.labyrinthNumber
-        )
-      );
-  if (shellState.questProgress.complete) {
+  const saving = writeNextBoundaryLocator().finally(() => {
+    if (shellState.boundaryLocatorSave === saving) {
+      shellState.boundaryLocatorSave = null;
+    }
+  });
+  shellState.boundaryLocatorSave = saving;
+  return saving;
+}
+
+async function writeNextBoundaryLocator() {
+  const finishedRun = shellState.run;
+  const { complete, levelId, labyrinthNumber } = shellState.questProgress;
+  // The next Run may use another engine generation than the finished Run.
+  const ruleset = complete ? null : await ensureNewRunEngine(labyrinthNumber);
+  if (!complete && !ruleset) {
+    return;
+  }
+  // A newer Run replaced the finished Run during the engine load. Keep its locator.
+  if (shellState.run !== finishedRun) {
+    return;
+  }
+  shellState.activeRunLocator = ruleset
+    ? saveActiveRunLocator(
+        questSyncHandlers.createFreshLocator(levelId, labyrinthNumber, ruleset)
+      )
+    : null;
+  if (complete) {
     clearActiveRunLocator();
   }
 }

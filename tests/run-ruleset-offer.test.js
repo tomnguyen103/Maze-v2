@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   admitNewRunRuleset,
   dailyVersionFor,
+  getClassicRunRuleset,
   getQuestRunRuleset,
   currentRunRuleset,
   newRunRuleset
@@ -114,6 +115,20 @@ describe("admitNewRunRuleset", () => {
           )
         ).toEqual({ ruleset: getQuestRunRuleset(n), adjusted: true });
       }
+    }
+  });
+
+  it("refuses a Classic Rules successor while Offer is off and keeps Classic Rules", () => {
+    rememberRunAccessConfig(offer(1));
+    for (const n of LABYRINTHS) {
+      expect(
+        admitNewRunRuleset(
+          { ...getClassicRunRuleset(n), revision: "classic-v2" },
+          n,
+          undefined,
+          SUCCESSOR_BY_REVISION
+        )
+      ).toEqual({ ruleset: getClassicRunRuleset(n), adjusted: true });
     }
   });
 

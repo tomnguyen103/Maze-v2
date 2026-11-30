@@ -2,6 +2,8 @@ import { generateKeyPairSync } from "node:crypto";
 import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { createOfflineReceiptSigner } from "../server/offline-receipt.js";
+import { SUCCESSOR_ROWS } from "../server/successor-rows.js";
+import { SUCCESSOR_BY_REVISION } from "../src/game/engine-gen2/successor-revisions.js";
 import {
   createOfflineReceiptHandler,
   OFFLINE_RECEIPT_PATH
@@ -97,12 +99,13 @@ const DEFAULT_QUEST_PROGRESS = {
   usedQuestionIds: []
 };
 
-/** @param {{ grant?: typeof RUN | null, userId?: string | null, questProgress?: QuestProgress | null, rateLimit?: import("../server/rate-limit-request.js").RateLimit, createHandler?: typeof createOfflineReceiptHandler }} [options] */
+/** @param {{ grant?: typeof RUN | null, userId?: string | null, questProgress?: QuestProgress | null, rateLimit?: import("../server/rate-limit-request.js").RateLimit, revisionGate?: any, createHandler?: typeof createOfflineReceiptHandler }} [options] */
 function createHarness({
   grant = RUN,
   userId = "user_01MOSS",
   questProgress = DEFAULT_QUEST_PROGRESS,
   rateLimit = undefined,
+  revisionGate = /** @type {any} */ (undefined),
   createHandler = createOfflineReceiptHandler
 } = {}) {
   const pair = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
@@ -126,6 +129,7 @@ function createHarness({
   const handler = createHandler({
     getUserId: async () => userId,
     ...(rateLimit ? { rateLimit } : {}),
+    ...(revisionGate ? { revisionGate } : {}),
     getRunGrant: vi.fn(async () => grant),
     issueReceipt,
     readReceipt,
@@ -180,12 +184,15 @@ describe("Offline Continuity receipt route", () => {
     { labyrinthNumber: 17, revision: "warden-bells-v1" }
   ];
 
-  /** @param {number} labyrinthNumber @param {Record<string, unknown>} extra */
-  async function issueFor(labyrinthNumber, extra) {
+  /** @param {number} labyrinthNumber @param {Record<string, unknown>} extra @param {string | undefined} [accept] */
+  async function issueFor(labyrinthNumber, extra, accept) {
     const run = { ...RUN, labyrinthNumber };
     const harness = createHarness({
       grant: run,
-      questProgress: { ...DEFAULT_QUEST_PROGRESS, labyrinthNumber }
+      questProgress: { ...DEFAULT_QUEST_PROGRESS, labyrinthNumber },
+      revisionGate: accept
+        ? { accept: async () => /** @type {any} */ (accept), successors: SUCCESSOR_ROWS }
+        : undefined
     });
     const result = response();
     await harness.handler(
@@ -231,6 +238,27 @@ describe("Offline Continuity receipt route", () => {
       }
     });
   }
+
+  it("accepts the successor of each Region only when Accept is on", async () => {
+    for (const { labyrinthNumber, revision } of REGION_RUNS) {
+      const successor = /** @type {Record<string, string>} */ (SUCCESSOR_BY_REVISION)[revision];
+      const on = await issueFor(labyrinthNumber, { rulesetRevision: successor }, "on");
+      expect(on.result.output.statusCode).toBe(201);
+      expect(on.harness.issueReceipt.mock.calls[0][0].rulesetRevision).toBe(successor);
+      for (const [accept, status] of /** @type {[string | undefined, number][]} */ ([["off", 400], ["unknown", 503], [undefined, 400]])) {
+        const refused = await issueFor(labyrinthNumber, { rulesetRevision: successor }, accept);
+        expect(refused.result.output.statusCode).toBe(status);
+        expect(refused.harness.issueReceipt).not.toHaveBeenCalled();
+      }
+    }
+  });
+
+  it("refuses the successor of another Region even when Accept is on", async () => {
+    const other = /** @type {Record<string, string>} */ (SUCCESSOR_BY_REVISION)["windways-v2"];
+    const { result, harness } = await issueFor(1, { rulesetRevision: other }, "on");
+    expect(result.output.statusCode).toBe(400);
+    expect(harness.issueReceipt).not.toHaveBeenCalled();
+  });
 
   it("#294: refuses a retired revision that the old request normalizer accepted for the grant's Region", async () => {
     // `windways-v1` normalizes for the Developing Region, so a route that took

@@ -32,7 +32,7 @@ import { getQuestLevel } from "../../questions/quest-levels.js";
  *   showEvent: (message: string) => void,
  *   warnStorageSaveFailed?: (reason: "quota" | "storage" | "invalid" | undefined, subject?: string) => void,
  *   startFreshRun: () => Promise<unknown>,
- *   saveNextBoundaryLocator: () => void,
+ *   saveNextBoundaryLocator: () => Promise<void> | void,
  *   loadQuestContinuityController: () => Promise<any>
  * }} QuestSyncShellDependencies
  */
@@ -224,7 +224,9 @@ export function createQuestSyncShell(deps) {
     if (isRunFinished() || run.status === "won" || run.status === "lost") {
       installCloudQuestProgress(progress, false);
       if (run.status === "won") {
-        saveNextBoundaryLocator();
+        Promise.resolve(saveNextBoundaryLocator()).catch((error) => {
+          console.error("Echo Maze could not save the next Run locator.", error);
+        });
       }
       return;
     }

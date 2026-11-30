@@ -430,7 +430,7 @@ tests/billing-mode-records.test.js > Billing Mode records US-14.4 marks the appl
 tests/billing-mode-records.test.js > Billing Mode records US-14.4 names the Billing Mode variable in the env example and setup guide
 tests/billing-mode-records.test.js > Billing Mode records US-14.4 states that live waits for migration 0031 and complete classification
 tests/billing-mode-records.test.js > Billing Mode records US-14.5 cites only source files that exist in the solutions note
-tests/bundle-budget.test.js > bundle budget US-01.7 adds the renderer and Run start rows, and keeps Other at 84.42 KB
+tests/bundle-budget.test.js > bundle budget US-01.7 adds the renderer and Run start rows, and keeps Other at 82.25 KB
 tests/bundle-budget.test.js > bundle budget US-01.7 names a chunk as held only when a row other than Other JavaScript measures it
 tests/bundle-budget.test.js > bundle budget US-04.7 pins the game JavaScript row at 42 KB gzip
 tests/bundle-budget.test.js > bundle measure US-01.7 counts only the larger engine of a larger-of group
@@ -790,8 +790,8 @@ tests/daily-route.test.js > Verified Daily API keeps reads public but requires i
 tests/daily-route.test.js > Verified Daily API keeps the stored answer when a heal replay fails
 tests/daily-route.test.js > Verified Daily API keeps the stored answer when a heal replay throws
 tests/daily-route.test.js > Verified Daily API meters the Verified Daily Board read (B-112)
+tests/daily-route.test.js > Verified Daily API on generation 2 accepts a version 2 submit when Accept is on and replays it on classic-v2
 tests/daily-route.test.js > Verified Daily API on generation 2 answers a retryable 503 for a version 2 submit when Accept is off, and stores nothing
-tests/daily-route.test.js > Verified Daily API on generation 2 answers a retryable 503 for a version 2 submit when Accept is on, and stores nothing
 tests/daily-route.test.js > Verified Daily API on generation 2 answers a retryable 503 for a version 2 submit when Accept is unknown, and stores nothing
 tests/daily-route.test.js > Verified Daily API on generation 2 answers an empty version 2 board when Accept is off
 tests/daily-route.test.js > Verified Daily API on generation 2 answers an empty version 2 board when Accept is unknown
@@ -818,6 +818,8 @@ tests/daily-route.test.js > Verified Daily API returns 200 with bestResult uncha
 tests/daily-route.test.js > Verified Daily API returns the current public Top-10 without private identity data
 tests/daily-route.test.js > Verified Daily API skips the replay for a stored key whose contribution exists
 tests/daily-route.test.js > Verified Daily API treats a failed contribution lookup as present and skips the replay
+tests/daily-shell-start.test.js > startDailyRun keeps the URL and returns false when the Run does not start
+tests/daily-shell-start.test.js > startDailyRun sets the Daily URL and returns true after the Run starts
 tests/daily-store.integration.test.js > Verified Daily store on PostgreSQL keeps one idempotent best result and ranks public facts deterministically [skip]
 tests/daily-store.integration.test.js > Verified Daily store on PostgreSQL orders a version race on a fresh date through the date lock (V3b) [skip]
 tests/daily-store.integration.test.js > Verified Daily store on PostgreSQL refuses a second daily_version for a date under the date lock (V3b) [skip]
@@ -1772,10 +1774,12 @@ tests/offline-receipt-route.test.js > Offline Continuity receipt route #294: ref
 tests/offline-receipt-route.test.js > Offline Continuity receipt route #294: refuses a retired revision that the old request normalizer accepted for the grant's Region
 tests/offline-receipt-route.test.js > Offline Continuity receipt route B-30: applies the rate limit before it reads the body
 tests/offline-receipt-route.test.js > Offline Continuity receipt route B-30: authenticates before it reads the body
+tests/offline-receipt-route.test.js > Offline Continuity receipt route accepts the successor of each Region only when Accept is on
 tests/offline-receipt-route.test.js > Offline Continuity receipt route does not disclose a receipt to a second device on an idempotent retry
 tests/offline-receipt-route.test.js > Offline Continuity receipt route does not extend a receipt when the same Run is requested again
 tests/offline-receipt-route.test.js > Offline Continuity receipt route fails closed for Classroom, malformed, and ungranted Runs
 tests/offline-receipt-route.test.js > Offline Continuity receipt route issues one exact Personal Run binding without echoing the nonce
+tests/offline-receipt-route.test.js > Offline Continuity receipt route refuses the successor of another Region even when Accept is on
 tests/offline-receipt-route.test.js > Offline Continuity receipt route rejects a Run whose active Quest ID is stale
 tests/offline-receipt-route.test.js > Offline Continuity receipt route signs the Quest Deck cursor into the receipt binding
 tests/offline-receipt.test.js > Offline Continuity Receipt ends play authority at issue plus seven days
@@ -1934,6 +1938,8 @@ tests/player-controller.test.js > Player Profile dialog initializes Clerk before
 tests/player-controller.test.js > Player Profile dialog initializes Clerk before reading and saving Cloud Quest Progress
 tests/player-controller.test.js > Player Profile dialog keeps Guest Daily submissions casual without calling the verified route
 tests/player-controller.test.js > Player Profile dialog keeps saved profile intact when a slow getProfile resolves null after saveProfile (4733483136)
+tests/player-controller.test.js > Player Profile dialog lists the Classic Rules of its own generation for the successor classic-v2
+tests/player-controller.test.js > Player Profile dialog lists the Classic Rules of its own generation for the successor echo-hush-v2
 tests/player-controller.test.js > Player Profile dialog loads the public Daily board and verifies an authenticated Profile result
 tests/player-controller.test.js > Player Profile dialog preserves user-typed profile inputs when background sync finds profile null while dialog is open (PR #348 Low)
 tests/player-controller.test.js > Player Profile dialog re-enables auth and syncs account state when a later cloud call succeeds after initial failure (4732976830)
@@ -2535,6 +2541,7 @@ tests/run-ruleset-offer.test.js > admitNewRunRuleset keeps a successor that carr
 tests/run-ruleset-offer.test.js > admitNewRunRuleset keeps a successor while Offer is on
 tests/run-ruleset-offer.test.js > admitNewRunRuleset passes a generation 1 revision in both Offer states
 tests/run-ruleset-offer.test.js > admitNewRunRuleset passes everything without a table, and throws on an invalid identity
+tests/run-ruleset-offer.test.js > admitNewRunRuleset refuses a Classic Rules successor while Offer is off and keeps Classic Rules
 tests/run-ruleset-offer.test.js > admitNewRunRuleset refuses a successor while Offer is off and gives generation 1 plus the notice flag
 tests/run-ruleset-offer.test.js > currentRunRuleset keeps a successor ruleset unchanged for Retry and Restart
 tests/run-ruleset-offer.test.js > dailyVersionFor calls onStale only when a refresh can change the version
@@ -2543,6 +2550,10 @@ tests/run-ruleset-offer.test.js > dailyVersionFor returns the remembered version
 tests/run-ruleset-offer.test.js > newRunRuleset selects the successor of each Region when Offer is on with the table
 tests/run-ruleset-offer.test.js > newRunRuleset stays on generation 1 when Offer is off
 tests/run-ruleset-offer.test.js > newRunRuleset stays on generation 1 when Offer is on without a table
+tests/run-ruleset.test.js > Daily Run ruleset plays Daily version 1 on the revision that the server replays
+tests/run-ruleset.test.js > Daily Run ruleset plays Daily version 2 on the revision that the server replays
+tests/run-ruleset.test.js > Run ruleset identity accepts each successor on its own Labyrinth and refuses it on another
+tests/run-ruleset.test.js > Run ruleset identity fits classic-v2 to every Region and refuses an unknown Region
 tests/run-ruleset.test.js > Run ruleset identity keeps legacy data on Classic Rules in its derived Atlas Region
 tests/run-ruleset.test.js > Run ruleset identity keeps windways-v1 known for replay and recovery (ADR 0053)
 tests/run-ruleset.test.js > Run ruleset identity maps every Atlas Region to its one fixed Trail Twist revision
@@ -2640,6 +2651,7 @@ tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and ac
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts does not resume paused Run from #level-dialog when another modal dialog stays open and falls back to canvas focus (C1 follow-up)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts ignores settled earlier Challenge fetches after Escape -> Retry challenge with the same key and guards activeDaily post-await (Round 1)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts lets Escape cancel an unanswered Challenge during Retry question and ignores late post-await fetch resolutions (C1 follow-up)
+tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts persistTerminalOutcome does not wait for the next-Run engine preload
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts retries loading active-run-recovery after an import rejection (B-74) and surfaces limit reason warnings cleanly (B-75)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts rolls back !previousLocator on denied admission, avoids overwriting mid-await locator/auth changes, and gives feedback on freeRunsRemaining === 1 chunk failure (B-03)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts still submits full actionLogV2 to /api/scores when Campfire Resume hits QuotaExceededError and surfaces refusal notices (V1 PR 3)
@@ -2652,6 +2664,33 @@ tests/shell-p3-audio-copy-atlas.test.js > P3 Shell fixes: audio, copy parity, At
 tests/shell-p3-audio-copy-atlas.test.js > P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focus preserves original Atlas opener when returning from Workshop (B-71)
 tests/shell-state.test.js > shellState US-01.1 keeps zero top-level let bindings in src/main.js
 tests/shell-state.test.js > shellState US-01.2 readRequired throws on null or undefined and returns set or falsy valid values
+tests/shell-successor-engine-load.test.js > Restart and Retry admission (N-07) keeps Classic Rules when a stored classic-v2 Run restarts while Offer is off
+tests/shell-successor-engine-load.test.js > Restart and Retry admission (N-07) keeps a stored successor and its Run ID on a plain resume while Offer is off
+tests/shell-successor-engine-load.test.js > Restart and Retry admission (N-07) keeps a stored successor under a new Run ID while Offer is on
+tests/shell-successor-engine-load.test.js > Restart and Retry admission (N-07) moves a stored successor to generation 1 under a new Run ID while Offer is off
+tests/shell-successor-engine-load.test.js > boundary locator save saveNextBoundaryLocator keeps its pending promise in state until it settles
+tests/shell-successor-engine-load.test.js > boundary locator save startFreshRun starts after a failed boundary save
+tests/shell-successor-engine-load.test.js > boundary locator save startFreshRun waits for a pending boundary save before it reads activeRunLocator
+tests/shell-successor-engine-load.test.js > legacy Windway restart startSharedRun resumes the saved legacy Run when the replacement is refused
+tests/shell-successor-engine-load.test.js > legacy Windway restart startSharedRun stops when a newer start supersedes the refused replacement
+tests/shell-successor-engine-load.test.js > older starts stop after each later await a Quest or Daily startRun supersedes a pending startFreshRun
+tests/shell-successor-engine-load.test.js > older starts stop after each later await startFreshRun drops an older start that resumes after authorizeRunLocator
+tests/shell-successor-engine-load.test.js > older starts stop after each later await startFreshRun drops an older start that resumes after beginActiveRunRecovery
+tests/shell-successor-engine-load.test.js > older starts stop after each later await startSharedRun drops an older start that resumes after authorizeRunLocator
+tests/shell-successor-engine-load.test.js > older starts stop after each later await startSharedRun drops an older start that resumes after beginActiveRunRecovery
+tests/shell-successor-engine-load.test.js > older starts stop after each later await startSharedRun drops an older start that resumes after loadRecoveredRun
+tests/shell-successor-engine-load.test.js > share link config read startSharedRun reads the Offer config unless boot just read it
+tests/shell-successor-engine-load.test.js > share link config read startSharedRun returns false and starts no Run when startRun refuses
+tests/shell-successor-engine-load.test.js > startRun supersede drops an older start whose engine load resolves after a newer start
+tests/shell-successor-engine-load.test.js > successor engine load before createRun ensureNewRunEngine loads the successor before startFreshRun builds the fresh Run
+tests/shell-successor-engine-load.test.js > successor engine load before createRun saveNextBoundaryLocator keeps the locator of a newer Run that replaced the finished Run
+tests/shell-successor-engine-load.test.js > successor engine load before createRun saveNextBoundaryLocator loads the engine of the next Run
+tests/shell-successor-engine-load.test.js > successor engine load before createRun startFreshRun builds the locator on the revision whose engine it loaded
+tests/shell-successor-engine-load.test.js > successor engine load before createRun startFreshRun drops an older start that finishes its engine load after a newer start
+tests/shell-successor-engine-load.test.js > successor engine load before createRun startRun loads classic-v2 for a version 2 Daily
+tests/shell-successor-engine-load.test.js > successor engine load before createRun startRun loads the successor revision
+tests/shell-successor-engine-load.test.js > successor engine load before createRun startRun starts no Run and keeps Run state when the engine load fails
+tests/shell-successor-engine-load.test.js > successor engine load before createRun startSharedRun loads the successor of the share link
 tests/storage.test.js > best run storage ignores malformed stored data
 tests/storage.test.js > best run storage keeps the faster completed passage
 tests/storage.test.js > run record storage ignores malformed record data
@@ -2697,11 +2736,19 @@ tests/stripe-lifetime.test.js > lifetime configuration rejects missing values
 tests/successor-engine-join.test.js > E0c (g) generation 2 entry rules row adds the label of the revision when the caller passes none, as Active Run Recovery does
 tests/successor-engine-join.test.js > E0c (g) generation 2 entry rules row adds the rules row of the revision when the caller passes none
 tests/successor-engine-join.test.js > E0c (g) generation 2 entry rules row keeps a rules row the caller passes
+tests/successor-engine-join.test.js > E0c (g) generation 2 entry rules row labels a Run from its revision when the caller row names another family
 tests/successor-engine-join.test.js > E0c (g) generation 2 entry rules row names the same twist family as the twist family table for every successor
 tests/successor-engine-join.test.js > E0c (g) server replay of a successor Run replays a Daily log on generation 2 to the generation 1 result
 tests/successor-engine-join.test.js > E0c (g) server replay of a successor Run replays an offline log on generation 2 to the generation 1 result
+tests/successor-join-guards.test.js > successor join guards a level card Quest start stops when startRun returns false
+tests/successor-join-guards.test.js > successor join guards a plain boot does not read or cache the Offer config
 tests/successor-join-guards.test.js > successor join guards boot guards the share link ruleset before the engine preload
-tests/successor-join-guards.test.js > successor join guards startRecordedLabyrinth starts on generation 1 and tells the player when Offer is off
+tests/successor-join-guards.test.js > successor join guards boot reads the Offer before it admits a share link on a device with no cached config
+tests/successor-join-guards.test.js > successor join guards startRecordedLabyrinth shows no notice when the admission is refused
+tests/successor-join-guards.test.js > successor join guards startRecordedLabyrinth starts generation 1 and tells the player after the Run starts when Offer is off
+tests/successor-join-guards.test.js > successor join guards startRecordedLabyrinth starts no Run when the engine does not load
+tests/successor-join-guards.test.js > successor join guards startRecordedLabyrinth starts the successor with no notice when Offer is on
+tests/successor-join-guards.test.js > successor join guards startRecordedLabyrinth stops and shows no notice when startRun returns false
 tests/successor-rows.test.js > SUCCESSOR_ROWS fits classic-v2 to all five Regions and a twisted successor to one
 tests/successor-rows.test.js > SUCCESSOR_ROWS lists every successor revision
 tests/successor-table.test.js > successor table builds a row that generation 2 accepts for classic-v2
@@ -2726,11 +2773,11 @@ tests/successor-table.test.js > successor table gives the family of windways-v3
 tests/successor-table.test.js > successor table keeps the family across each successor pair
 tests/successor-table.test.js > successor table keeps the supplied Quest Level for a classic-v2 row
 tests/successor-table.test.js > successor table matches an import of the table and nothing else
+tests/successor-table.test.js > successor table reads the successor leaf modules in the normalizer, never the table
 tests/successor-table.test.js > successor table refuses a twisted successor outside its Atlas Region
 tests/successor-table.test.js > successor table refuses a twisted successor with no level, but builds classic-v2 without one
 tests/successor-table.test.js > successor table rejects an unknown successor id
 tests/successor-table.test.js > successor table returns null for an unknown id
-tests/successor-table.test.js > successor table stays out of the normalizer modules
 tests/tactics-lab-view.test.js > Warden Tactics Lab view does not use network or browser persistence while a drill runs
 tests/tactics-lab-view.test.js > Warden Tactics Lab view ignores a second Pulse while a Pulse is active
 tests/tactics-lab-view.test.js > Warden Tactics Lab view offers all five accepted Trail Twist revisions

@@ -9,6 +9,7 @@ import {
 } from "../daily-labyrinth.js";
 import { getLabyrinthConfig } from "../../questions/quest-levels.js";
 import { dailyDateIsStale, dailyVersionFor } from "../run-ruleset.js";
+import { SUCCESSOR_BY_REVISION } from "../engine-gen2/successor-revisions.js";
 
 const DAILY_COPY_MESSAGES = {
   copied: "Today’s Daily link copied.",
@@ -35,7 +36,7 @@ const DAILY_COPY_MESSAGES = {
  *   openDialog: (dialog: HTMLDialogElement) => void,
  *   togglePause: () => void,
  *   updateInterface: () => void,
- *   startRun: (locator: any, daily: DailyContract) => Promise<void> | void,
+ *   startRun: (locator: any, daily: DailyContract) => Promise<boolean | void> | void,
  *   returnToQuest: () => void,
  *   announce: (message: string) => void,
  *   announceCopyResult: (
@@ -122,7 +123,7 @@ export function createDailyShell(deps) {
   function currentDailyContract() {
     const date = utcDateKey();
     // A stale Daily date starts one background refresh per date; this call uses version 1.
-    const version = dailyVersionFor(date, null, () => {
+    const version = dailyVersionFor(date, SUCCESSOR_BY_REVISION, () => {
       if (refreshedFor === date) return;
       refreshedFor = date;
       playerController.getRunAccessConfig().catch(() => {});
@@ -238,7 +239,7 @@ export function createDailyShell(deps) {
       const start = elements.dailyDialog.open ? dailyStartToken : -1;
       await playerController.getRunAccessConfig().catch(() => {});
       if (start >= 0 && start !== dailyStartToken) {
-        return;
+        return false;
       }
     }
     const daily = currentDailyContract();
@@ -257,12 +258,16 @@ export function createDailyShell(deps) {
       levelId: daily.levelId,
       labyrinthNumber: daily.labyrinthNumber
     });
+    // A failed or superseded start keeps the current URL.
+    if ((await startRun(locator, daily)) === false) {
+      return false;
+    }
     window.history.replaceState(
       {},
       "",
       `/play?daily=${encodeURIComponent(daily.date)}`
     );
-    void startRun(locator, daily);
+    return true;
   }
 
   /** @param {HTMLElement | null} [opener] */

@@ -37,8 +37,10 @@ describe("successor table", () => {
     expect(IMPORTS_TABLE.test('import { x } from "./successor-tables.js";')).toBe(false);
   });
 
-  it("stays out of the normalizer modules", () => {
+  it("reads the successor leaf modules in the normalizer, never the table", () => {
     const ruleset = readFileSync("src/game/run-ruleset.js", "utf8");
+    expect(ruleset).toMatch(/engine-gen2\/successor-revisions\.js/);
+    expect(ruleset).toMatch(/engine-gen2\/successor-rules\.js/);
     expect(ruleset).not.toMatch(new RegExp(SUCCESSOR_REVISIONS.join("|")));
     expect(IMPORTS_TABLE.test(ruleset)).toBe(false);
     for (const file of ["src", "server", "shared"].flatMap(sourceFiles)) {

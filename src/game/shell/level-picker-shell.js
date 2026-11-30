@@ -9,6 +9,7 @@ import {
 } from "../quest-content.js";
 import { applyAction } from "../engine-handle.js";
 import { admitNewRunRuleset, newRunRuleset, normalizeRunRuleset } from "../run-ruleset.js";
+import { SUCCESSOR_BY_REVISION } from "../engine-gen2/successor-revisions.js";
 import { getQuestLevel } from "../../questions/quest-levels.js";
 
 const LEVEL_DIALOG_STEP_COUNT = 3;
@@ -45,11 +46,12 @@ const DEFAULT_PRACTICE_INTENTION = "explore";
  *   canOpenStartChoice: () => Promise<boolean>,
  *   authorizeRunLocator: (locator: any) => Promise<boolean>,
  *   readRunAccessConfig: () => Promise<unknown>,
- *   createFreshLocator: (levelId: string, labyrinthNumber: number) => any,
+ *   ensureEngine: (revision: string) => Promise<boolean>,
+ *   createFreshLocator: (levelId: string, labyrinthNumber: number, ruleset: ReturnType<typeof newRunRuleset>) => any,
  *   createRunAccessId: () => string,
  *   withRunAccessId: typeof import("../run-access.js").withRunAccessId,
  *   beginActiveRunRecovery: (locator: any) => Promise<void>,
- *   startRun: (locator: any) => Promise<void>,
+ *   startRun: (locator: any) => Promise<boolean | void>,
  *   loadQuestContinuityController: (kind?: "initial" | "new-quest" | "terminal" | "online") => Promise<any>,
  *   openDialog: (dialog: HTMLDialogElement) => void,
  *   closeDialogs: (...dialogs: HTMLDialogElement[]) => void,
@@ -91,6 +93,7 @@ export function createLevelPickerShell(deps) {
     canOpenStartChoice,
     authorizeRunLocator,
     readRunAccessConfig,
+    ensureEngine,
     createFreshLocator,
     createRunAccessId,
     withRunAccessId,
@@ -287,7 +290,10 @@ export function createLevelPickerShell(deps) {
     );
     // A new Run reads the current Offer before it selects its revision.
     await readRunAccessConfig();
-    const ruleset = newRunRuleset(nextProgress.labyrinthNumber);
+    const ruleset = newRunRuleset(nextProgress.labyrinthNumber, SUCCESSOR_BY_REVISION);
+    if (!(await ensureEngine(ruleset.revision))) {
+      return false;
+    }
     const locator = seed
       ? {
           ...withRunAccessId({
@@ -305,7 +311,8 @@ export function createLevelPickerShell(deps) {
       : {
           ...createFreshLocator(
             nextProgress.levelId,
-            nextProgress.labyrinthNumber
+            nextProgress.labyrinthNumber,
+            ruleset
           ),
           questId: nextProgress.questId
         };
@@ -325,7 +332,9 @@ export function createLevelPickerShell(deps) {
     setCurrentLabyrinthNumber(savedProgress.labyrinthNumber);
     window.history.replaceState({}, "", "/play");
     await beginActiveRunRecovery(locator);
-    await startRun(locator);
+    if ((await startRun(locator)) === false) {
+      return false;
+    }
     if (!questSave.saved) {
       warnStorageSaveFailed?.(questSave.reason, "Quest progress");
     }
@@ -352,8 +361,13 @@ export function createLevelPickerShell(deps) {
     const questProgress = getQuestProgress();
     const { ruleset, adjusted } = admitNewRunRuleset(
       normalizeRunRuleset(rulesetIdentity, labyrinthNumber),
-      labyrinthNumber
+      labyrinthNumber,
+      undefined,
+      SUCCESSOR_BY_REVISION
     );
+    if (!(await ensureEngine(ruleset.revision))) {
+      return false;
+    }
     const nextProgress = createQuestProgress(
       levelId,
       labyrinthNumber,
@@ -388,9 +402,13 @@ export function createLevelPickerShell(deps) {
     );
     window.history.replaceState({}, "", "/play");
     await beginActiveRunRecovery(locator);
-    await startRun(locator);
+    if ((await startRun(locator)) === false) {
+      return false;
+    }
     if (adjusted) {
-      showEvent?.("This Labyrinth starts on the current rules.");
+      const notice = "This Labyrinth starts on the current rules.";
+      showEvent?.(notice);
+      announce(notice);
     }
     if (!questSave.saved) {
       warnStorageSaveFailed?.(questSave.reason, "Quest progress");

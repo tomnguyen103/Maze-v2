@@ -130,6 +130,7 @@ export const shellState = {
       null
     ),
   terminalOutcomeRemoved: false,
+  boundaryLocatorSave: /** @type {Promise<void> | null} */ (null),
   deferredCloudQuest:
     /** @type {{ progress: QuestProgress, source: "cloud" | "merged" } | null} */ (
       null

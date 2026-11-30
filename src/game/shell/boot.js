@@ -5,6 +5,7 @@ import { hasCompletedGuestDemo } from "../demo-access.js";
 import { shouldOfferFirstLight } from "../first-light.js";
 import { createRun } from "../engine-handle.js";
 import { ensureEngineOrShowNotice } from "./engine-load.js";
+import { SUCCESSOR_BY_REVISION } from "../engine-gen2/successor-revisions.js";
 import { normalizeSeed } from "../engine-gen1/helpers.js";
 import { createLanternJournal } from "../../learning/lantern-journal.js";
 import { createQuestProgress, loadQuestProgress, saveQuestProgress } from "../quest-progress.js";
@@ -65,7 +66,12 @@ import {
   bindOfflineDeps,
   clearActiveRunRecoveryForIdentityChange
 } from "./offline.js";
-import { initPlayerController, learningDeckForNewQuest, playerController } from "./player.js";
+import {
+  initPlayerController,
+  learningDeckForNewQuest,
+  playerController,
+  readRunAccessConfig
+} from "./player.js";
 import { bindQuestSyncHandlers } from "./quest-sync-bridge.js";
 import {
   bindRunLoopDeps,
@@ -149,6 +155,12 @@ async function boot(now = () => 0) {
         );
   shellState.currentLevel = getQuestLevel(shellState.questProgress.levelId);
   shellState.currentLabyrinthNumber = shellState.questProgress.labyrinthNumber;
+  // A share link admits its revision from the current Offer, so the read comes first.
+  // A plain boot reads nothing. A failed read keeps the remembered Offer state.
+  const bootReadConfig = !shellState.activeRunLocator && Boolean(sharedLocationRuleset);
+  if (bootReadConfig) {
+    await readRunAccessConfig();
+  }
   const initialRuleset =
     shellState.activeRunLocator
       ? normalizeRunRuleset(
@@ -156,9 +168,13 @@ async function boot(now = () => 0) {
           shellState.currentLabyrinthNumber
         )
       : sharedLocationRuleset
-        ? admitNewRunRuleset(sharedLocationRuleset, shellState.currentLabyrinthNumber)
-            .ruleset
-        : newRunRuleset(shellState.currentLabyrinthNumber);
+        ? admitNewRunRuleset(
+            sharedLocationRuleset,
+            shellState.currentLabyrinthNumber,
+            undefined,
+            SUCCESSOR_BY_REVISION
+          ).ruleset
+        : newRunRuleset(shellState.currentLabyrinthNumber, SUCCESSOR_BY_REVISION);
   // The engine loads before the first Run. A failed load shows the retry
   // notice, starts no Run, and lets the page become ready. Retry reloads the page.
   const engineReady = await ensureEngineOrShowNotice(
@@ -302,7 +318,8 @@ async function boot(now = () => 0) {
         locator?.runId,
         locator
           ? rulesetIdentityFromLocator(locator)
-          : sharedLocationRuleset
+          : sharedLocationRuleset,
+        bootReadConfig
       );
       return;
     }
