@@ -190,16 +190,18 @@ export function databaseQuestionRevisions(actionLog) {
 }
 
 /**
- * B-120: the offline replay pack is a function of the stored receipt alone: its
- * Level, its Labyrinth's difficulty band, and its issue time. A Question id in
- * the client's action log never decides which cards load.
+ * B-120: the stored receipt bounds the replay pack: its Level, its Labyrinth's
+ * difficulty band, and its issue time. The action log only selects, inside that
+ * bound, the exact `database:<id>:v<n>` revisions it names. A published card
+ * the Run did not play never overrides the bundled card in its slot, and a name
+ * outside the bound loads nothing.
  *
  * @param {{
  *   publishedQuestionRevisionsForScope: (scope: {
  *     levelId: string,
  *     difficultyBand: string,
  *     publishedBefore: string
- *   }) => Promise<Parameters<typeof createOfflineContentPack>[1]>
+ *   }) => Promise<NonNullable<Parameters<typeof createOfflineContentPack>[1]>>
  * }} questionBankStore
  * @param {string} contentPackHash
  */
@@ -208,23 +210,41 @@ export function createReceiptQuestionPackLoader(
   contentPackHash
 ) {
   return async (
-    /** @type {{ levelId: string, labyrinthNumber: number, issuedAt: string }} */ receipt
+    /** @type {{ levelId: string, labyrinthNumber: number, issuedAt: string }} */ receipt,
+    /** @type {unknown} */ actionLog
   ) => {
     const scope = {
       levelId: receipt.levelId,
       difficultyBand: getDifficultyBand(receipt.labyrinthNumber).id
     };
-    /** @type {Awaited<ReturnType<typeof questionBankStore.publishedQuestionRevisionsForScope>>} */
+    const named = new Set(
+      databaseQuestionRevisions(actionLog).map(
+        ({ questionId, version }) => `database:${questionId}:v${version}`
+      )
+    );
+    /** @type {NonNullable<Parameters<typeof createOfflineContentPack>[1]>} */
     let published = [];
-    try {
-      published = await questionBankStore.publishedQuestionRevisionsForScope({
-        ...scope,
-        publishedBefore: new Date(receipt.issuedAt).toISOString()
-      });
-    } catch {
-      // A database outage cannot make an unbound card authoritative. Bundled
-      // and Deck content stays available, and a missing exact revision fails
-      // the replay below as before.
+    if (named.size > 0) {
+      try {
+        published = (
+          await questionBankStore.publishedQuestionRevisionsForScope({
+            ...scope,
+            publishedBefore: new Date(receipt.issuedAt).toISOString()
+          })
+        ).filter(
+          (record) =>
+            "question" in record &&
+            record.levelId === scope.levelId &&
+            record.difficultyBand === scope.difficultyBand &&
+            named.has(String(record.question.reviewedRevisionId))
+        );
+      } catch (error) {
+        // An outage is retryable. It must never become a permanent rejection.
+        throw new TrustedReplayContentError(
+          "Database question revisions could not be loaded.",
+          { cause: error }
+        );
+      }
     }
     return createOfflineContentPack(contentPackHash, published, scope);
   };

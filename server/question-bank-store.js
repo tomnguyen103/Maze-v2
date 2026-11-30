@@ -110,10 +110,12 @@ export function createQuestionBankStore(pool) {
     },
 
     /**
-     * Loads the published revisions for one receipt's own scope, with no input
-     * from the action log. Per question it keeps the newest version published
-     * before the receipt was issued, so the replay sees the card the Explorer
-     * could have been served and a later edit cannot rewrite an earlier Run.
+     * Loads every version in one receipt's own scope that was published at or
+     * before the receipt was issued, with no input from the action log. Several
+     * versions of one card can qualify (a rollback re-publishes an older one),
+     * so the caller picks the exact revisions the Run played. A version
+     * published after issue never loads, so a later edit cannot rewrite an
+     * earlier Run.
      *
      * @param {{ levelId: string, difficultyBand: string, publishedBefore: string }} scope
      */
@@ -123,8 +125,7 @@ export function createQuestionBankStore(pool) {
       publishedBefore
     }) {
       const result = await pool.query(
-        `SELECT DISTINCT ON (q.id)
-                q.id, q.level_id, q.difficulty_band, q.question_ordinal,
+        `SELECT q.id, q.level_id, q.difficulty_band, q.question_ordinal,
                 v.version, v.content
          FROM questions q
          JOIN question_versions v
@@ -132,7 +133,7 @@ export function createQuestionBankStore(pool) {
           AND v.published_at IS NOT NULL
           AND v.published_at <= $3::timestamptz
          WHERE q.level_id = $1 AND q.difficulty_band = $2
-         ORDER BY q.id, v.version DESC`,
+         ORDER BY q.id, v.version`,
         [levelId, difficultyBand, publishedBefore]
       );
       return result.rows.map(publishedRevisionFromRow);

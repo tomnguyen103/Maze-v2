@@ -128,7 +128,7 @@ function compactReplayResult(result, questId) {
  *     labyrinthNumber: number,
  *     contentPackHash: string,
  *     issuedAt: string
- *   }) => Promise<{
+ *   }, actionLog: unknown) => Promise<{
  *     hash: string,
  *     questionForRevision: Parameters<
  *       typeof verifyOfflineRunReplay
@@ -380,7 +380,7 @@ export function createOfflineSubmissionService({
 
       // The pack comes from the stored receipt alone. The action log is the
       // client's claim, so none of its Question ids may choose what loads.
-      const pack = await contentPackFor(stored);
+      const pack = await contentPackFor(stored, submission.actionLog);
       if (!pack || pack.hash !== stored.contentPackHash) {
         return { status: "invalid", duplicate: false, reason: "content-pack" };
       }

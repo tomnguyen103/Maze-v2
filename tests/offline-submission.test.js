@@ -1,6 +1,9 @@
 import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { createOfflineSubmissionService } from "../server/offline-submission.js";
+import { createOfflineQuestionSequence } from "../server/offline-content-pack.js";
+import { TrustedReplayContentError } from "../server/run-replay.js";
+import { getPublishedLearningDeckOption } from "../src/questions/learning-deck-catalog.js";
 import {
   createOfflineReceiptSigner,
   createOfflineReceiptVerifier,
@@ -85,9 +88,11 @@ function winningOfflineRun() {
   return { log, pack };
 }
 
-function storedReceipt() {
+/** @param {Record<string, unknown>} [extra] */
+function storedReceipt(extra = {}) {
   const windows = offlineReceiptWindows(ISSUED_AT);
   return {
+    ...extra,
     runId: RUN_ID,
     playerId: "user_moss",
     questId: "quest_01MOSS123",
@@ -102,9 +107,11 @@ function storedReceipt() {
   };
 }
 
-function signedReceipt() {
+/** @param {Record<string, unknown>} [extra] */
+function signedReceipt(extra = {}) {
   return createOfflineReceiptSigner({ privateKey, keyId: "offline-test" }).issue(
     {
+      .../** @type {{}} */ (extra),
       runId: RUN_ID,
       playerId: "user_moss",
       questId: "quest_01MOSS123",
@@ -483,7 +490,7 @@ describe("Offline submission authority", () => {
     ).resolves.toMatchObject({ status: "accepted" });
   });
 
-  it("B-120: loads the content pack from the stored receipt, never from the action log", async () => {
+  it("B-120: scopes the content pack by the stored receipt; the log only names revisions", async () => {
     const contentPackFor = vi.fn(async () => ({
       hash: PACK_HASH,
       questionForRevision: () => null
@@ -501,10 +508,10 @@ describe("Offline submission authority", () => {
     await harness.service.submit(submission({ actionLog: foreign }));
 
     expect(contentPackFor).toHaveBeenCalledTimes(1);
-    const [stored, ...rest] = /** @type {unknown[]} */ (
+    const [stored, passedLog] = /** @type {unknown[]} */ (
       /** @type {unknown} */ (contentPackFor.mock.calls[0])
     );
-    expect(rest).toHaveLength(0);
+    expect(passedLog).toEqual(foreign);
     expect(stored).toMatchObject({
       runId: RUN_ID,
       levelId: DAILY_REPLAY_FIXTURE.levelId,
@@ -520,8 +527,11 @@ describe("Offline submission authority", () => {
       { publishedQuestionRevisionsForScope },
       PACK_HASH
     );
+    const named = {
+      actions: [{ questionRevisionId: "database:other-pack-question:v3" }]
+    };
 
-    const pack = await load(storedReceipt());
+    const pack = await load(storedReceipt(), named);
 
     expect(publishedQuestionRevisionsForScope).toHaveBeenCalledExactlyOnceWith({
       levelId: DAILY_REPLAY_FIXTURE.levelId,
@@ -529,6 +539,18 @@ describe("Offline submission authority", () => {
       publishedBefore: ISSUED_AT
     });
     expect(pack.hash).toBe(PACK_HASH);
+  });
+
+  it("B-120: the pack loader skips the store when the log names no database card", async () => {
+    const publishedQuestionRevisionsForScope = vi.fn(async () => []);
+    const load = createReceiptQuestionPackLoader(
+      { publishedQuestionRevisionsForScope },
+      PACK_HASH
+    );
+
+    await load(storedReceipt(), { actions: [{ questionRevisionId: "scout-foundation-0" }] });
+
+    expect(publishedQuestionRevisionsForScope).not.toHaveBeenCalled();
   });
 
   it("never puts detailed replay data into persistent storage", async () => {
@@ -652,5 +674,253 @@ describe("Offline replay uses the receipt-bound ruleset", () => {
         "classic-v1"
       ]
     ]);
+  });
+});
+
+describe("B-120: the replay pack follows the revisions the log names", () => {
+  const mixed = getPublishedLearningDeckOption("mixed-trail");
+  if (!mixed) {
+    throw new Error("The published Mixed Trail Deck is missing.");
+  }
+  const DECK = {
+    learningDeckId: mixed.deckId,
+    learningDeckRevision: mixed.revisionId,
+    initialQuestionOrdinal: 0,
+    initialUsedQuestionIds: /** @type {string[]} */ ([])
+  };
+  const SCOPE = {
+    levelId: DAILY_REPLAY_FIXTURE.levelId,
+    difficultyBand: getDifficultyBand(DAILY_REPLAY_FIXTURE.labyrinthNumber).id
+  };
+  const BEFORE_ISSUE = "2026-07-30T00:00:00.000Z";
+  const AFTER_ISSUE = "2026-08-01T00:00:00.000Z";
+
+  /**
+   * The client side: it plays the sequence its own pack gave it.
+   *
+   * @param {ReturnType<typeof dbRecord>[]} clientRecords
+   */
+  function deckRun(clientRecords) {
+    const sequence = createOfflineQuestionSequence(
+      { ...storedReceipt(), ...DECK },
+      clientRecords
+    );
+    if (!sequence) {
+      throw new Error("The Deck receipt has no trusted sequence.");
+    }
+    let run = createRun(DAILY_REPLAY_FIXTURE.seed, DAILY_REPLAY_CONFIG);
+    let log = createRunActionLogV2();
+    for (const entry of dailyWinningLog().actions) {
+      const deltaMs = entry.elapsedMs - Math.round(run.elapsedMs);
+      if (deltaMs > 0 && run.status === "active") {
+        run = applyAction(run, { type: "tick", deltaMs });
+      }
+      if (run.status === "challenge" && !run.challenge?.question) {
+        const question = sequence.next(run);
+        if (!question) {
+          throw new Error("The client sequence ran out of cards.");
+        }
+        run = applyAction(run, { type: "provide-question", question });
+      }
+      /** @type {Parameters<typeof applyAction>[1]} */
+      const action =
+        entry.type === "move"
+          ? { type: "move", direction: entry.direction }
+          : entry.type === "answer-question"
+            ? {
+                type: "answer-question",
+                answerId: String(run.challenge?.question?.answerId)
+              }
+            : { type: "pulse" };
+      const next = applyAction(run, action);
+      log = /** @type {typeof log} */ (
+        tryAppendRunActionV2(log, run, action, next)
+      );
+      run = next;
+    }
+    expect(run.status).toBe("won");
+    return log;
+  }
+
+  /** The first Warden card the bundled Mixed sequence serves. */
+  const bundledFirst = (() => {
+    const sequence = createOfflineQuestionSequence({
+      ...storedReceipt(),
+      ...DECK
+    });
+    const question = sequence?.next({
+      challenge: { wardenId: 0, attempt: 0, kind: "warden" }
+    });
+    if (!question) {
+      throw new Error("The bundled sequence has no first card.");
+    }
+    return question;
+  })();
+
+  /**
+   * @param {number} version
+   * @param {{ publishedAt?: string, levelId?: string }} [options]
+   */
+  function dbRecord(
+    version,
+    { publishedAt = BEFORE_ISSUE, levelId = SCOPE.levelId } = {}
+  ) {
+    return {
+      question: {
+        ...bundledFirst,
+        id: "overlay-card",
+        reviewedRevisionId: `database:overlay-card:v${version}`
+      },
+      levelId,
+      difficultyBand: bundledFirst.difficultyBand,
+      questionOrdinal: 0,
+      publishedAt
+    };
+  }
+
+  /**
+   * The same filter the SQL applies: receipt scope, published at or before issue.
+   *
+   * @param {ReturnType<typeof dbRecord>[]} rows
+   */
+  function faithfulStore(rows) {
+    return {
+      publishedQuestionRevisionsForScope: vi.fn(
+        async (
+          /** @type {{ levelId: string, difficultyBand: string, publishedBefore: string }} */ scope
+        ) =>
+          rows
+            .filter(
+              (row) =>
+                row.levelId === scope.levelId &&
+                row.difficultyBand === scope.difficultyBand &&
+                Date.parse(row.publishedAt) <= Date.parse(scope.publishedBefore)
+            )
+            .map((row) => ({
+                question: row.question,
+                levelId: row.levelId,
+                difficultyBand: row.difficultyBand,
+                questionOrdinal: row.questionOrdinal
+              }))
+      )
+    };
+  }
+
+  /**
+   * @param {Parameters<typeof createReceiptQuestionPackLoader>[0]} store
+   * @param {Record<string, unknown>} [overrides]
+   */
+  function deckService(store, overrides = {}) {
+    return service({
+      loadReceipt: async () => storedReceipt(DECK),
+      contentPackFor: createReceiptQuestionPackLoader(store, PACK_HASH),
+      ...overrides
+    });
+  }
+
+  /** @param {unknown} actionLog */
+  function deckSubmission(actionLog) {
+    return submission({ receipt: signedReceipt(DECK), actionLog });
+  }
+
+  it("fills the slot with the named in-scope database card", async () => {
+    const record = dbRecord(2);
+    const harness = deckService(faithfulStore([record]));
+
+    await expect(
+      harness.service.submit(deckSubmission(deckRun([record])))
+    ).resolves.toMatchObject({ status: "accepted" });
+  });
+
+  it("keeps the bundled card when the log names no database card", async () => {
+    const harness = deckService(faithfulStore([dbRecord(2)]));
+
+    await expect(
+      harness.service.submit(deckSubmission(deckRun([])))
+    ).resolves.toMatchObject({ status: "accepted" });
+  });
+
+  it("refuses a named revision outside the receipt scope or published after issue", async () => {
+    for (const row of [
+      dbRecord(2, { levelId: "maze-master" }),
+      dbRecord(2, { publishedAt: AFTER_ISSUE })
+    ]) {
+      const harness = deckService(faithfulStore([row]));
+
+      await expect(
+        harness.service.submit(deckSubmission(deckRun([dbRecord(2)])))
+      ).resolves.toMatchObject({ status: "rejected", reason: "replay" });
+      expect(harness.recordSubmission).toHaveBeenCalledWith(
+        expect.objectContaining({ accepted: false })
+      );
+    }
+  });
+
+  it("never loads a foreign-scope record, even when a lax store returns it", async () => {
+    const foreign = dbRecord(2, { levelId: "maze-master" });
+    const load = createReceiptQuestionPackLoader(
+      { publishedQuestionRevisionsForScope: async () => [foreign] },
+      PACK_HASH
+    );
+
+    const pack = await load(storedReceipt(DECK), deckRun([dbRecord(2)]));
+
+    expect(pack?.publishedQuestionRevisions).toEqual([]);
+    expect(pack?.questionForRevision("database:overlay-card:v2")).toBeNull();
+  });
+
+  it("serves the version live at issue after a rollback, not the newest published", async () => {
+    // v3 was published, then v2 was re-published, so both are published at or
+    // before issue. The Explorer was served v2 and the log names v2.
+    const v2 = dbRecord(2);
+    const v3 = dbRecord(3, { publishedAt: "2026-07-29T00:00:00.000Z" });
+    const harness = deckService(faithfulStore([v2, v3]));
+
+    await expect(
+      harness.service.submit(deckSubmission(deckRun([v2])))
+    ).resolves.toMatchObject({ status: "accepted" });
+  });
+
+  it("passes the action log to the pack loader", async () => {
+    const contentPackFor = vi.fn(async () => null);
+    const harness = deckService(faithfulStore([]), { contentPackFor });
+    const log = deckRun([]);
+
+    await harness.service.submit(deckSubmission(log));
+
+    expect(contentPackFor).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ runId: RUN_ID }),
+      log
+    );
+  });
+
+  it("answers a store outage with a retryable error and no ledger rejection", async () => {
+    const record = dbRecord(2);
+    const log = deckRun([record]);
+    let up = false;
+    const rows = faithfulStore([record]);
+    const store = {
+      publishedQuestionRevisionsForScope: vi.fn(
+        async (
+          /** @type {Parameters<typeof rows.publishedQuestionRevisionsForScope>[0]} */ scope
+        ) => {
+          if (!up) {
+            throw new Error("connection refused");
+          }
+          return rows.publishedQuestionRevisionsForScope(scope);
+        }
+      )
+    };
+    const harness = deckService(store);
+
+    await expect(
+      harness.service.submit(deckSubmission(log))
+    ).rejects.toBeInstanceOf(TrustedReplayContentError);
+    expect(harness.recordSubmission).not.toHaveBeenCalled();
+
+    up = true;
+    await expect(
+      harness.service.submit(deckSubmission(log))
+    ).resolves.toMatchObject({ status: "accepted" });
   });
 });

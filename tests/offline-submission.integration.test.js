@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Pool } from "pg";
 import { normalizeDatabaseConnectionString } from "../server/database.js";
 import { createOfflineSubmissionStore } from "../server/offline-submission-store.js";
+import { createQuestionBankStore } from "../server/question-bank-store.js";
+import { getBundledQuestion } from "../src/questions/question-bank.js";
 import { withTenantContext } from "../server/tenant-context.js";
 
 const databaseUrl = process.env.DATABASE_URL ?? "";
@@ -110,6 +112,72 @@ describe.runIf(runTenantIntegration)(
           `DELETE FROM players WHERE clerk_user_id = ANY($1)`,
           [[owner, peer]]
         );
+      }
+    });
+
+    it("loads every in-scope version published at or before issue, rollback included", async () => {
+      if (!runtimePool || !adminPool) throw new Error("Pools not initialized.");
+      const suffix = randomUUID().replaceAll("-", "");
+      const inScope = `b120-${suffix}-in`;
+      const otherLevel = `b120-${suffix}-lvl`;
+      const bundled = getBundledQuestion({
+        levelId: "bright-start",
+        seed: `B120-${suffix}`,
+        wardenId: 0,
+        labyrinthNumber: 1,
+        questionOrdinal: 0
+      });
+      const band = String(bundled.difficultyBand);
+      const content = (/** @type {string} */ id, /** @type {number} */ version) => ({
+        ...bundled,
+        id,
+        reviewedRevisionId: `database:${id}:v${version}`
+      });
+      const ordinal = 20_000 + Math.floor(Math.random() * 10_000);
+      try {
+        await adminPool.query(
+          `INSERT INTO questions (id, level_id, difficulty_band, question_ordinal)
+           VALUES ($1, 'bright-start', $3, $4), ($2, 'trail-scout', $3, $4)`,
+          [inScope, otherLevel, band, ordinal]
+        );
+        // v1 was live, v3 was published then demoted by a rollback to v2, and
+        // v4 is published after the receipt was issued.
+        for (const [id, version, status, publishedAt] of [
+          [inScope, 1, "draft", "2026-07-01T00:00:00Z"],
+          [inScope, 2, "published", "2026-07-10T00:00:00Z"],
+          [inScope, 3, "draft", "2026-07-05T00:00:00Z"],
+          [inScope, 4, "draft", "2026-09-01T00:00:00Z"],
+          [otherLevel, 1, "published", "2026-07-01T00:00:00Z"]
+        ]) {
+          await adminPool.query(
+            `INSERT INTO question_versions
+               (question_id, version, status, content, edited_by, published_at)
+             VALUES ($1, $2, $3, $4::jsonb, 'b120-test', $5::timestamptz)`,
+            [id, version, status, JSON.stringify(content(String(id), Number(version))), publishedAt]
+          );
+        }
+
+        const rows = await createQuestionBankStore(
+          runtimePool
+        ).publishedQuestionRevisionsForScope({
+          levelId: "bright-start",
+          difficultyBand: band,
+          publishedBefore: "2026-07-15T00:00:00.000Z"
+        });
+
+        expect(
+          rows
+            .map((row) => row.question.reviewedRevisionId)
+            .filter((id) => String(id).includes(suffix))
+        ).toEqual([
+          `database:${inScope}:v1`,
+          `database:${inScope}:v2`,
+          `database:${inScope}:v3`
+        ]);
+      } finally {
+        await adminPool.query(`DELETE FROM questions WHERE id = ANY($1)`, [
+          [inScope, otherLevel]
+        ]);
       }
     });
   }

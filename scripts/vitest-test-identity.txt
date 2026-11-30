@@ -1640,13 +1640,14 @@ tests/offline-practice-and-scrub.test.js > Offline sign-out cleanup uses the own
 tests/offline-practice-and-scrub.test.js > Offline sign-out cleanup warns before sign-out when an unverified result would be lost
 tests/offline-receipt-config-client.test.js > Offline receipt browser key configuration bundles only public P-256 keys and rejects duplicate ids
 tests/offline-receipt-config-client.test.js > Offline receipt browser key configuration rejects private key material before it can reach the browser verifier
+tests/offline-receipt-route.test.js > Offline Continuity receipt route #294: answers 400, not 503, when the grant's Labyrinth has no Region ruleset
 tests/offline-receipt-route.test.js > Offline Continuity receipt route #294: binds the revision derived from the Run Grant's Labyrinth Number
-tests/offline-receipt-route.test.js > Offline Continuity receipt route #294: derives the revision from the grant row, never from the request Labyrinth Number
 tests/offline-receipt-route.test.js > Offline Continuity receipt route #294: refuses a missing, retired, or wrong revision for Labyrinth 1 (echo-hush-v1)
 tests/offline-receipt-route.test.js > Offline Continuity receipt route #294: refuses a missing, retired, or wrong revision for Labyrinth 13 (tide-doors-v1)
 tests/offline-receipt-route.test.js > Offline Continuity receipt route #294: refuses a missing, retired, or wrong revision for Labyrinth 17 (warden-bells-v1)
 tests/offline-receipt-route.test.js > Offline Continuity receipt route #294: refuses a missing, retired, or wrong revision for Labyrinth 5 (windways-v2)
 tests/offline-receipt-route.test.js > Offline Continuity receipt route #294: refuses a missing, retired, or wrong revision for Labyrinth 9 (echo-bridges-v1)
+tests/offline-receipt-route.test.js > Offline Continuity receipt route #294: refuses a retired revision that the old request normalizer accepted for the grant's Region
 tests/offline-receipt-route.test.js > Offline Continuity receipt route B-30: applies the rate limit before it reads the body
 tests/offline-receipt-route.test.js > Offline Continuity receipt route B-30: authenticates before it reads the body
 tests/offline-receipt-route.test.js > Offline Continuity receipt route does not disclose a receipt to a second device on an idempotent retry
@@ -1680,9 +1681,18 @@ tests/offline-submission-route.test.js > Offline Continuity submission route sub
 tests/offline-submission-store.test.js > Offline submission store uses tenant-scoped migration functions and never stores an action log
 tests/offline-submission-store.test.js > findRejectedRun reads the Run's rejected rows under the Explorer tenant
 tests/offline-submission.integration.test.js > V2b rejected-Run ledger lookup on PostgreSQL finds a rejected Run under any key, only for its own Explorer [skip]
+tests/offline-submission.integration.test.js > V2b rejected-Run ledger lookup on PostgreSQL loads every in-scope version published at or before issue, rollback included [skip]
+tests/offline-submission.test.js > B-120: the replay pack follows the revisions the log names answers a store outage with a retryable error and no ledger rejection
+tests/offline-submission.test.js > B-120: the replay pack follows the revisions the log names fills the slot with the named in-scope database card
+tests/offline-submission.test.js > B-120: the replay pack follows the revisions the log names keeps the bundled card when the log names no database card
+tests/offline-submission.test.js > B-120: the replay pack follows the revisions the log names never loads a foreign-scope record, even when a lax store returns it
+tests/offline-submission.test.js > B-120: the replay pack follows the revisions the log names passes the action log to the pack loader
+tests/offline-submission.test.js > B-120: the replay pack follows the revisions the log names refuses a named revision outside the receipt scope or published after issue
+tests/offline-submission.test.js > B-120: the replay pack follows the revisions the log names serves the version live at issue after a rollback, not the newest published
 tests/offline-submission.test.js > Offline replay uses the receipt-bound ruleset passes the stored ruleset revision into the engine configuration
-tests/offline-submission.test.js > Offline submission authority B-120: loads the content pack from the stored receipt, never from the action log
+tests/offline-submission.test.js > Offline submission authority B-120: scopes the content pack by the stored receipt; the log only names revisions
 tests/offline-submission.test.js > Offline submission authority B-120: the pack loader asks the store for the receipt's own scope and time only
+tests/offline-submission.test.js > Offline submission authority B-120: the pack loader skips the store when the log names no database card
 tests/offline-submission.test.js > Offline submission authority B-28: accepts a submission inside the 48-hour grace after day seven
 tests/offline-submission.test.js > Offline submission authority B-28: accepts a terminalAt exactly at playExpiresAt
 tests/offline-submission.test.js > Offline submission authority B-28: refuses a submission after terminalAt plus the 48-hour grace
