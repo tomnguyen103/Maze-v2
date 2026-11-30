@@ -43,6 +43,11 @@ export default defineConfig(({ mode }) => {
       sourcemap: true,
       rolldownOptions: {
         output: {
+          // The main chunk holds over 100 hashed file names. Seven hash characters
+          // (the bundler minimum for this chunk count, default 8) save about 105 B gzip in the game row.
+          chunkFileNames: "assets/[name]-[hash:7].js",
+          entryFileNames: "assets/[name]-[hash:7].js",
+          assetFileNames: "assets/[name]-[hash:7][extname]",
           // Twelve chunks were byte-identical duplicates of six modules,
           // ~19.4 KB gzip of the same code downloaded more than once. These
           // are imported from several dynamic entry points, so the bundler
