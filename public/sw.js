@@ -304,17 +304,9 @@ function fetchFromPinnedVersion(request, state) {
   if (!version) {
     return fetch(request);
   }
-  if (request.mode === "navigate") {
-    // A page comes from the network while it answers, so a pin never holds a player on an old build.
-    // The app serves one page for every query, so the pinned "/play" answers "/play?seed=…" offline.
-    return fetch(request).catch(() =>
-      caches
-        .open(cacheName(version, PUBLIC_SCOPED))
-        .then((cache) => cache.match(request, { ignoreVary: true, ignoreSearch: true }))
-        .then((hit) => hit ?? Response.error())
-    );
-  }
-  const matchOptions = { ignoreVary: true };
+  // The app serves one page for every query, so the pinned "/play" answers "/play?seed=…".
+  // ADR 0036: the pinned page serves the non-terminal Run, online too, so it loads its pinned chunks.
+  const matchOptions = { ignoreVary: true, ignoreSearch: request.mode === "navigate" };
   const accountScope = selected?.accountScope ?? null;
   return (accountScope
     ? caches.open(cacheName(version, ACCOUNT_SCOPED, accountScope))
