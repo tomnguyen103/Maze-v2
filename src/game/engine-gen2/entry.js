@@ -1,4 +1,4 @@
-import { DEFAULT_CONFIG } from "./game-session.js";
+import { DEFAULT_CONFIG, applyAction as applyCoreAction } from "./game-session.js";
 import { successorConfigRow } from "./config-rows.js";
 import { generateRun } from "./generator.js";
 import { LABEL_BY_FAMILY, successorRules } from "./successor-rules.js";
@@ -40,4 +40,18 @@ export function createRun(requestedSeed, input = {}) {
     ruleset: { ...ruleset, label: ruleset.label ?? LABEL_BY_FAMILY[successorRules(revision).twist] },
     ...row
   });
+}
+
+/**
+ * The core restart reads the marks of the Run, and this wrapper puts them back
+ * on the new Run, so a restart keeps the retry number and the fallback.
+ *
+ * @param {import("./game-session.js").GameRun} run
+ * @param {import("./game-session.js").GameAction} action
+ */
+export function applyAction(run, action) {
+  const next = applyCoreAction(run, action);
+  return action.type === "restart"
+    ? { ...next, ...(run.attempt ? { attempt: run.attempt } : {}), ...(run.fallback ? { fallback: run.fallback } : {}) }
+    : next;
 }

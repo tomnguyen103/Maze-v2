@@ -37,6 +37,9 @@ export const budgets = [
   { label: "renderer", prefix: "canvas-renderer-", suffix: ".js", maxKb: 6.25 },
   // The generation 2 engine body, sized by the rebuild plan §4 (7 KB row).
   { label: "generation 2 engine", prefix: "engine-gen2-", suffix: ".js", maxKb: 7 },
+  // The generation 2 generator (entry, validator, fallback, config rows) loads with the
+  // engine and stays out of `largerOf`. Limit: the E0e first measure plus 10 percent.
+  { label: "generation 2 generator", prefix: "gen2-generator-", suffix: ".js", maxKb: 1.24 },
   // Every shared chunk a Quest, Daily, or demo Run requests before data-game-ready,
   // read from the request record in tests/e2e/production-smoke.spec.js. Clerk and
   // the post-ready chunks stay out, except that the `lantern-journal-` and
