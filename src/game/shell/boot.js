@@ -66,7 +66,12 @@ import {
   bindOfflineDeps,
   clearActiveRunRecoveryForIdentityChange
 } from "./offline.js";
-import { initPlayerController, learningDeckForNewQuest, playerController } from "./player.js";
+import {
+  initPlayerController,
+  learningDeckForNewQuest,
+  playerController,
+  readRunAccessConfig
+} from "./player.js";
 import { bindQuestSyncHandlers } from "./quest-sync-bridge.js";
 import {
   bindRunLoopDeps,
@@ -150,6 +155,9 @@ async function boot(now = () => 0) {
         );
   shellState.currentLevel = getQuestLevel(shellState.questProgress.levelId);
   shellState.currentLabyrinthNumber = shellState.questProgress.labyrinthNumber;
+  // The current Offer decides the admitted revision, so the read comes first.
+  // A failed read keeps the remembered Offer state.
+  await readRunAccessConfig();
   const initialRuleset =
     shellState.activeRunLocator
       ? normalizeRunRuleset(

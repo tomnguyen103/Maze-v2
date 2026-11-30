@@ -21,7 +21,7 @@ import { readRequired, shellState } from "./state.js";
  */
 const dailyHandlers = {
   togglePause: () => {},
-  startRun: async () => {}
+  startRun: async () => false
 };
 
 /** @param {typeof dailyHandlers} handlers */

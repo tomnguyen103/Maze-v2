@@ -14,7 +14,7 @@ import {
   markGuestDemoPendingAuthentication
 } from "../demo-access.js";
 import { markFirstLightSeen } from "../first-light.js";
-import { applyAction, createRun, loadEngineForRevision } from "../engine-handle.js";
+import { applyAction, createRun } from "../engine-handle.js";
 import { SUCCESSOR_BY_REVISION } from "../engine-gen2/successor-revisions.js";
 import { ensureEngineOrShowNotice, ensureNewRunEngine } from "./engine-load.js";
 import { createMotionPlayer } from "../motion-player.js";
@@ -32,7 +32,6 @@ import {
   admitNewRunRuleset,
   currentRunRuleset,
   dailyRunRuleset,
-  newRunRuleset,
   normalizeRunRuleset
 } from "../run-ruleset.js";
 import { GUEST_REPLAY_OWNER_ID, saveRunRecord } from "../storage.js";
@@ -126,10 +125,25 @@ function questIIStoryletFor(labyrinthNumber) {
  * @param {import("./daily-shell.js").DailyContract | null} [daily]
  * @param {ReturnType<typeof createRun> | null} [recoveredRun]
  * @param {string[]} [extraAnnouncements]
+ * @returns {Promise<boolean>} false when the engine did not load and no Run started
  */
 async function startRun(locator, daily = null, recoveredRun = null, extraAnnouncements = []) {
   if (!daily) {
     await loadRegionTheme();
+  }
+  const ruleset = daily
+    ? dailyRunRuleset(locator.labyrinthNumber, daily.version)
+    : normalizeRunRuleset(
+        rulesetIdentityFromLocator(locator),
+        locator.labyrinthNumber
+      );
+  if (!ruleset) {
+    throw new Error("Run ruleset identity is invalid.");
+  }
+  // The engine of this Run's revision loads before any Run or Daily state changes.
+  // A failed load shows the retry notice and starts no Run.
+  if (!(await ensureEngineOrShowNotice(ruleset.revision))) {
+    return false;
   }
   shellState.activeFirstLight = false;
   shellState.offlineContinuityActive = false;
@@ -140,17 +154,6 @@ async function startRun(locator, daily = null, recoveredRun = null, extraAnnounc
   shellState.completedQuestIdle = false;
   shellState.currentLevel = getQuestLevel(locator.levelId);
   shellState.currentLabyrinthNumber = locator.labyrinthNumber;
-  const ruleset = daily
-    ? dailyRunRuleset(shellState.currentLabyrinthNumber, daily.version)
-    : normalizeRunRuleset(
-        rulesetIdentityFromLocator(locator),
-        shellState.currentLabyrinthNumber
-      );
-  if (!ruleset) {
-    throw new Error("Run ruleset identity is invalid.");
-  }
-  // The engine of this Run's revision is loaded before any Run state is built.
-  await loadEngineForRevision(ruleset.revision);
   shellState.run =
     recoveredRun ??
     createRun(
@@ -220,7 +223,7 @@ async function startRun(locator, daily = null, recoveredRun = null, extraAnnounc
   if (recoveredRun) {
     announce("Campfire checkpoint found. Choose Continue Run or Restart Run.");
     showEvent("Campfire checkpoint found. The Run remains paused.");
-    return;
+    return true;
   }
   canvas.focus({ preventScroll: true });
   const announcements = [
@@ -254,6 +257,7 @@ async function startRun(locator, daily = null, recoveredRun = null, extraAnnounc
     announce(combinedAnnouncement);
   }
   scheduleTick();
+  return true;
 }
 
 let freshStartToken = 0;
@@ -295,6 +299,9 @@ async function startFreshRun(replaceRunIdentity = false) {
     if (ruleset && !(await ensureEngineOrShowNotice(ruleset.revision))) {
       return false;
     }
+    if (start !== freshStartToken) {
+      return false;
+    }
     locator = {
       ...withRunAccessId(
         replaceRunIdentity || upgrade
@@ -313,17 +320,17 @@ async function startFreshRun(replaceRunIdentity = false) {
       questId
     };
   } else {
-    if (!(await ensureNewRunEngine(labyrinthNumber))) {
+    const selected = await ensureNewRunEngine(labyrinthNumber);
+    if (!selected || start !== freshStartToken) {
       return false;
     }
-    locator = { ...createFreshLocator(levelId, labyrinthNumber), questId };
+    locator = { ...createFreshLocator(levelId, labyrinthNumber, selected), questId };
   }
   if (!(await runLoopDeps.authorizeRunLocator(locator))) {
     return false;
   }
   await beginActiveRunRecovery(locator);
-  await startRun(locator);
-  return true;
+  return startRun(locator);
 }
 
 /**
@@ -359,7 +366,7 @@ async function startSharedRun(
     own ? runId : undefined,
     SUCCESSOR_BY_REVISION
   );
-  if (!(await ensureEngineOrShowNotice(ruleset.revision))) {
+  if (!(await ensureEngineOrShowNotice(ruleset.revision)) || start !== freshStartToken) {
     return false;
   }
   showAdjustedNotice ||= adjusted;
@@ -426,7 +433,9 @@ async function startSharedRun(
       "Echo Postcard opened. This is normal play from a seed-only invitation."
     );
   }
-  await startRun(locator, null, recoveredRun, recoveredRun ? [] : notices);
+  if (!(await startRun(locator, null, recoveredRun, recoveredRun ? [] : notices))) {
+    return false;
+  }
   if (recoveredRun) {
     await openCampfireResume();
     const combinedRecovered = notices.join(" ");
@@ -450,10 +459,13 @@ async function startSharedRun(
   return true;
 }
 
-/** @param {string} levelId @param {number} labyrinthNumber */
-function createFreshLocator(levelId, labyrinthNumber) {
+/**
+ * @param {string} levelId
+ * @param {number} labyrinthNumber
+ * @param {ReturnType<typeof import("../run-ruleset.js").newRunRuleset>} ruleset the ruleset whose engine the caller loaded
+ */
+function createFreshLocator(levelId, labyrinthNumber, ruleset) {
   const level = getQuestLevel(levelId);
-  const ruleset = newRunRuleset(labyrinthNumber, SUCCESSOR_BY_REVISION);
   const config = {
     ...getLabyrinthConfig(levelId, labyrinthNumber),
     ruleset
@@ -920,7 +932,10 @@ function persistTerminalOutcome() {
         return /** @type {const} */ ({ kind: "stale", run: currentRun, won });
       }
       if (won) {
-        await saveNextBoundaryLocator();
+        // The next-Run engine preload must not delay the result card.
+        Promise.resolve(saveNextBoundaryLocator()).catch((error) => {
+          console.error("Echo Maze could not save the next Run locator.", error);
+        });
       }
     }
     window.history.replaceState({}, "", "/play");

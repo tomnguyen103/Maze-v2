@@ -2649,6 +2649,7 @@ tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and ac
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts does not resume paused Run from #level-dialog when another modal dialog stays open and falls back to canvas focus (C1 follow-up)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts ignores settled earlier Challenge fetches after Escape -> Retry challenge with the same key and guards activeDaily post-await (Round 1)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts lets Escape cancel an unanswered Challenge during Retry question and ignores late post-await fetch resolutions (C1 follow-up)
+tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts persistTerminalOutcome does not wait for the next-Run engine preload
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts retries loading active-run-recovery after an import rejection (B-74) and surfaces limit reason warnings cleanly (B-75)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts rolls back !previousLocator on denied admission, avoids overwriting mid-await locator/auth changes, and gives feedback on freeRunsRemaining === 1 chunk failure (B-03)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts still submits full actionLogV2 to /api/scores when Campfire Resume hits QuotaExceededError and surfaces refusal notices (V1 PR 3)
@@ -2666,9 +2667,13 @@ tests/shell-successor-engine-load.test.js > Restart and Retry admission (N-07) k
 tests/shell-successor-engine-load.test.js > Restart and Retry admission (N-07) keeps a stored successor under a new Run ID while Offer is on
 tests/shell-successor-engine-load.test.js > Restart and Retry admission (N-07) moves a stored successor to generation 1 under a new Run ID while Offer is off
 tests/shell-successor-engine-load.test.js > successor engine load before createRun ensureNewRunEngine loads the successor before startFreshRun builds the fresh Run
+tests/shell-successor-engine-load.test.js > successor engine load before createRun saveNextBoundaryLocator keeps the locator of a newer Run that replaced the finished Run
 tests/shell-successor-engine-load.test.js > successor engine load before createRun saveNextBoundaryLocator loads the engine of the next Run
+tests/shell-successor-engine-load.test.js > successor engine load before createRun startFreshRun builds the locator on the revision whose engine it loaded
+tests/shell-successor-engine-load.test.js > successor engine load before createRun startFreshRun drops an older start that finishes its engine load after a newer start
 tests/shell-successor-engine-load.test.js > successor engine load before createRun startRun loads classic-v2 for a version 2 Daily
 tests/shell-successor-engine-load.test.js > successor engine load before createRun startRun loads the successor revision
+tests/shell-successor-engine-load.test.js > successor engine load before createRun startRun starts no Run and keeps Run state when the engine load fails
 tests/shell-successor-engine-load.test.js > successor engine load before createRun startSharedRun loads the successor of the share link
 tests/storage.test.js > best run storage ignores malformed stored data
 tests/storage.test.js > best run storage keeps the faster completed passage
@@ -2720,6 +2725,7 @@ tests/successor-engine-join.test.js > E0c (g) generation 2 entry rules row names
 tests/successor-engine-join.test.js > E0c (g) server replay of a successor Run replays a Daily log on generation 2 to the generation 1 result
 tests/successor-engine-join.test.js > E0c (g) server replay of a successor Run replays an offline log on generation 2 to the generation 1 result
 tests/successor-join-guards.test.js > successor join guards boot guards the share link ruleset before the engine preload
+tests/successor-join-guards.test.js > successor join guards boot reads the Offer before it admits a share link on a device with no cached config
 tests/successor-join-guards.test.js > successor join guards startRecordedLabyrinth shows no notice when the admission is refused
 tests/successor-join-guards.test.js > successor join guards startRecordedLabyrinth starts generation 1 and tells the player after the Run starts when Offer is off
 tests/successor-join-guards.test.js > successor join guards startRecordedLabyrinth starts no Run when the engine does not load

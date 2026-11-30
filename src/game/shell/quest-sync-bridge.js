@@ -234,19 +234,23 @@ function loadQuestContinuityController(loadKind = "initial") {
 }
 
 async function saveNextBoundaryLocator() {
+  const finishedRun = shellState.run;
+  const { complete, levelId, labyrinthNumber } = shellState.questProgress;
   // The next Run may use another engine generation than the finished Run.
-  if (!shellState.questProgress.complete && !(await ensureNewRunEngine(shellState.questProgress.labyrinthNumber))) {
+  const ruleset = complete ? null : await ensureNewRunEngine(labyrinthNumber);
+  if (!complete && !ruleset) {
     return;
   }
-  shellState.activeRunLocator = shellState.questProgress.complete
-    ? null
-    : saveActiveRunLocator(
-        questSyncHandlers.createFreshLocator(
-          shellState.questProgress.levelId,
-          shellState.questProgress.labyrinthNumber
-        )
-      );
-  if (shellState.questProgress.complete) {
+  // A newer Run replaced the finished Run during the engine load. Keep its locator.
+  if (shellState.run !== finishedRun) {
+    return;
+  }
+  shellState.activeRunLocator = ruleset
+    ? saveActiveRunLocator(
+        questSyncHandlers.createFreshLocator(levelId, labyrinthNumber, ruleset)
+      )
+    : null;
+  if (complete) {
     clearActiveRunLocator();
   }
 }

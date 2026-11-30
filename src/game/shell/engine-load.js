@@ -35,10 +35,12 @@ export async function ensureEngineOrShowNotice(revision, reload = () => globalTh
 
 /**
  * Loads the engine of the revision that a new Run of this Labyrinth starts on.
- * A caller awaits it before `createFreshLocator`, which builds a Run.
+ * A caller passes the returned ruleset to `createFreshLocator`, which builds a Run.
  *
  * @param {number} labyrinthNumber
+ * @returns {Promise<ReturnType<typeof newRunRuleset> | null>} the selected ruleset, or null when the engine did not load
  */
-export function ensureNewRunEngine(labyrinthNumber) {
-  return ensureEngineOrShowNotice(newRunRuleset(labyrinthNumber, SUCCESSOR_BY_REVISION).revision);
+export async function ensureNewRunEngine(labyrinthNumber) {
+  const ruleset = newRunRuleset(labyrinthNumber, SUCCESSOR_BY_REVISION);
+  return (await ensureEngineOrShowNotice(ruleset.revision)) ? ruleset : null;
 }

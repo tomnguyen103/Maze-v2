@@ -36,7 +36,7 @@ const DAILY_COPY_MESSAGES = {
  *   openDialog: (dialog: HTMLDialogElement) => void,
  *   togglePause: () => void,
  *   updateInterface: () => void,
- *   startRun: (locator: any, daily: DailyContract) => Promise<void> | void,
+ *   startRun: (locator: any, daily: DailyContract) => Promise<boolean | void> | void,
  *   returnToQuest: () => void,
  *   announce: (message: string) => void,
  *   announceCopyResult: (

@@ -18,8 +18,17 @@ afterEach(() => {
   forgetRunAccessConfig();
   vi.doUnmock("../src/game/shell/engine-load.js");
   vi.doUnmock("../src/game/shell/elements.js");
+  vi.unstubAllGlobals();
   vi.resetModules();
 });
+
+/** The server answers the public Offer config with this generation. @param {1 | 2} gen */
+function stubConfigFetch(gen) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(JSON.stringify(offer(gen)), { status: 200 }))
+  );
+}
 
 /** @param {{ authorized?: boolean }} [options] */
 async function pickerHarness({ authorized = true } = {}) {
@@ -110,9 +119,10 @@ describe("successor join guards", () => {
     expect(h.startRun).not.toHaveBeenCalled();
   });
 
-  it("boot guards the share link ruleset before the engine preload", async () => {
+  /** @param {1 | 2} serverGen */
+  async function bootShareLink(serverGen) {
     vi.resetModules();
-    rememberRunAccessConfig(offer(1));
+    stubConfigFetch(serverGen);
     const ensureEngine = vi.fn(async () => false);
     vi.doMock("../src/game/shell/elements.js", () => ({
       elements: new Proxy({}, { get: () => ({ addEventListener: () => {} }) }),
@@ -135,6 +145,16 @@ describe("successor join guards", () => {
     const { boot } = await import("../src/game/shell/boot.js");
 
     await boot();
+    return { ensureEngine, gen1, successorRevision };
+  }
+
+  it("boot guards the share link ruleset before the engine preload", async () => {
+    const { ensureEngine, gen1 } = await bootShareLink(1);
     expect(ensureEngine).toHaveBeenCalledWith(gen1.revision);
+  });
+
+  it("boot reads the Offer before it admits a share link on a device with no cached config", async () => {
+    const { ensureEngine, successorRevision } = await bootShareLink(2);
+    expect(ensureEngine).toHaveBeenCalledWith(successorRevision);
   });
 });

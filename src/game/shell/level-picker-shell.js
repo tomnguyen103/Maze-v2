@@ -47,11 +47,11 @@ const DEFAULT_PRACTICE_INTENTION = "explore";
  *   authorizeRunLocator: (locator: any) => Promise<boolean>,
  *   readRunAccessConfig: () => Promise<unknown>,
  *   ensureEngine: (revision: string) => Promise<boolean>,
- *   createFreshLocator: (levelId: string, labyrinthNumber: number) => any,
+ *   createFreshLocator: (levelId: string, labyrinthNumber: number, ruleset: ReturnType<typeof newRunRuleset>) => any,
  *   createRunAccessId: () => string,
  *   withRunAccessId: typeof import("../run-access.js").withRunAccessId,
  *   beginActiveRunRecovery: (locator: any) => Promise<void>,
- *   startRun: (locator: any) => Promise<void>,
+ *   startRun: (locator: any) => Promise<boolean | void>,
  *   loadQuestContinuityController: (kind?: "initial" | "new-quest" | "terminal" | "online") => Promise<any>,
  *   openDialog: (dialog: HTMLDialogElement) => void,
  *   closeDialogs: (...dialogs: HTMLDialogElement[]) => void,
@@ -311,7 +311,8 @@ export function createLevelPickerShell(deps) {
       : {
           ...createFreshLocator(
             nextProgress.levelId,
-            nextProgress.labyrinthNumber
+            nextProgress.labyrinthNumber,
+            ruleset
           ),
           questId: nextProgress.questId
         };
@@ -331,7 +332,9 @@ export function createLevelPickerShell(deps) {
     setCurrentLabyrinthNumber(savedProgress.labyrinthNumber);
     window.history.replaceState({}, "", "/play");
     await beginActiveRunRecovery(locator);
-    await startRun(locator);
+    if ((await startRun(locator)) === false) {
+      return false;
+    }
     if (!questSave.saved) {
       warnStorageSaveFailed?.(questSave.reason, "Quest progress");
     }
@@ -399,7 +402,9 @@ export function createLevelPickerShell(deps) {
     );
     window.history.replaceState({}, "", "/play");
     await beginActiveRunRecovery(locator);
-    await startRun(locator);
+    if ((await startRun(locator)) === false) {
+      return false;
+    }
     if (adjusted) {
       const notice = "This Labyrinth starts on the current rules.";
       showEvent?.(notice);
