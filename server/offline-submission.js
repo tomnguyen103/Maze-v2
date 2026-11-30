@@ -329,6 +329,9 @@ export function createOfflineSubmissionService({
       // Play authority bounds when the Run finished, not when it arrives. A
       // Run that ends on the last play day stays submittable through the
       // terminal grace, capped by the receipt's own submission window.
+      // A Run that ends exactly at playExpiresAt is accepted (terminalAt equal
+      // to the cap passes). offlinePlayAuthorityOpen closes at that same
+      // instant, because it gates new play, not a Run that already ended.
       if (terminalAt.getTime() > Date.parse(stored.playExpiresAt)) {
         return { status: "expired", duplicate: false, reason: "play" };
       }

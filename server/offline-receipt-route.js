@@ -103,7 +103,14 @@ async function readReceiptRequest(request) {
  * @param {number} grantLabyrinthNumber
  */
 function derivedRulesetRevision(requested, grantLabyrinthNumber) {
-  const revision = getQuestRunRuleset(grantLabyrinthNumber).revision;
+  /** @type {string} */
+  let revision;
+  try {
+    revision = getQuestRunRuleset(grantLabyrinthNumber).revision;
+  } catch {
+    // A Labyrinth with no Atlas Region ruleset is a bad request, not an outage.
+    throw new RunAccessInputError("Ruleset revision is invalid.");
+  }
   if (requested !== revision) {
     throw new RunAccessInputError("Ruleset revision is invalid.");
   }

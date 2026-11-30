@@ -97,12 +97,13 @@ const DEFAULT_QUEST_PROGRESS = {
   usedQuestionIds: []
 };
 
-/** @param {{ grant?: typeof RUN | null, userId?: string | null, questProgress?: QuestProgress | null, rateLimit?: import("../server/rate-limit-request.js").RateLimit }} [options] */
+/** @param {{ grant?: typeof RUN | null, userId?: string | null, questProgress?: QuestProgress | null, rateLimit?: import("../server/rate-limit-request.js").RateLimit, createHandler?: typeof createOfflineReceiptHandler }} [options] */
 function createHarness({
   grant = RUN,
   userId = "user_01MOSS",
   questProgress = DEFAULT_QUEST_PROGRESS,
-  rateLimit = undefined
+  rateLimit = undefined,
+  createHandler = createOfflineReceiptHandler
 } = {}) {
   const pair = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
   const signer = createOfflineReceiptSigner({
@@ -122,7 +123,7 @@ function createHarness({
     }
   );
   const readReceipt = vi.fn(async () => stored);
-  const handler = createOfflineReceiptHandler({
+  const handler = createHandler({
     getUserId: async () => userId,
     ...(rateLimit ? { rateLimit } : {}),
     getRunGrant: vi.fn(async () => grant),
@@ -231,23 +232,47 @@ describe("Offline Continuity receipt route", () => {
     });
   }
 
-  it("#294: derives the revision from the grant row, never from the request Labyrinth Number", async () => {
-    const harness = createHarness({
-      grant: { ...RUN, labyrinthNumber: 5 },
-      questProgress: { ...DEFAULT_QUEST_PROGRESS, labyrinthNumber: 5 }
-    });
-    const result = response();
-    await harness.handler(
-      request({
-        ...RUN,
-        labyrinthNumber: 4,
-        rulesetRevision: "echo-hush-v1",
-        deviceInstallationNonce: "installation_nonce_01MOSS"
-      }),
-      result.output
+  it("#294: refuses a retired revision that the old request normalizer accepted for the grant's Region", async () => {
+    // `windways-v1` normalizes for the Developing Region, so a route that took
+    // the revision from the request would bind it. The grant-derived revision
+    // is `windways-v2`.
+    const retired = await issueFor(5, { rulesetRevision: "windways-v1" });
+    expect(retired.result.output.statusCode).toBe(400);
+    expect(retired.harness.issueReceipt).not.toHaveBeenCalled();
+
+    const current = await issueFor(5, { rulesetRevision: "windways-v2" });
+    expect(current.result.output.statusCode).toBe(201);
+    expect(current.harness.issueReceipt.mock.calls[0][0].rulesetRevision).toBe(
+      "windways-v2"
     );
-    expect(result.output.statusCode).toBe(409);
-    expect(harness.issueReceipt).not.toHaveBeenCalled();
+  });
+
+  it("#294: answers 400, not 503, when the grant's Labyrinth has no Region ruleset", async () => {
+    vi.resetModules();
+    vi.doMock("../src/game/run-ruleset.js", () => ({
+      getQuestRunRuleset: () => {
+        throw new Error("Atlas Region ruleset is unavailable.");
+      }
+    }));
+    try {
+      const { createOfflineReceiptHandler: createHandler } = await import(
+        "../server/offline-receipt-route.js"
+      );
+      const { handler, issueReceipt } = createHarness({ createHandler });
+      const result = response();
+      await handler(
+        request({
+          ...RUN,
+          deviceInstallationNonce: "installation_nonce_01MOSS"
+        }),
+        result.output
+      );
+      expect(result.output.statusCode).toBe(400);
+      expect(issueReceipt).not.toHaveBeenCalled();
+    } finally {
+      vi.doUnmock("../src/game/run-ruleset.js");
+      vi.resetModules();
+    }
   });
 
   it("B-30: authenticates before it reads the body", async () => {
