@@ -2661,6 +2661,7 @@ tests/shell-p3-audio-copy-atlas.test.js > P3 Shell fixes: audio, copy parity, At
 tests/shell-p3-audio-copy-atlas.test.js > P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focus preserves original Atlas opener when returning from Workshop (B-71)
 tests/shell-state.test.js > shellState US-01.1 keeps zero top-level let bindings in src/main.js
 tests/shell-state.test.js > shellState US-01.2 readRequired throws on null or undefined and returns set or falsy valid values
+tests/shell-successor-engine-load.test.js > Restart and Retry admission (N-07) keeps Classic Rules when a stored classic-v2 Run restarts while Offer is off
 tests/shell-successor-engine-load.test.js > Restart and Retry admission (N-07) keeps a stored successor and its Run ID on a plain resume while Offer is off
 tests/shell-successor-engine-load.test.js > Restart and Retry admission (N-07) keeps a stored successor under a new Run ID while Offer is on
 tests/shell-successor-engine-load.test.js > Restart and Retry admission (N-07) moves a stored successor to generation 1 under a new Run ID while Offer is off

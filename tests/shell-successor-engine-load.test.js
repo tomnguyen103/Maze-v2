@@ -171,6 +171,15 @@ describe("Restart and Retry admission (N-07)", () => {
     expect(h.loaded()).toEqual([GEN1]);
   });
 
+  it("keeps Classic Rules when a stored classic-v2 Run restarts while Offer is off", async () => {
+    const h = await harness(1);
+    h.shellState.activeRunLocator = /** @type {any} */ (storedLocator("classic-v2"));
+    await h.runLoop.startFreshRun(true);
+    const [locator] = h.authorizeRunLocator.mock.calls[0];
+    expect(locator.rulesetRevision).toBe("classic-v1");
+    expect(h.loaded()).toEqual(["classic-v1"]);
+  });
+
   it("keeps a stored successor under a new Run ID while Offer is on", async () => {
     const h = await harness(2);
     h.shellState.activeRunLocator = /** @type {any} */ (storedLocator(GEN2));
