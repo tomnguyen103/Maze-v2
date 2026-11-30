@@ -2,7 +2,6 @@ import { readFileSync, readdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { expectGameReady } from "./game-ready.js";
 import { buildOfflineAssetPackage } from "../../scripts/sync-offline-assets.mjs";
-import { RUN_START_ROWS, isChunkHeldByRow } from "../../scripts/check-bundle-budget.mjs";
 const ENGINE_PATTERN = "**/assets/game-session-*.js";
 const PLAY_URL = "/play?seed=ENGINE-LAZY-1&level=trail-scout";
 
@@ -101,15 +100,12 @@ test("US-01.6 Continue Offline loads the lazy engine chunk from the pinned packa
 
   await expect(page.locator("#seed-value")).toHaveText("ENGINE-LAZY-1");
   await expect(page.locator("#engine-notice")).toBeHidden();
-  // Every packaged asset and every Run start chunk loads offline. Other lazy chunks (Clerk, Run recovery) may fail.
-  const packaged = new Set(assetPackage.assets.map((asset) => asset.url));
+  // Every build asset loads offline. Clerk is the one exception: sign-in needs the network.
   const failedAssets = failed
     .map((url) => new URL(url).pathname)
     .filter(
       (pathname) =>
-        packaged.has(pathname) ||
-        (pathname.startsWith("/assets/") &&
-          isChunkHeldByRow(pathname.slice("/assets/".length), RUN_START_ROWS)),
+        pathname.startsWith("/assets/") && !pathname.startsWith("/assets/clerk-"),
     );
   expect(failedAssets).toEqual([]);
   expect(engineResponses.length).toBeGreaterThan(0);

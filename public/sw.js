@@ -299,13 +299,22 @@ worker.addEventListener("fetch", (event) => {
  * @param {WorkerState} state
  */
 function fetchFromPinnedVersion(request, state) {
-  // The app serves one page for every query, so a pinned "/play" answers "/play?seed=…".
-  const matchOptions = { ignoreVary: true, ignoreSearch: request.mode === "navigate" };
   const selected = versionForRequest(state);
   const version = selected?.version;
   if (!version) {
     return fetch(request);
   }
+  if (request.mode === "navigate") {
+    // A page comes from the network while it answers, so a pin never holds a player on an old build.
+    // The app serves one page for every query, so the pinned "/play" answers "/play?seed=…" offline.
+    return fetch(request).catch(() =>
+      caches
+        .open(cacheName(version, PUBLIC_SCOPED))
+        .then((cache) => cache.match(request, { ignoreVary: true, ignoreSearch: true }))
+        .then((hit) => hit ?? Response.error())
+    );
+  }
+  const matchOptions = { ignoreVary: true };
   const accountScope = selected?.accountScope ?? null;
   return (accountScope
     ? caches.open(cacheName(version, ACCOUNT_SCOPED, accountScope))

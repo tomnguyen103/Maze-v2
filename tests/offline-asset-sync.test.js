@@ -43,7 +43,18 @@ const manifest = {
   "src/game/shell/daily-shell.js": { file: "assets/daily-shell-a.js", imports: ["_shared-a.js"] },
   "src/game/shell/level-picker-shell.js": { file: "assets/level-picker-shell-a.js" },
   "src/player/deck-picker.js": { file: "assets/deck-picker-a.js" },
-  "src/player/quest-continuity-controller.js": { file: "assets/quest-continuity-controller-a.js" }
+  "src/game/shell/records-shell.js": { file: "assets/records-shell-a.js" },
+  "src/game/shell/run-finish-shell.js": { file: "assets/run-finish-shell-a.js" },
+  "src/player/quest-continuity-controller.js": { file: "assets/quest-continuity-controller-a.js" },
+  "src/player/quest-continuity-controller.js?retry=new-quest": {
+    file: "assets/quest-continuity-controller-n.js"
+  },
+  "src/player/quest-continuity-controller.js?retry=online": {
+    file: "assets/quest-continuity-controller-o.js"
+  },
+  "src/player/quest-continuity-controller.js?retry=terminal": {
+    file: "assets/quest-continuity-controller-t.js"
+  }
 };
 const fonts = ["chewy-a.woff2", "chewy-a.woff", "readme.txt"];
 
@@ -71,8 +82,13 @@ describe("offline asset sync", () => {
       "/assets/offline-continuity-runtime-a.js",
       "/assets/offline-continuity-view-a.js",
       "/assets/quest-continuity-controller-a.js",
+      "/assets/quest-continuity-controller-n.js",
+      "/assets/quest-continuity-controller-o.js",
+      "/assets/quest-continuity-controller-t.js",
+      "/assets/records-shell-a.js",
       "/assets/region-theme-a.css",
       "/assets/region-theme-a.js",
+      "/assets/run-finish-shell-a.js",
       "/assets/shared-a.js"
     ]);
     expect(urls).not.toContain("/assets/other-lazy-a.js");

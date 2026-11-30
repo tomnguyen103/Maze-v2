@@ -23,8 +23,9 @@ const FONT_PATTERN = /[.]woff2?$/;
 const NAVIGATION_URLS = ["/", "/play"];
 /**
  * Lazy modules an offline Run loads outside the Run start row: the offline
- * continuity offer, the Campfire resume, and the shell chunks that a Quest,
- * Daily, or demo Run imports before `data-game-ready`.
+ * continuity offer, the Campfire resume, the Run finish and records shells,
+ * and the shell chunks that a Quest, Daily, or demo Run imports before
+ * `data-game-ready`.
  */
 const OFFLINE_ENTRY_KEYS = [
   "src/game/offline-continuity-bridge.js",
@@ -35,8 +36,14 @@ const OFFLINE_ENTRY_KEYS = [
   "src/game/fossil-runtime.js",
   "src/game/shell/daily-shell.js",
   "src/game/shell/level-picker-shell.js",
+  "src/game/shell/records-shell.js",
+  "src/game/shell/run-finish-shell.js",
   "src/player/deck-picker.js",
-  "src/player/quest-continuity-controller.js"
+  // Quest sync imports the controller under one query per reason, and each query builds its own chunk.
+  "src/player/quest-continuity-controller.js",
+  "src/player/quest-continuity-controller.js?retry=new-quest",
+  "src/player/quest-continuity-controller.js?retry=online",
+  "src/player/quest-continuity-controller.js?retry=terminal"
 ];
 
 /**

@@ -114,11 +114,18 @@ function loadServiceWorker({
     }
   };
 
+  const network = { online: true };
   const scope = {
     self: /** @type {Record<string, unknown>} */ ({}),
     caches,
     indexedDB: createIndexedDb(durableState),
-    fetch: async () => "network",
+    fetch: async () => {
+      if (!network.online) {
+        throw new TypeError("Failed to fetch");
+      }
+      return "network";
+    },
+    Response: { error: () => "network error" },
     Request: class {
       /** @param {string} url */
       constructor(url) {
@@ -183,7 +190,7 @@ function loadServiceWorker({
     return answered ? await answered : "unhandled";
   }
 
-  return { send, fetchThrough, cacheNames: () => [...store.keys()] };
+  return { send, fetchThrough, network, cacheNames: () => [...store.keys()] };
 }
 
 describe("Offline asset pinning service worker", () => {
@@ -259,7 +266,7 @@ describe("Offline asset pinning service worker", () => {
     expect(worker.cacheNames()).toContain("echo-maze-pin-v1-account-user_01MOSS");
   });
 
-  it("US-01.6 answers a page navigation with a query from the pinned page URL", async () => {
+  it("US-01.6 answers a page navigation from the network, and offline from the pinned page URL", async () => {
     await worker.send({
       type: "pin",
       version: "v1",
@@ -268,7 +275,15 @@ describe("Offline asset pinning service worker", () => {
 
     await expect(
       worker.fetchThrough("https://echo.test/play?seed=RUN-1", "navigate")
+    ).resolves.toBe("network");
+    worker.network.online = false;
+    await expect(
+      worker.fetchThrough("https://echo.test/play?seed=RUN-1", "navigate")
     ).resolves.toBe("cached");
+    await expect(
+      worker.fetchThrough("https://echo.test/missing", "navigate")
+    ).resolves.toBe("network error");
+    worker.network.online = true;
     await expect(
       worker.fetchThrough("https://echo.test/shell.js?v=2")
     ).resolves.toBe("network");

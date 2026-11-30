@@ -2446,7 +2446,7 @@ tests/security-headers.test.js > vercel.json header parity declares the same hea
 tests/security-headers.test.js > vercel.json header parity gives the edge every Clerk host family the middleware needs
 tests/security-headers.test.js > vercel.json header parity keeps every non-Clerk CSP directive byte-identical to the middleware
 tests/security-headers.test.js > vercel.json header parity mirrors the Permissions-Policy feature list exactly
-tests/service-worker.test.js > Offline asset pinning service worker US-01.6 answers a page navigation with a query from the pinned page URL
+tests/service-worker.test.js > Offline asset pinning service worker US-01.6 answers a page navigation from the network, and offline from the pinned page URL
 tests/service-worker.test.js > Offline asset pinning service worker activates only after terminal state and durable pending storage
 tests/service-worker.test.js > Offline asset pinning service worker drops a Run that has reached a terminal state durably
 tests/service-worker.test.js > Offline asset pinning service worker drops account-scoped content on sign-out and keeps the public shell
