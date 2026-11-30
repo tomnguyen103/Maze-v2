@@ -191,6 +191,8 @@ describe("E0d2 generation 2 reads its rules from the config row", () => {
     ["a negative count", { ...parityRules("classic-v1"), twistCounts: { windways: -1, tideDoors: 2, signalBells: 2 } }],
     ["a fractional count", { ...parityRules("classic-v1"), twistCounts: { windways: 2, tideDoors: 1.5, signalBells: 2 } }],
     ["a zero hunt distance", { ...parityRules("classic-v1"), huntDistance: 0 }],
+    ["a zero Windway count", { ...parityRules("windways-v2"), twistCounts: { windways: 0, tideDoors: 2, signalBells: 2 } }],
+    ["a zero Tide Door count", { ...parityRules("tide-doors-v1"), twistCounts: { windways: 2, tideDoors: 0, signalBells: 2 } }],
     ["a fractional hunt distance", { ...parityRules("classic-v1"), huntDistance: 2.5 }],
     ["an unknown twist", { ...parityRules("classic-v1"), twist: "fog" }],
     ["an unknown Windway acceptor", { ...parityRules("windways-v2"), windwayAcceptor: "strict" }],

@@ -156,7 +156,15 @@ function tally(counts, before, after, action) {
   }
   if (now.open > was.open) counts.bridgeOpens += 1;
   if (action.type === "answer-question" && before.status === "challenge") counts.challengesAnswered += 1;
-  if (after.event.type === "echo-collected" && after.event.message.includes("Echo Hush")) counts.echoHushEvents += 1;
+  // A tick keeps the last event, so count Echo Hush only when an Echo is newly collected.
+  const collected = (/** @type {Run} */ run) => run.echoes.filter((echo) => echo.collected).length;
+  if (
+    collected(after) > collected(before) &&
+    after.event.type === "echo-collected" &&
+    after.event.message.includes("Echo Hush")
+  ) {
+    counts.echoHushEvents += 1;
+  }
   for (const warden of after.wardens) {
     if (warden.mode === "hunt" && now.wardens.get(warden.id) !== was.wardens.get(warden.id)) counts.huntMoves += 1;
   }
@@ -183,7 +191,8 @@ function configFor(revision, index) {
  * @param {Record<string, number>} counts
  */
 function playSeed(revision, index, counts) {
-  const seed = `DIFF-${revision}-${index}`;
+  // normalizeSeed keeps 24 characters, so the index comes first and never truncates.
+  const seed = `D${index}-${revision}`;
   const config = configFor(revision, index);
   const random = createRandom(hashString(seed));
   let one = generationOne.createRun(seed, config);

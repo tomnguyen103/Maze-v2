@@ -1244,8 +1244,9 @@ function normalizeRuleset(identity, row) {
     [atlasRegionId, revision, label].some((part) => typeof part !== "string") ||
     !"none echo-hush windways echo-bridges tide-doors warden-bells".split(" ").includes(twist) ||
     !["legacy", "current"].includes(windwayAcceptor) ||
-    // Each count is a non-negative integer; huntDistance (index 3) is at least 1.
-    ![windways, tideDoors, signalBells, huntDistance].every((n, index) => Number.isInteger(n) && n >= +(index > 2))
+    // Each count and huntDistance is a positive integer. The placement loops
+    // test the count only after they accept a candidate, so a zero count never reaches them.
+    ![windways, tideDoors, signalBells, huntDistance].every((n) => Number.isInteger(n) && n > 0)
   ) {
     throw new Error("Run rules row is invalid.");
   }

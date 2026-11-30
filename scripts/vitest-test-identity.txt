@@ -937,6 +937,8 @@ tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config ro
 tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a negative count
 tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a non-object row
 tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a twist inside an array
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a zero Tide Door count
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a zero Windway count
 tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a zero hunt distance
 tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses an unknown Windway acceptor
 tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses an unknown twist
