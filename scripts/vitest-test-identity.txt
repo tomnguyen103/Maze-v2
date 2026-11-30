@@ -1,3 +1,11 @@
+tests/access-config-cache.test.js > Daily start guard flags a missing or different remembered date as stale
+tests/access-config-cache.test.js > Daily start guard gives version 1 for a still-different date and the remembered version for a match
+tests/access-config-cache.test.js > access config device storage does not store a malformed value, and forget clears the device
+tests/access-config-cache.test.js > access config device storage gives null for bad JSON and for a storage error
+tests/access-config-cache.test.js > access config device storage gives null on a device with no stored state
+tests/access-config-cache.test.js > access config device storage keeps the last valid Offer state after a null or malformed answer
+tests/access-config-cache.test.js > access config device storage returns the stored config after page memory is lost
+tests/access-config-cache.test.js > access config device storage selects the successor from the stored Offer state with empty page memory
 tests/access-preview-band.test.js > Access preview band US-02.1 keeps coastline ink to a thin edge, never a fill band
 tests/access-preview-band.test.js > Access preview band US-02.1 paints the wall sample as Land with a lip, so the Gate keeps 3:1
 tests/access-preview-band.test.js > Access preview band US-02.1 starts each 1px coastline line on its band edge and puts the lip only on the Land band
@@ -1893,6 +1901,7 @@ tests/player-client.test.js > player client binds only Class Play data calls to 
 tests/player-client.test.js > player client builds a stable idempotency key from final run facts
 tests/player-client.test.js > player client confirms only the returned Stripe Checkout Session
 tests/player-client.test.js > player client keeps Echo Fossil calls personal and Quest-scoped
+tests/player-client.test.js > player client keeps the last access config when a config read fails
 tests/player-client.test.js > player client keeps the public Daily board unauthenticated and verified submissions global
 tests/player-client.test.js > player client maps Classroom workspace actions to the shared guarded namespace
 tests/player-client.test.js > player client maps admin workbench actions to their guarded routes
@@ -2518,6 +2527,13 @@ tests/run-replay.test.js > server-authoritative Run replay rejects empty log
 tests/run-replay.test.js > server-authoritative Run replay rejects incomplete and post-terminal logs
 tests/run-replay.test.js > server-authoritative Run replay rejects unknown action
 tests/run-replay.test.js > server-authoritative Run replay rejects unknown version
+tests/run-ruleset-offer.test.js > currentRunRuleset keeps a successor ruleset unchanged for Retry and Restart
+tests/run-ruleset-offer.test.js > dailyVersionFor calls onStale only when a refresh can change the version
+tests/run-ruleset-offer.test.js > dailyVersionFor returns 1 for a stale date, no table, or no config
+tests/run-ruleset-offer.test.js > dailyVersionFor returns the remembered version for a matching date with the table, with Offer on or off
+tests/run-ruleset-offer.test.js > newRunRuleset selects the successor of each Region when Offer is on with the table
+tests/run-ruleset-offer.test.js > newRunRuleset stays on generation 1 when Offer is off
+tests/run-ruleset-offer.test.js > newRunRuleset stays on generation 1 when Offer is on without a table
 tests/run-ruleset.test.js > Run ruleset identity keeps legacy data on Classic Rules in its derived Atlas Region
 tests/run-ruleset.test.js > Run ruleset identity keeps windways-v1 known for replay and recovery (ADR 0053)
 tests/run-ruleset.test.js > Run ruleset identity maps every Atlas Region to its one fixed Trail Twist revision

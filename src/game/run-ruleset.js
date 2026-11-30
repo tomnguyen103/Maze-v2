@@ -1,4 +1,5 @@
 import { getDifficultyBand } from "../questions/quest-levels.js";
+import { isRunAccessConfig, lastRunAccessConfig } from "./access-config-cache.js";
 
 export const CLASSIC_RULESET_REVISION = "classic-v1";
 
@@ -81,6 +82,56 @@ export function getQuestRunRuleset(labyrinthNumber) {
 }
 
 /**
+ * The Offer facts of the last access config read. Offer is on only when the
+ * server reports ruleset generation 2 (ADR 0069). A malformed config gives
+ * Offer off and no Daily facts.
+ *
+ * @returns {{ offer: boolean, dailyDate: string | null, dailyVersion: 1 | 2 }}
+ */
+function offerFacts() {
+  const c = lastRunAccessConfig();
+  return isRunAccessConfig(c)
+    ? {
+        offer: c.rulesetGeneration === 2,
+        dailyDate: c.dailyDate,
+        dailyVersion: c.dailyVersion
+      }
+    : { offer: false, dailyDate: null, dailyVersion: 1 };
+}
+
+/**
+ * The ruleset of a new Run. Offer on and a mapped successor revision select
+ * generation 2; every other case stays on generation 1.
+ *
+ * @param {number} labyrinthNumber
+ * @param {Readonly<Record<string, string>> | null} [successorTable]
+ */
+export function newRunRuleset(labyrinthNumber, successorTable = null) {
+  // shortcut: live callers pass no successor table, so new Runs stay on generation 1; part (g) joins SUCCESSOR_BY_REVISION.
+  const ruleset = getQuestRunRuleset(labyrinthNumber);
+  const successor = offerFacts().offer ? successorTable?.[ruleset.revision] : null;
+  return successor ? { ...ruleset, revision: successor } : ruleset;
+}
+
+/**
+ * The Daily contract version for `date`. The Daily does not follow Offer:
+ * the remembered version applies to a fresh date with a mapped `classic-v1`.
+ * A stale remembered date calls `onStale` only when a refresh can change the
+ * version.
+ *
+ * @param {string} date
+ * @param {Readonly<Record<string, string>> | null} [successorTable]
+ * @param {() => void} [onStale]
+ */
+export function dailyVersionFor(date, successorTable = null, onStale) {
+  const facts = offerFacts();
+  if (!successorTable?.[CLASSIC_RULESET_REVISION]) return 1;
+  if (facts.dailyDate === date) return facts.dailyVersion;
+  if (facts.dailyDate !== null) onStale?.();
+  return 1;
+}
+
+/**
  * The revision that a new Run starts on for the same Atlas Region and Rules
  * choice. A legacy Quest revision moves to the current one; Classic Rules and
  * current revisions stay as they are (ADR 0053).
@@ -143,3 +194,11 @@ export function normalizeKnownRunRuleset(value) {
       legacy.revision === candidate.revision
   ) ?? null;
 }
+
+/**
+ * True when the remembered Daily date differs from `date`, so a Daily start
+ * fetches the config once more (plan: The Daily).
+ *
+ * @param {string} date
+ */
+export const dailyDateIsStale = (date) => offerFacts().dailyDate !== date;

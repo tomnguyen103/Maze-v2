@@ -8,6 +8,7 @@ import {
   utcDateKey
 } from "../daily-labyrinth.js";
 import { getLabyrinthConfig } from "../../questions/quest-levels.js";
+import { dailyDateIsStale, dailyVersionFor } from "../run-ruleset.js";
 
 const DAILY_COPY_MESSAGES = {
   copied: "Today’s Daily link copied.",
@@ -20,6 +21,7 @@ const DAILY_COPY_MESSAGES = {
  *   elements: Record<string, any>,
  *   playerController: {
  *     hasAuthenticatedUser: () => boolean,
+ *     getRunAccessConfig: () => Promise<unknown>,
  *     getDailyConstellation: () => Promise<any>,
  *     getVerifiedDailyLeaderboard: () => Promise<any>,
  *     submitVerifiedDaily: (submission: Record<string, unknown>) => Promise<any>
@@ -114,8 +116,18 @@ export function createDailyShell(deps) {
     "The Verified Daily Board"
   );
 
+  /** @type {string | null} The UTC date of the last stale-date refresh. */
+  let refreshedFor = null;
+
   function currentDailyContract() {
-    return createDailyContract(utcDateKey());
+    const date = utcDateKey();
+    // A stale Daily date starts one background refresh per date; this call uses version 1.
+    const version = dailyVersionFor(date, null, () => {
+      if (refreshedFor === date) return;
+      refreshedFor = date;
+      playerController.getRunAccessConfig().catch(() => {});
+    });
+    return createDailyContract(date, version);
   }
 
   /** @param {DailyContract} daily */
@@ -217,7 +229,18 @@ export function createDailyShell(deps) {
     );
   }
 
-  function startDailyRun() {
+  let dailyStartToken = 0;
+
+  async function startDailyRun() {
+    // A missing or stale Daily date fetches the config once; a failure keeps version 1.
+    if (dailyDateIsStale(utcDateKey())) {
+      // A Close during the read cancels a start from the open dialog only.
+      const start = elements.dailyDialog.open ? dailyStartToken : -1;
+      await playerController.getRunAccessConfig().catch(() => {});
+      if (start >= 0 && start !== dailyStartToken) {
+        return;
+      }
+    }
     const daily = currentDailyContract();
     const locator = /** @type {{
      *   version: 2,
@@ -305,6 +328,7 @@ export function createDailyShell(deps) {
   }
 
   function closeDailyDialog() {
+    dailyStartToken += 1;
     const activeDaily = getActiveDaily();
     const dailyRequest = getDailyRequest();
     if (

@@ -2,14 +2,21 @@ import {
   createPlayerApiClient,
   createRunIdempotencyKey
 } from "../src/player/player-client.js";
+import {
+  lastRunAccessConfig,
+  forgetRunAccessConfig,
+  rememberRunAccessConfig
+} from "../src/game/access-config-cache.js";
 import { validateScoreSubmission } from "../server/player-validation.js";
 import {
   applyPlayerPalettes,
   DEFAULT_PLAYER_PROFILE
 } from "../src/player/palettes.js";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 describe("player client", () => {
+  afterEach(() => forgetRunAccessConfig());
+
   it("unwraps the verified Classroom Domain response for the workspace", async () => {
     const responses = [
       { verifiedDomain: null },
@@ -686,6 +693,18 @@ describe("player client", () => {
       enforcementEnabled: false
     });
     expect(getToken).not.toHaveBeenCalled();
+    expect(lastRunAccessConfig()).toBeNull();
+  });
+
+  it("keeps the last access config when a config read fails", async () => {
+    const offer = { rulesetGeneration: 2, dailyVersion: 2, dailyDate: "2026-12-01" };
+    rememberRunAccessConfig(offer);
+    const client = createPlayerApiClient({
+      fetchImpl: async () => new Response("{}", { status: 503 })
+    });
+
+    await expect(client.getRunAccessConfig()).rejects.toThrow();
+    expect(lastRunAccessConfig()).toEqual(offer);
   });
 
   it("opens the fixed lifetime Checkout without browser commercial fields", async () => {

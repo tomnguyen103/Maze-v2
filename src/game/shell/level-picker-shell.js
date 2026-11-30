@@ -8,7 +8,7 @@ import {
   getQuestContentPackId
 } from "../quest-content.js";
 import { applyAction } from "../engine-handle.js";
-import { getQuestRunRuleset, normalizeRunRuleset } from "../run-ruleset.js";
+import { newRunRuleset, normalizeRunRuleset } from "../run-ruleset.js";
 import { getQuestLevel } from "../../questions/quest-levels.js";
 
 const LEVEL_DIALOG_STEP_COUNT = 3;
@@ -44,6 +44,7 @@ const DEFAULT_PRACTICE_INTENTION = "explore";
  *   updateInterface?: () => void,
  *   canOpenStartChoice: () => Promise<boolean>,
  *   authorizeRunLocator: (locator: any) => Promise<boolean>,
+ *   readRunAccessConfig: () => Promise<unknown>,
  *   createFreshLocator: (levelId: string, labyrinthNumber: number) => any,
  *   createRunAccessId: () => string,
  *   withRunAccessId: typeof import("../run-access.js").withRunAccessId,
@@ -89,6 +90,7 @@ export function createLevelPickerShell(deps) {
     updateInterface,
     canOpenStartChoice,
     authorizeRunLocator,
+    readRunAccessConfig,
     createFreshLocator,
     createRunAccessId,
     withRunAccessId,
@@ -282,7 +284,9 @@ export function createLevelPickerShell(deps) {
       createQuestId(getNextQuestContentPackId(questProgress)),
       learningDeck
     );
-    const ruleset = getQuestRunRuleset(nextProgress.labyrinthNumber);
+    // A new Run reads the current Offer before it selects its revision.
+    await readRunAccessConfig();
+    const ruleset = newRunRuleset(nextProgress.labyrinthNumber);
     const locator = seed
       ? {
           ...withRunAccessId({

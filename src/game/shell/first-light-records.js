@@ -251,7 +251,7 @@ function initFirstLightAndRecordsListeners() {
       }
       if (wasPendingDailyRequest) {
         if (shellState.dailyRequest.status === "current") {
-          dailyShell.startDailyRun();
+          await dailyShell.startDailyRun();
           return;
         }
         if (shellState.dailyRequest.status === "expired") {
@@ -271,7 +271,7 @@ function initFirstLightAndRecordsListeners() {
     shellState.dailyActionPending = true;
     try {
       const dailyShell = await ensureDailyShell(elements.dailyStart);
-      dailyShell?.startDailyRun();
+      await dailyShell?.startDailyRun();
     } finally {
       shellState.dailyActionPending = false;
     }
@@ -369,8 +369,10 @@ function initFirstLightAndRecordsListeners() {
       return;
     }
     if (shellState.activeDaily) {
-      const dailyShell = await ensureDailyShell(elements.freshRun);
-      dailyShell?.startDailyRun();
+      // The Daily start awaits a config read, so the result card buttons stay locked until it ends.
+      await runResultCardStart(async () =>
+        (await ensureDailyShell(elements.freshRun))?.startDailyRun()
+      );
       return;
     }
     if (shellState.activeFirstLight) {
