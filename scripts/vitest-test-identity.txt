@@ -768,6 +768,7 @@ tests/daily-route.test.js > Verified Daily API answers a retried idempotency key
 tests/daily-route.test.js > Verified Daily API decodes UTF-8 only after all request chunks are assembled
 tests/daily-route.test.js > Verified Daily API keeps reads public but requires identity and a Player Profile for writes
 tests/daily-route.test.js > Verified Daily API keeps the stored answer when a heal replay fails
+tests/daily-route.test.js > Verified Daily API keeps the stored answer when a heal replay throws
 tests/daily-route.test.js > Verified Daily API meters the Verified Daily Board read (B-112)
 tests/daily-route.test.js > Verified Daily API refuses a contract of another UTC date with 400 (B-113)
 tests/daily-route.test.js > Verified Daily API rejects altered Echo count claim

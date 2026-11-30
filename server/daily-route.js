@@ -258,34 +258,45 @@ export function createDailyHandler({
         // memory, and nothing derived from it outlives this request beyond the
         // position set the aggregate is allowed to hold.
         const trail = collectTrailMarkers();
-        const result = verifyRunReplay(input.actionLog, {
-          seed: daily.seed,
-          config: getLabyrinthConfig(daily.levelId, daily.labyrinthNumber),
-          questionFor: (index) => getDailyQuestion(daily, index),
-          onStep: trail.observe
-        });
-        // A heal replay that fails keeps the stored answer for the key: the
-        // retry stays idempotent, and only the contribution is skipped.
+        let result = null;
+        try {
+          result = verifyRunReplay(input.actionLog, {
+            seed: daily.seed,
+            config: getLabyrinthConfig(daily.levelId, daily.labyrinthNumber),
+            questionFor: (index) => getDailyQuestion(daily, index),
+            onStep: trail.observe
+          });
+        } catch (error) {
+          // A new key keeps the rejection; a stored key keeps its answer.
+          if (!stored) throw error;
+        }
+        // A heal replay that fails or throws keeps the stored answer for the
+        // key: the retry stays idempotent, and only the contribution is skipped.
         const healFailed =
           stored !== null &&
-          (result.status !== "won" || !claimMatches(input.claimed, result));
-        if (!stored && result.status !== "won") {
-          throw new DailyInputError(
-            "Only an escaped Verified Run can enter the Daily Board."
-          );
+          (result === null ||
+            result.status !== "won" ||
+            !claimMatches(input.claimed, result));
+        if (!stored) {
+          // A new key always has a replay result: a throw above is rethrown.
+          if (result === null || result.status !== "won") {
+            throw new DailyInputError(
+              "Only an escaped Verified Run can enter the Daily Board."
+            );
+          }
+          assertClaimMatches(input.claimed, result);
+          stored = await store.submitVerifiedEntry(userId, {
+            idempotencyKey: input.idempotencyKey,
+            date: daily.date,
+            dailyVersion: daily.version,
+            username,
+            score: result.score,
+            wardensDefeated: result.wardensDefeated,
+            echoesCollected: result.echoesCollected,
+            moves: result.moves,
+            elapsedMs: result.elapsedMs
+          });
         }
-        if (!stored) assertClaimMatches(input.claimed, result);
-        stored ??= await store.submitVerifiedEntry(userId, {
-          idempotencyKey: input.idempotencyKey,
-          date: daily.date,
-          dailyVersion: daily.version,
-          username,
-          score: result.score,
-          wardensDefeated: result.wardensDefeated,
-          echoesCollected: result.echoesCollected,
-          moves: result.moves,
-          elapsedMs: result.elapsedMs
-        });
         if (constellation && !healFailed) {
           try {
             await constellation.recordContribution(
