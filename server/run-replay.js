@@ -3,8 +3,9 @@ import * as generationTwo from "../src/game/engine-gen2/entry.js";
 import { SUCCESSOR_REVISIONS } from "../src/game/engine-gen2/successor-revisions.js";
 import {
   actionAdvancedRun,
-  normalizeSeed
+  normalizeSeed as normalizeGenerationOneSeed
 } from "../src/game/engine-gen1/helpers.js";
+import { normalizeSeed as normalizeGenerationTwoSeed } from "../src/game/engine-gen2/helpers.js";
 import {
   RUN_ACTION_LOG_MAX_ACTIONS,
   RUN_ACTION_LOG_VERSION
@@ -90,12 +91,15 @@ export function offlineReplayConfigFor(levelId, labyrinthNumber, revision) {
 /**
  * `createRun` refuses a seed that normalizes to nothing rather than inventing
  * one. Callers of this module classify on `ReplayInputError`, so the refusal
- * has to arrive as one.
+ * has to arrive as one. Each generation applies its own seed rule.
  *
  * @param {string} seed
+ * @param {{ ruleset?: { revision?: unknown } } | undefined} config
  */
-function assertReplayableSeed(seed) {
-  if (!normalizeSeed(seed)) {
+function assertReplayableSeed(seed, config) {
+  const normalize =
+    engineForConfig(config) === generationTwo ? normalizeGenerationTwoSeed : normalizeGenerationOneSeed;
+  if (!normalize(seed)) {
     throw new ReplayInputError("This Run's seed is missing or unusable.");
   }
 }
@@ -119,7 +123,7 @@ function assertReplayableSeed(seed) {
  */
 export function verifyRunReplay(value, trusted) {
   const log = validateLog(value);
-  assertReplayableSeed(trusted.seed);
+  assertReplayableSeed(trusted.seed, trusted.config);
   const { createRun, applyAction } = engineForConfig(trusted.config);
   let run = createRun(trusted.seed, trusted.config);
   let elapsedMs = 0;
@@ -218,7 +222,7 @@ export function verifyRunReplay(value, trusted) {
  */
 export function verifyOfflineRunReplay(value, trusted) {
   const log = validateLogV2(value);
-  assertReplayableSeed(trusted.seed);
+  assertReplayableSeed(trusted.seed, trusted.config);
   const { createRun, applyAction } = engineForConfig(trusted.config);
   let run = createRun(trusted.seed, trusted.config);
   let elapsedMs = 0;

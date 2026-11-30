@@ -82,25 +82,25 @@ export function actionAdvancedRun(previous, next, action) {
   return next !== previous;
 }
 
+/** The stored seed pattern of `db/migrations/0024` (VARCHAR 24). */
+const STORED_SEED = /^[A-Z0-9]+(-[A-Z0-9]+)*$/;
+
 /**
- * Reduce a requested seed to the canonical form the Labyrinth generator reads.
+ * Check a requested seed against the stored seed pattern (rule 12, N-18).
  *
- * Returns `""` when nothing usable survives. It used to substitute a clock
- * reading instead, which meant a Run whose seed came from a malformed link
- * silently generated a different Labyrinth from the one the link named, and it
- * put a hidden clock read inside the deterministic core. Choosing a seed is a
- * caller's job now.
+ * The output is the input unchanged, or `""` when the input is empty, longer
+ * than 24 characters, or outside the pattern. The function never cuts, never
+ * folds case, and never replaces a character, so a seed that is accepted names
+ * one Labyrinth on the client and on the server. Choosing a seed is the
+ * caller's job.
  *
- * @param {string} seed
- * @returns {string} the canonical seed, or `""` if the input carried none
+ * @param {unknown} seed
+ * @returns {string} the seed, or `""` if the seed is refused
  */
 export function normalizeSeed(seed) {
-  return String(seed ?? "")
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9-]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 24);
+  return typeof seed === "string" && seed.length <= 24 && STORED_SEED.test(seed)
+    ? seed
+    : "";
 }
 
 /**

@@ -32,7 +32,7 @@ describe("E0c (g) generation 2 entry rules row", () => {
   const config = getLabyrinthConfig("level-1", 1);
 
   it("adds the rules row of the revision when the caller passes none", () => {
-    const run = createRun("seed-a", {
+    const run = createRun("SEED-A", {
       ...config,
       ruleset: successorRuleset("echo-hush-v2", 1)
     });
@@ -48,7 +48,7 @@ describe("E0c (g) generation 2 entry rules row", () => {
 
   it("adds the label of the revision when the caller passes none, as Active Run Recovery does", () => {
     const { atlasRegionId } = successorRuleset("tide-doors-v2", 1);
-    const run = createRun("seed-a", {
+    const run = createRun("SEED-A", {
       ...config,
       ruleset: /** @type {any} */ ({ atlasRegionId, revision: "tide-doors-v2" })
     });
@@ -56,7 +56,7 @@ describe("E0c (g) generation 2 entry rules row", () => {
   });
 
   it("labels a Run from its revision when the caller row names another family", () => {
-    const run = createRun("seed-a", {
+    const run = createRun("SEED-A", {
       ...config,
       ruleset: /** @type {any} */ ({ ...successorRuleset("tide-doors-v2", 1), label: undefined }),
       rules: { ...successorRules("classic-v2") }
@@ -66,7 +66,7 @@ describe("E0c (g) generation 2 entry rules row", () => {
 
   it("keeps a rules row the caller passes", () => {
     const rules = { ...successorRules("classic-v2"), huntDistance: 3 };
-    const run = createRun("seed-a", {
+    const run = createRun("SEED-A", {
       ...config,
       ruleset: successorRuleset("classic-v2", 1),
       rules
