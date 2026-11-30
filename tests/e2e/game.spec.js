@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expectGameReady, goToLevelStep } from "./game-ready.js";
 import { installSignedInQuestPlayer } from "./signed-player.js";
-import { applyAction, createRun } from "../../src/game/game-session.js";
+import { applyAction, createRun } from "../../src/game/engine-gen1/game-session.js";
 import { getBundledQuestion } from "../../src/questions/question-bank.js";
 import { normalizeQuestion } from "../../src/questions/question-contract.js";
 import { getPublishedLearningDeckOptions } from "../../src/questions/learning-deck-catalog.js";

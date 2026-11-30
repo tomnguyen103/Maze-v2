@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, createRun } from "../src/game/game-session.js";
-import { explorerCanBeTrapped } from "../src/game/engine-gen1-helpers.js";
+import { applyAction, createRun } from "../src/game/engine-gen1/game-session.js";
+import { explorerCanBeTrapped } from "../src/game/engine-gen1/helpers.js";
 import {
   currentRunRuleset,
   getClassicRunRuleset,
@@ -20,7 +20,7 @@ const TRAP_SEED = "WINDWAY-TRAP-7";
 
 /** @param {ReturnType<typeof createRun>} run */
 function walkIntoPocket(run) {
-  /** @type {import("../src/game/game-session.js").Direction[]} */
+  /** @type {import("../src/game/engine-gen1/game-session.js").Direction[]} */
   const directions = [];
   const seen = new Set([`${run.explorer.row},${run.explorer.col}`]);
   /** @type {{ run: typeof run, path: typeof directions }[]} */

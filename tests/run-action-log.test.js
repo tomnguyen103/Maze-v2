@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, createRun } from "../src/game/game-session.js";
+import { applyAction, createRun } from "../src/game/engine-gen1/game-session.js";
 import {
   appendRunAction,
   createRunActionLog,

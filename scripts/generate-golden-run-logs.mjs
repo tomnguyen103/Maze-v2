@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { applyAction, createRun } from "../src/game/game-session.js";
+import { applyAction, createRun } from "../src/game/engine-gen1/game-session.js";
 import { isWindwaysRevision, normalizeKnownRunRuleset } from "../src/game/run-ruleset.js";
 import { getDifficultyBand, getLabyrinthConfig } from "../src/questions/quest-levels.js";
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAction } from "../src/game/game-session.js";
+import { applyAction } from "../src/game/engine-gen1/game-session.js";
 import {
   FIRST_LIGHT_SEED,
   createFirstLightRun,

@@ -13,7 +13,7 @@
  * the whole log be discarded the moment verification resolves without losing
  * anything the Explorer is owed.
  *
- * @typedef {ReturnType<(typeof import("./game-session.js"))["createRun"]>} GameRun
+ * @typedef {ReturnType<(typeof import("./engine-gen1/game-session.js"))["createRun"]>} GameRun
  * @typedef {{
  *   type: "move",
  *   direction: "up" | "right" | "down" | "left",
@@ -41,7 +41,7 @@
  * @typedef {{ version: 2, actions: RunActionV2Entry[] }} RunActionLogV2
  */
 
-import { actionAdvancedRun } from "./engine-gen1-helpers.js";
+import { actionAdvancedRun } from "./engine-gen1/helpers.js";
 
 export const RUN_ACTION_LOG_V2_VERSION = 2;
 export const RUN_ACTION_LOG_V2_MAX_ACTIONS = 4096;
@@ -58,7 +58,7 @@ export function createRunActionLogV2() {
  *
  * @param {RunActionLogV2} log
  * @param {GameRun} previous
- * @param {Parameters<(typeof import("./game-session.js"))["applyAction"]>[1]} action
+ * @param {Parameters<(typeof import("./engine-gen1/game-session.js"))["applyAction"]>[1]} action
  * @param {GameRun} next
  * @returns {RunActionLogV2 | null}
  */
@@ -78,7 +78,7 @@ export function tryAppendRunActionV2(log, previous, action, next) {
 
 /**
  * @param {GameRun} previous
- * @param {Parameters<(typeof import("./game-session.js"))["applyAction"]>[1]} action
+ * @param {Parameters<(typeof import("./engine-gen1/game-session.js"))["applyAction"]>[1]} action
  * @param {GameRun} next
  * @returns {RunActionV2Entry | null}
  */

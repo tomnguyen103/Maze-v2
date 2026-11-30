@@ -1,5 +1,5 @@
 import { QUEST_LABYRINTH_COUNT } from "../questions/quest-levels.js";
-import { explorerCanBeTrapped } from "./engine-gen1-helpers.js";
+import { explorerCanBeTrapped } from "./engine-gen1/helpers.js";
 import { currentRunRuleset, normalizeRunRuleset } from "./run-ruleset.js";
 import { resolveStorage } from "./storage-safe.js";
 

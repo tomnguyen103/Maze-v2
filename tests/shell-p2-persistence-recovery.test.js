@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createRun } from "../src/game/game-session.js";
+import { createRun } from "../src/game/engine-gen1/game-session.js";
 
 function setupP2Dom() {
   document.body.innerHTML = `

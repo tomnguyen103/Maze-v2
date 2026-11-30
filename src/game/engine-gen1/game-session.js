@@ -2,8 +2,8 @@ import {
   getClassicRunRuleset,
   isWindwaysRevision,
   normalizeKnownRunRuleset
-} from "./run-ruleset.js";
-import { compareKeys } from "./compare-keys.js";
+} from "../run-ruleset.js";
+import { compareKeys } from "../compare-keys.js";
 import {
   DIRECTIONS,
   everyReachableTileReachesObjectives,
@@ -13,7 +13,7 @@ import {
   openShortcutAcrossWall,
   positionKey,
   samePosition
-} from "./engine-gen1-helpers.js";
+} from "./helpers.js";
 
 /**
  * @typedef {"up" | "right" | "down" | "left"} Direction

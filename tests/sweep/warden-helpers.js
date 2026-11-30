@@ -1,12 +1,12 @@
 // Shared by tests/warden-behavior.test.js (the gate sample) and
 // tests/sweep/warden-behavior.sweep.test.js (every case).
-import { applyAction, createRun } from "../../src/game/game-session.js";
+import { applyAction, createRun } from "../../src/game/engine-gen1/game-session.js";
 import { QUEST_LEVELS, getLabyrinthConfig } from "../../src/questions/quest-levels.js";
 
 /** @typedef {ReturnType<typeof createRun>} TestRun */
-/** @typedef {{ type: "move", direction: import("../../src/game/game-session.js").Direction } | { type: "pulse" }} PlanStep */
+/** @typedef {{ type: "move", direction: import("../../src/game/engine-gen1/game-session.js").Direction } | { type: "pulse" }} PlanStep */
 
-/** @type {import("../../src/game/game-session.js").Direction[]} */
+/** @type {import("../../src/game/engine-gen1/game-session.js").Direction[]} */
 const DIRECTIONS = ["up", "right", "down", "left"];
 // The Gate Warden milestones, plus one Labyrinth of each Atlas Region between them.
 const LABYRINTHS = [2, 4, 6, 8, 10, 12, 14, 16, 18, 20];
@@ -88,8 +88,8 @@ export function planWithoutWardens(start) {
 /**
  * @param {TestRun} previous
  * @param {TestRun} run
- * @param {import("../../src/game/game-session.js").Position} from
- * @param {import("../../src/game/game-session.js").Position} to
+ * @param {import("../../src/game/engine-gen1/game-session.js").Position} from
+ * @param {import("../../src/game/engine-gen1/game-session.js").Position} to
  */
 function isLegalWardenStep(previous, run, from, to) {
   const distance = Math.abs(from.row - to.row) + Math.abs(from.col - to.col);

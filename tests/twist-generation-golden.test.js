@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { createRun } from "../src/game/game-session.js";
+import { createRun } from "../src/game/engine-gen1/game-session.js";
 import {
   getClassicRunRuleset,
   getQuestRunRuleset,

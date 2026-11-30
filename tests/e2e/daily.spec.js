@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { expectGameReady, goToLevelStep } from "./game-ready.js";
-import { applyAction, createRun } from "../../src/game/game-session.js";
+import { applyAction, createRun } from "../../src/game/engine-gen1/game-session.js";
 import {
   createDailyContract,
   getDailyQuestion,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, createRun } from "../src/game/game-session.js";
-import { everyReachableTileReachesObjectives } from "../src/game/engine-gen1-helpers.js";
+import { applyAction, createRun } from "../src/game/engine-gen1/game-session.js";
+import { everyReachableTileReachesObjectives } from "../src/game/engine-gen1/helpers.js";
 import {
   getClassicRunRuleset,
   getQuestRunRuleset
@@ -83,7 +83,7 @@ describe("US-01 no trapped Labyrinth", () => {
     for (const direction of legacyResult.path) {
       walked = applyAction(walked, {
         type: "move",
-        direction: /** @type {import("../src/game/game-session.js").Direction} */ (direction)
+        direction: /** @type {import("../src/game/engine-gen1/game-session.js").Direction} */ (direction)
       });
     }
     expect(walked.status).toBe("active");

@@ -1,7 +1,7 @@
 export const RUN_ACTION_LOG_VERSION = 1;
 export const RUN_ACTION_LOG_MAX_ACTIONS = 1024;
 
-/** @typedef {ReturnType<(typeof import("./game-session.js"))["createRun"]>} GameRun */
+/** @typedef {ReturnType<(typeof import("./engine-gen1/game-session.js"))["createRun"]>} GameRun */
 /**
  * @typedef {{
  *   type: "move",
@@ -32,7 +32,7 @@ export function createRunActionLog() {
 /**
  * @param {RunActionLog} log
  * @param {GameRun} previous
- * @param {Parameters<(typeof import("./game-session.js"))["applyAction"]>[1]} action
+ * @param {Parameters<(typeof import("./engine-gen1/game-session.js"))["applyAction"]>[1]} action
  * @param {GameRun} next
  * @returns {RunActionLog}
  */
@@ -56,7 +56,7 @@ export function appendRunAction(log, previous, action, next) {
  *
  * @param {RunActionLog} log
  * @param {GameRun} previous
- * @param {Parameters<(typeof import("./game-session.js"))["applyAction"]>[1]} action
+ * @param {Parameters<(typeof import("./engine-gen1/game-session.js"))["applyAction"]>[1]} action
  * @param {GameRun} next
  * @returns {RunActionLog | null}
  */
@@ -76,7 +76,7 @@ export function tryAppendRunAction(log, previous, action, next) {
 
 /**
  * @param {GameRun} previous
- * @param {Parameters<(typeof import("./game-session.js"))["applyAction"]>[1]} action
+ * @param {Parameters<(typeof import("./engine-gen1/game-session.js"))["applyAction"]>[1]} action
  * @param {GameRun} next
  * @returns {RunActionEntry | null}
  */

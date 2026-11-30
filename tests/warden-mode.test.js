@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { summarizeWardenMode } from "../src/game/warden-mode.js";
 import { describeCompassAction } from "../src/game/trail-compass.js";
-import { createRun } from "../src/game/game-session.js";
+import { createRun } from "../src/game/engine-gen1/game-session.js";
 
 /** @param {string[]} modes */
 function runWith(modes) {

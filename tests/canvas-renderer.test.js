@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { MissingBoardTokenError, createCanvasRenderer } from "../src/game/canvas-renderer.js";
-import { createRun } from "../src/game/game-session.js";
+import { createRun } from "../src/game/engine-gen1/game-session.js";
 import { getLabyrinthConfig } from "../src/questions/quest-levels.js";
 import { getQuestRunRuleset } from "../src/game/run-ruleset.js";
 import { applyAccessSettings, DEFAULT_ACCESS_SETTINGS } from "../src/player/access-settings.js";

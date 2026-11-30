@@ -1,4 +1,4 @@
-import { createRun } from "./game-session.js";
+import { createRun } from "./engine-gen1/game-session.js";
 import { getBundledQuestion } from "../questions/question-bank.js";
 
 export const FIRST_LIGHT_SEED = "FIRST-LIGHT-56";

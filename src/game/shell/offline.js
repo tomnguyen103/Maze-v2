@@ -10,7 +10,7 @@ import { announce, showEvent, updateInterface, warnStorageSaveFailed } from "./h
 import { currentLearningDeckOption, playerController } from "./player.js";
 import { readRequired, shellState } from "./state.js";
 
-/** @typedef {Parameters<typeof import("../game-session.js").applyAction>[1]} GameAction */
+/** @typedef {Parameters<typeof import("../engine-gen1/game-session.js").applyAction>[1]} GameAction */
 /** @typedef {Parameters<typeof import("./run-loop.js").startRun>[0]} RunLocator */
 
 /**

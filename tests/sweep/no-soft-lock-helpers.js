@@ -1,6 +1,6 @@
 import { expect } from "vitest";
-import { applyAction, createRun } from "../../src/game/game-session.js";
-import { actionAdvancedRun } from "../../src/game/engine-gen1-helpers.js";
+import { applyAction, createRun } from "../../src/game/engine-gen1/game-session.js";
+import { actionAdvancedRun } from "../../src/game/engine-gen1/helpers.js";
 import { normalizeKnownRunRuleset } from "../../src/game/run-ruleset.js";
 import {
   QUEST_LEVELS,
@@ -288,7 +288,7 @@ export function engineTrap(start) {
     const moves = MOVES.map(([direction]) =>
       applyAction(run, {
         type: "move",
-        direction: /** @type {import("../../src/game/game-session.js").Direction} */ (direction)
+        direction: /** @type {import("../../src/game/engine-gen1/game-session.js").Direction} */ (direction)
       })
     );
     const turns = /** @type {const} */ (["pulse", "ring-bell"])
