@@ -64,6 +64,12 @@ import { createDailyStore } from "./daily-store.js";
 import { createConstellationStore } from "./constellation-store.js";
 import { createHealthHandler, isHealthPath } from "./health-route.js";
 import { createLogger } from "./logger.js";
+import {
+  createRulesetGeneration2Gate,
+  dailyVersion,
+  loadRulesetGeneration2Config
+} from "./ruleset-generation-2.js";
+import { createGeneration2StartCheck } from "./generation-2-start-check.js";
 import { createRequestLogger } from "./request-log.js";
 import { createRequestRateLimiter } from "./rate-limit-request.js";
 import { createRateLimitStore } from "./rate-limit.js";
@@ -293,7 +299,9 @@ export function createPlayerApi(env = process.env) {
     console.error("[billing] Billing Mode refused", { reason: billing.refusal });
   }
   const connectionString = env.DATABASE_URL;
-  const logRequest = createRequestLogger({ logger: createLogger(env) });
+  const logger = createLogger(env);
+  const logRequest = createRequestLogger({ logger });
+  const rulesetGeneration2Config = loadRulesetGeneration2Config(env, { logger });
   const version =
     typeof env.VERCEL_GIT_COMMIT_SHA === "string" && env.VERCEL_GIT_COMMIT_SHA
       ? env.VERCEL_GIT_COMMIT_SHA.slice(0, 7)
@@ -391,7 +399,11 @@ export function createPlayerApi(env = process.env) {
         pathname === DAILY_LEADERBOARD_PATH &&
         request.method === "GET"
       ) {
-        const daily = createDailyContract(utcDateKey());
+        const date = utcDateKey();
+        const daily = createDailyContract(
+          date,
+          dailyVersion(date, rulesetGeneration2Config)
+        );
         response.statusCode = 200;
         response.setHeader("content-type", "application/json; charset=utf-8");
         response.setHeader("cache-control", "no-store");
@@ -416,6 +428,15 @@ export function createPlayerApi(env = process.env) {
   const pool = getDatabasePool(connectionString);
   const rateLimit = createRequestRateLimiter(env);
   const queryAdapter = createQueryAdapter(pool);
+  const rulesetGeneration2 = {
+    config: rulesetGeneration2Config,
+    gate: createRulesetGeneration2Gate({
+      config: rulesetGeneration2Config,
+      startCheck: createGeneration2StartCheck({
+        query: (sql) => queryAdapter.query(sql)
+      })
+    })
+  };
   const createAuditCheckpoint = checkpointRunner(
     loadAuditCheckpointConfig(env),
     queryAdapter
@@ -628,7 +649,8 @@ export function createPlayerApi(env = process.env) {
     getProfile: (userId) => store.getProfile(userId),
     constellation: constellationStore,
     recordAudit,
-    rateLimit
+    rateLimit,
+    rulesetGeneration2
   });
   const learningJournalHandler = createLearningJournalHandler({
     store: learningJournalStore,
@@ -870,7 +892,8 @@ export function createPlayerApi(env = process.env) {
     guestDemoEnforcementEnabled: Boolean(addressSalt),
     rateLimit,
     recordEvent: recordProductEvent,
-    recordAudit
+    recordAudit,
+    rulesetGeneration2
   });
 
   if (!env.CLERK_PUBLISHABLE_KEY || !env.CLERK_SECRET_KEY) {
@@ -887,7 +910,8 @@ export function createPlayerApi(env = process.env) {
       enforcementEnabled: false,
       funnelStore,
       guestDemoEnforcementEnabled: Boolean(addressSalt),
-      rateLimit
+      rateLimit,
+      rulesetGeneration2
     });
     const unavailableLifetimeHandler = createLifetimeHandler({
       getUserId: () => null,
@@ -919,7 +943,8 @@ export function createPlayerApi(env = process.env) {
       // database but no Clerk keys must still serve it rather than
       // reporting every Daily as still forming.
       constellation: constellationStore,
-      rateLimit
+      rateLimit,
+      rulesetGeneration2
     });
     const unavailableAdminHandler = createAdminHandler({
       store: roleStore,

@@ -1,4 +1,9 @@
 import { URL } from "node:url";
+import {
+  dailyVersion,
+  loadRulesetGeneration2Config
+} from "./ruleset-generation-2.js";
+import { utcDateKey } from "../src/game/daily-labyrinth.js";
 import { campaignCodeFor } from "../shared/campaign-codes.js";
 import { sendRateLimited } from "./rate-limit-request.js";
 import { setRetryAfter } from "./http-retry.js";
@@ -175,7 +180,12 @@ async function readRunRequest(request) {
  *     eventName: string,
  *     fields: Record<string, unknown>
  *   ) => void,
- *   recordAudit?: import("./audit.js").RecordAudit
+ *   recordAudit?: import("./audit.js").RecordAudit,
+ *   now?: () => Date,
+ *   rulesetGeneration2?: {
+ *     config: import("./ruleset-generation-2.js").RulesetGeneration2Config,
+ *     gate: { offer: () => Promise<import("./ruleset-generation-2.js").GateState> }
+ *   }
  * }} dependencies
  */
 export function createRunAccessHandler({
@@ -194,7 +204,13 @@ export function createRunAccessHandler({
     retryAfterSeconds: 0
   }),
   recordEvent = () => {},
-  recordAudit = async () => {}
+  recordAudit = async () => {},
+  now = () => new Date(),
+  rulesetGeneration2 = {
+    config: loadRulesetGeneration2Config(),
+    // No database here, so the start check cannot read: Offer stays off.
+    gate: { offer: async () => "off" }
+  }
 }) {
   /**
    * @param {import("node:http").IncomingMessage} request
@@ -217,9 +233,15 @@ export function createRunAccessHandler({
           });
           return;
         }
+        const dailyDate = utcDateKey(now());
         sendJson(response, 200, {
           enforcementEnabled,
-          guestDemoEnforcementEnabled
+          guestDemoEnforcementEnabled,
+          // Only "on" starts a Run on generation 2; "unknown" never fails the read.
+          rulesetGeneration:
+            (await rulesetGeneration2.gate.offer()) === "on" ? 2 : 1,
+          dailyVersion: dailyVersion(dailyDate, rulesetGeneration2.config),
+          dailyDate
         });
         return;
       }

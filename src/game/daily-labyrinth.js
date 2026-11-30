@@ -12,7 +12,7 @@ export const DAILY_LABYRINTH_NUMBER = 5;
 
 /**
  * @typedef {{
- *   version: 1,
+ *   version: 1 | 2,
  *   date: string,
  *   seed: string,
  *   levelId: "trail-scout",
@@ -45,8 +45,9 @@ export function utcDateKey(date = new Date()) {
   ].join("-");
 }
 
-/** @param {string} date @returns {DailyContract} */
-export function createDailyContract(date) {
+/** @param {string} date @param {1 | 2} [version] @returns {DailyContract} */
+export function createDailyContract(date, version = 1) {
+  if (version !== 1 && version !== 2) throw new RangeError("Daily version");
   const parsed = parseDateKey(date);
   if (!parsed) {
     throw new Error("Choose a valid Daily date.");
@@ -54,7 +55,7 @@ export function createDailyContract(date) {
   const compactDate = date.replaceAll("-", "");
   const epochDay = Math.floor(parsed.getTime() / DAY_MS);
   return {
-    version: 1,
+    version,
     date,
     seed: `DAILY-${compactDate}`,
     levelId: DAILY_LEVEL_ID,
@@ -121,7 +122,7 @@ export function loadDailyRecord(date, storage) {
  * @returns {{ record: DailyRecord, persisted: boolean }}
  */
 export function saveDailyResult(daily, result, storage) {
-  const canonical = createDailyContract(daily.date);
+  const canonical = createDailyContract(daily.date, daily.version);
   if (
     daily.version !== canonical.version ||
     daily.seed !== canonical.seed ||

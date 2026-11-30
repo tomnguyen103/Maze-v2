@@ -13,6 +13,10 @@ import { safeErrorName } from "./safe-error-log.js";
 import { UNMETERED } from "./rate-limit-config.js";
 import { sendRateLimited } from "./rate-limit-request.js";
 import { URL } from "node:url";
+import {
+  dailyVersion,
+  loadRulesetGeneration2Config
+} from "./ruleset-generation-2.js";
 
 export const DAILY_LEADERBOARD_PATH = "/api/daily/leaderboard";
 export const DAILY_SCORES_PATH = "/api/daily/scores";
@@ -103,7 +107,11 @@ class DailyInputError extends Error {
  *   } | null,
  *   now?: () => Date,
  *   recordAudit?: import("./audit.js").RecordAudit,
- *   rateLimit?: import("./rate-limit-request.js").RateLimit
+ *   rateLimit?: import("./rate-limit-request.js").RateLimit,
+ *   rulesetGeneration2?: {
+ *     config: import("./ruleset-generation-2.js").RulesetGeneration2Config,
+ *     gate: { accept: () => Promise<import("./ruleset-generation-2.js").GateState> }
+ *   }
  * }} dependencies
  */
 export function createDailyHandler({
@@ -113,7 +121,12 @@ export function createDailyHandler({
   constellation = null,
   now = () => new Date(),
   recordAudit = async () => {},
-  rateLimit = async () => UNMETERED
+  rateLimit = async () => UNMETERED,
+  rulesetGeneration2 = {
+    config: loadRulesetGeneration2Config(),
+    // No database here, so the start check cannot read: Accept stays off.
+    gate: { accept: async () => "off" }
+  }
 }) {
   /**
    * @param {import("node:http").IncomingMessage} request
@@ -126,7 +139,11 @@ export function createDailyHandler({
       next?.();
       return;
     }
-    const daily = createDailyContract(utcDateKey(now()));
+    const date = utcDateKey(now());
+    const daily = createDailyContract(
+      date,
+      dailyVersion(date, rulesetGeneration2.config)
+    );
 
     try {
       if (pathname === DAILY_LEADERBOARD_PATH) {
@@ -148,11 +165,17 @@ export function createDailyHandler({
           );
           return;
         }
+        // A version 2 board stays empty until Accept is on (ADR 0069).
+        const boardOpen =
+          daily.version === 1 ||
+          (await rulesetGeneration2.gate.accept()) === "on";
         sendJson(response, 200, {
           date: daily.date,
           contractVersion: daily.version,
           verification: "verified-replay-v1",
-          entries: (await store.getLeaderboard(daily.date, 10)).map(publicEntry)
+          entries: boardOpen
+            ? (await store.getLeaderboard(daily.date, 10)).map(publicEntry)
+            : []
         });
         return;
       }
@@ -224,6 +247,16 @@ export function createDailyHandler({
           decision,
           "Too many Daily result submissions. Try again shortly."
         );
+        return;
+      }
+
+      // shortcut: a version 2 submit refuses even with Accept on, because the
+      // replay below is still classic-v1 (N-20); slice (g) replays it on classic-v2.
+      // Accept "off" and "unknown" retry too: the next request reads again.
+      if (daily.version === 2) {
+        sendJson(response, 503, {
+          error: "Verified Daily version 2 is not open yet. Try again shortly."
+        });
         return;
       }
 
