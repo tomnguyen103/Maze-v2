@@ -293,9 +293,11 @@ async function startFreshRun(replaceRunIdentity = false) {
   } else {
     // A new Run reads the current Offer before it selects its revision.
     await playerController.getRunAccessConfig().catch(() => {});
+    // The Quest can change during the read, so one snapshot gives the locator.
+    const quest = readRequired("questProgress");
     locator = {
-      ...createFreshLocator(levelId, labyrinthNumber),
-      questId: readRequired("questProgress").questId
+      ...createFreshLocator(quest.levelId, quest.labyrinthNumber),
+      questId: quest.questId
     };
   }
   if (!(await runLoopDeps.authorizeRunLocator(locator))) {

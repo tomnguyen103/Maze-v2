@@ -229,10 +229,17 @@ export function createDailyShell(deps) {
     );
   }
 
+  let dailyStartToken = 0;
+
   async function startDailyRun() {
     // A missing or stale Daily date fetches the config once; a failure keeps version 1.
     if (dailyDateIsStale(utcDateKey())) {
+      const start = dailyStartToken;
       await playerController.getRunAccessConfig().catch(() => {});
+      // A Close during the read cancels the start.
+      if (start !== dailyStartToken) {
+        return;
+      }
     }
     const daily = currentDailyContract();
     const locator = /** @type {{
@@ -321,6 +328,7 @@ export function createDailyShell(deps) {
   }
 
   function closeDailyDialog() {
+    dailyStartToken += 1;
     const activeDaily = getActiveDaily();
     const dailyRequest = getDailyRequest();
     if (
