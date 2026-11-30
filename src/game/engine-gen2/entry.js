@@ -1,5 +1,6 @@
-import { DEFAULT_CONFIG, createRun as createGenerationTwoRun } from "./game-session.js";
+import { DEFAULT_CONFIG } from "./game-session.js";
 import { successorConfigRow } from "./config-rows.js";
+import { generateRun } from "./generator.js";
 import { LABEL_BY_FAMILY, successorRules } from "./successor-rules.js";
 
 export * from "./game-session.js";
@@ -24,7 +25,7 @@ export function createRun(requestedSeed, input = {}) {
   const revision = ruleset?.revision;
   if (!revision) {
     // The generation 2 normalizer refuses a config with no ruleset.
-    return createGenerationTwoRun(requestedSeed, /** @type {RunConfigInput} */ (input));
+    return generateRun(requestedSeed, /** @type {RunConfigInput} */ (input));
   }
   const row = input.rules
     ? { rules: input.rules, pulses: input.pulses, vitality: input.vitality }
@@ -34,7 +35,7 @@ export function createRun(requestedSeed, input = {}) {
       });
   // The label follows the revision, so a caller row cannot relabel a Run.
   // The generation 2 normalizer validates the ruleset and the row.
-  return createGenerationTwoRun(requestedSeed, {
+  return generateRun(requestedSeed, {
     ...input,
     ruleset: { ...ruleset, label: ruleset.label ?? LABEL_BY_FAMILY[successorRules(revision).twist] },
     ...row

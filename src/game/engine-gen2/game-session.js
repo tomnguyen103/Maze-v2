@@ -76,6 +76,8 @@ import {
  *   vitality?: number,
  *   pulses?: number,
  *   gateWarden?: boolean,
+ *   attempt?: number,
+ *   fallback?: boolean,
  *   ruleset: {
  *     atlasRegionId: string,
  *     revision: string,
@@ -118,6 +120,8 @@ import {
  *   tideDoors: TideDoor[],
  *   signalBells: SignalBell[],
  *   gateWarden?: { id: number, defeated: boolean },
+ *   attempt?: number,
+ *   fallback?: true,
  *   challenge: WardenChallenge | null,
  *   revealed: string[],
  *   pulseVisible: string[],
@@ -187,8 +191,10 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
     throw new Error("createRun needs a seed.");
   }
   const config = normalizeConfig(input);
-  const random = createRandom(seed);
-  const labyrinth = generateLabyrinth(config.size, random);
+  const { attempt, fallback } = runMarks(input);
+  // A retry reads a derived stream, so the next try names a new Labyrinth.
+  const random = createRandom(attempt > 0 ? `${seed}:try:${attempt}` : seed);
+  const labyrinth = generateLabyrinth(config.size, random, !fallback);
   const explorerPosition = { row: 1, col: 1 };
   const distances = distancesFrom(labyrinth, explorerPosition);
   const openTiles = getOpenTiles(labyrinth);
@@ -255,7 +261,9 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
       candidate
     );
   const { rules } = config;
-  const windways = rules.twist === "windways"
+  // The fallback Labyrinth carries no Twist (ADR 0073).
+  const twist = fallback ? "none" : rules.twist;
+  const windways = twist === "windways"
     ? createWindways(
         labyrinth,
         occupied,
@@ -266,7 +274,7 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
           : acceptsWindways
       )
     : [];
-  const echoBridges = rules.twist === "echo-bridges"
+  const echoBridges = twist === "echo-bridges"
     ? createEchoBridges(
         labyrinth,
         occupied,
@@ -275,10 +283,10 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
         acceptsShortcuts
       )
     : [];
-  const tideDoors = rules.twist === "tide-doors"
+  const tideDoors = twist === "tide-doors"
     ? createTideDoors(labyrinth, occupied, rules.twistCounts.tideDoors, random, acceptsShortcuts)
     : [];
-  const signalBells = rules.twist === "warden-bells"
+  const signalBells = twist === "warden-bells"
     ? createSignalBells(openTiles, distances, occupied, rules.twistCounts.signalBells, random)
     : [];
 
@@ -293,7 +301,7 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
     seed,
     config,
     ruleset: config.ruleset,
-    rules,
+    rules: fallback ? { ...rules, twist: "none" } : rules,
     labyrinth,
     explorer,
     echoes,
@@ -313,6 +321,8 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
     pulseVisible: [],
     pulseExpiresAt: null,
     pulses: config.pulses,
+    ...(attempt > 0 ? { attempt } : {}),
+    ...(fallback ? { fallback: true } : {}),
     score: 0,
     wardensDefeated: 0,
     freeQuestionSkipAvailable: true,
@@ -350,7 +360,11 @@ export function isCorrectAnswer(question, answerId) {
  */
 export function applyAction(run, action) {
   if (action.type === "restart") {
-    return createRun(run.seed, run.config);
+    return createRun(run.seed, {
+      ...run.config,
+      ...(run.attempt ? { attempt: run.attempt } : {}),
+      ...(run.fallback ? { fallback: true } : {})
+    });
   }
 
   if (action.type === "pause") {
@@ -1180,7 +1194,24 @@ function cloneRun(run) {
 }
 
 const NUMERIC_RUN_OPTIONS = ["size", "echoCount", "wardenCount", "vitality", "pulses"];
-const RUN_OPTION_KEYS = new Set([...NUMERIC_RUN_OPTIONS, "gateWarden", "ruleset", "rules"]);
+const RUN_OPTION_KEYS = new Set([...NUMERIC_RUN_OPTIONS, "gateWarden", "ruleset", "rules", "attempt", "fallback"]);
+
+/**
+ * The generator marks: the retry number and the plain fallback. They stay out
+ * of the config, so a restart and a replay read them from the Run.
+ *
+ * @param {RunConfigInput} input
+ */
+function runMarks(input) {
+  const { attempt = 0, fallback = false } = /** @type {{ attempt?: unknown, fallback?: unknown }} */ (input);
+  if (!Number.isInteger(attempt) || /** @type {number} */ (attempt) < 0) {
+    throw new Error('createRun option "attempt" must be a non-negative integer.');
+  }
+  if (typeof fallback !== "boolean") {
+    throw new Error('createRun option "fallback" must be a boolean.');
+  }
+  return { attempt: /** @type {number} */ (attempt), fallback };
+}
 
 /** @param {unknown} input */
 function validateRunOptions(input) {
@@ -1273,8 +1304,9 @@ function clampInteger(value, fallback, minimum, maximum) {
 /**
  * @param {number} size
  * @param {() => number} random
+ * @param {boolean} [withLoops] false gives a perfect maze
  */
-function generateLabyrinth(size, random) {
+function generateLabyrinth(size, random, withLoops = true) {
   const labyrinth = Array.from({ length: size }, () => Array(size).fill(0));
   const stack = [{ row: 1, col: 1 }];
   labyrinth[1][1] = 1;
@@ -1304,6 +1336,10 @@ function generateLabyrinth(size, random) {
     labyrinth[next.betweenRow][next.betweenCol] = 1;
     labyrinth[next.row][next.col] = 1;
     stack.push({ row: next.row, col: next.col });
+  }
+
+  if (!withLoops) {
+    return labyrinth;
   }
 
   const loopCandidates = [];
