@@ -532,7 +532,8 @@ function recoveryEntry(previous, action, next) {
   ) {
     const correct = isCorrectAnswer(
       previous.challenge.question,
-      action.answerId
+      action.answerId,
+      previous
     );
     return {
       type: "challenge-outcome",

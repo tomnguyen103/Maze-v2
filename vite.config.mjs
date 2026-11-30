@@ -51,7 +51,7 @@ export default defineConfig(({ mode }) => {
             groups: [
               {
                 name: "quest-rules",
-                test: /src[/\\]game[/\\](run-ruleset|quest-constants|quest-progress|quest-content|compare-keys|unique-id)[.]js$/
+                test: /src[/\\]game[/\\](run-ruleset|quest-constants|quest-progress|quest-content|compare-keys|unique-id|engine-gen2[/\\]successor-revisions)[.]js$/
               },
               {
                 // The app shell and Run Replay import these pure helpers statically. A separate chunk keeps them out of the lazy engine body.
@@ -66,7 +66,7 @@ export default defineConfig(({ mode }) => {
               {
                 // The generation 2 engine body, a lazy chunk next to `game-session`.
                 name: "engine-gen2",
-                test: /src[/\\]game[/\\]engine-gen2[/\\](game-session|helpers)[.]js$/
+                test: /src[/\\]game[/\\]engine-gen2[/\\](game-session|helpers|entry|successor-rules)[.]js$/
               },
               {
                 // The Reduced Motion check is shared by the game and Run Replay. Its own chunk keeps the renderer chunk name stable.
