@@ -123,7 +123,12 @@ function compactReplayResult(result, questId) {
  *     labyrinthNumber: number,
  *     rulesetRevision: string
  *   ) => Parameters<typeof verifyOfflineRunReplay>[1]["config"],
- *   contentPackFor: (receipt: OfflineReceipt, actionLog: unknown) => Promise<{
+ *   contentPackFor: (stored: {
+ *     levelId: string,
+ *     labyrinthNumber: number,
+ *     contentPackHash: string,
+ *     issuedAt: string
+ *   }, actionLog: unknown, terminalAt: Date) => Promise<{
  *     hash: string,
  *     questionForRevision: Parameters<
  *       typeof verifyOfflineRunReplay
@@ -192,6 +197,7 @@ function compactReplayResult(result, questId) {
  *   }>,
  *   completeSubmission: (idempotencyKey: string) => Promise<void>,
  *   pendingApply?: (idempotencyKey: string) => Promise<boolean>,
+ *   findRejectedRun?: (runId: string) => Promise<boolean>,
  *   findRecordedSubmission?: (idempotencyKey: string) => Promise<{
  *     runId: string,
  *     accepted: boolean,
@@ -237,9 +243,35 @@ export function createOfflineSubmissionService({
   completeSubmission,
   pendingApply = async () => false,
   findRecordedSubmission = async () => null,
+  findRejectedRun = async () => false,
   applyCloudOutcome,
   now = () => new Date()
 }) {
+  /**
+   * Finishes the first accepted outcome the ledger holds for a Run: it only
+   * applies it to cloud state when that write never completed.
+   *
+   * @param {Parameters<typeof applyCloudOutcome>[0]["receipt"]} stored
+   * @param {{ idempotencyKey: string, result?: unknown }} recorded
+   * @returns {Promise<OfflineSubmissionOutcome>}
+   */
+  async function resumeRecorded(stored, recorded) {
+    const result = /** @type {ReturnType<typeof verifyOfflineRunReplay>} */ (
+      recorded.result
+    );
+    if (!(await pendingApply(recorded.idempotencyKey))) {
+      return { status: "accepted", duplicate: true, result };
+    }
+    await applyCloudOutcome({
+      runId: stored.runId,
+      playerId: stored.playerId,
+      receipt: stored,
+      result
+    });
+    await completeSubmission(recorded.idempotencyKey);
+    return { status: "accepted", duplicate: true, result };
+  }
+
   return {
     /**
      * @param {{
@@ -319,10 +351,13 @@ export function createOfflineSubmissionService({
           submissionExpiresAt: stored.submissionExpiresAt
         }
       };
-      if (at.getTime() >= Date.parse(stored.submissionExpiresAt)) {
-        return { status: "expired", duplicate: false, reason: "submission" };
-      }
-      if (at.getTime() >= Date.parse(stored.playExpiresAt)) {
+      // Play authority bounds when the Run finished, not when it arrives. A
+      // Run that ends on the last play day stays submittable through the
+      // terminal grace, capped by the receipt's own submission window.
+      // A Run that ends exactly at playExpiresAt is accepted (terminalAt equal
+      // to the cap passes). offlinePlayAuthorityOpen closes at that same
+      // instant, because it gates new play, not a Run that already ended.
+      if (terminalAt.getTime() > Date.parse(stored.playExpiresAt)) {
         return { status: "expired", duplicate: false, reason: "play" };
       }
       if (
@@ -361,10 +396,16 @@ export function createOfflineSubmissionService({
         // so fall through to the resume path below, which owns that.
       }
 
-      const pack = await contentPackFor(
-        submission.receipt,
-        submission.actionLog
-      );
+      // A rejection belongs to the Run, not to the key. The idempotency key is
+      // client-chosen, so a retry under a fresh key must not buy another
+      // replay of a Run the ledger already rejected.
+      if (await findRejectedRun(stored.runId)) {
+        return { status: "rejected", duplicate: true, reason: "replay" };
+      }
+
+      // The pack comes from the stored receipt alone. The action log is the
+      // client's claim, so none of its Question ids may choose what loads.
+      const pack = await contentPackFor(stored, submission.actionLog, terminalAt);
       if (!pack || pack.hash !== stored.contentPackHash) {
         return { status: "invalid", duplicate: false, reason: "content-pack" };
       }
@@ -465,12 +506,25 @@ export function createOfflineSubmissionService({
             moves: 0,
             elapsedMs: 0
           });
+          if (rejection.state === "duplicate" && rejection.recorded?.accepted) {
+            // Another key recorded an accepted outcome for this Run first, and
+            // the first outcome wins. Report it instead of this rejection.
+            // Without its replay snapshot the outcome cannot be applied safely.
+            if (!rejection.recorded.result) {
+              return { status: "expired", duplicate: true, reason: "submission" };
+            }
+            return resumeRecorded(stored, rejection.recorded);
+          }
           if (rejection.state === "no-live-receipt") {
             // The rejection could not be recorded, so claiming it was
             // durable would be a lie the retry path relies on.
             return { status: "expired", duplicate: false, reason: "submission" };
           }
-          return { status: "rejected", duplicate: false, reason: "replay" };
+          return {
+            status: "rejected",
+            duplicate: rejection.state === "duplicate",
+            reason: "replay"
+          };
         }
         throw error;
       }
@@ -537,9 +591,7 @@ export function createOfflineSubmissionService({
           // Journal or Quest effects of the first one.
           return { status: "expired", duplicate: true, reason: "submission" };
         }
-        if (!(await pendingApply(ledgerKey))) {
-          return { status: "accepted", duplicate: true, result: ledgerResult };
-        }
+        return resumeRecorded(stored, recorded);
       }
 
       // Reached either on the first record, or on a retry whose first
@@ -555,7 +607,7 @@ export function createOfflineSubmissionService({
       await completeSubmission(ledgerKey);
       return {
         status: "accepted",
-        duplicate: state === "duplicate",
+        duplicate: false,
         result: ledgerResult
       };
     }

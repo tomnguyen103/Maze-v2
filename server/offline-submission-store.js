@@ -70,7 +70,53 @@ export function createOfflineSubmissionStore(pool) {
         pool,
         { explorerId: userId, classroomId: null },
         async (client) => {
-          const result = await client.query(
+          // The first outcome recorded for a Run wins, under any key. The lock
+          // serialises concurrent submissions for the Run, so the lookup below
+          // cannot miss a row that a racing transaction is about to insert.
+          await client.query(
+            `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+            [submission.runId]
+          );
+          const first = await client.query(
+            `SELECT idempotency_key, accepted, outcome, score, moves,
+                    elapsed_ms, replay_result,
+                    EXISTS (
+                      SELECT 1
+                      FROM offline_run_receipts AS receipt
+                      WHERE receipt.run_id = $1
+                        AND receipt.player_id IS NOT DISTINCT FROM NULLIF(
+                          current_setting('echo_maze.explorer_id', true),
+                          ''
+                        )
+                        AND receipt.submission_expires_at > NOW()
+                    ) AS receipt_live
+             FROM offline_pending_submissions
+             WHERE run_id = $1 AND idempotency_key <> $2
+             ORDER BY accepted DESC, submitted_at
+             LIMIT 1`,
+            [submission.runId, submission.idempotencyKey]
+          );
+          const other = first.rows?.[0];
+          // The same live-receipt rule as record_offline_submission: a closed
+          // window never resumes another key's outcome.
+          const result = other && other.receipt_live !== true
+            ? { rows: [{ state: "no-live-receipt" }] }
+            : other
+            ? {
+                rows: [
+                  {
+                    state: "duplicate",
+                    recorded_idempotency_key: other.idempotency_key,
+                    recorded_accepted: other.accepted,
+                    recorded_outcome: other.outcome,
+                    recorded_score: other.score,
+                    recorded_moves: other.moves,
+                    recorded_elapsed_ms: other.elapsed_ms,
+                    recorded_replay_result: other.replay_result
+                  }
+                ]
+              }
+            : await client.query(
             `SELECT *
              FROM record_offline_submission($1, $2, $3, $4, $5, $6, $7, $8)`,
             [
@@ -171,6 +217,31 @@ export function createOfflineSubmissionStore(pool) {
                 ? null
                 : /** @type {Record<string, unknown>} */ (row.replay_result)
           };
+        }
+      );
+    },
+
+    /**
+     * True when the ledger holds a rejected submission for the Run under any
+     * key. Uses `offline_pending_submissions_run_idx`; RLS scopes the read to
+     * the Explorer.
+     *
+     * @param {string} userId
+     * @param {string} runId
+     */
+    async findRejectedRun(userId, runId) {
+      return withTenantContext(
+        pool,
+        { explorerId: userId, classroomId: null },
+        async (client) => {
+          const result = await client.query(
+            `SELECT 1 AS found
+             FROM offline_pending_submissions
+             WHERE run_id = $1 AND accepted = FALSE
+             LIMIT 1`,
+            [runId]
+          );
+          return (result.rows?.length ?? 0) > 0;
         }
       );
     },

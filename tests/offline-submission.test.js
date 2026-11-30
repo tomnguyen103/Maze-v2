@@ -1,6 +1,9 @@
 import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { createOfflineSubmissionService } from "../server/offline-submission.js";
+import { createOfflineQuestionSequence } from "../server/offline-content-pack.js";
+import { TrustedReplayContentError } from "../server/run-replay.js";
+import { getPublishedLearningDeckOption } from "../src/questions/learning-deck-catalog.js";
 import {
   createOfflineReceiptSigner,
   createOfflineReceiptVerifier,
@@ -8,7 +11,7 @@ import {
 } from "../server/offline-receipt.js";
 import { createRunActionLogV2, tryAppendRunActionV2 } from "../src/game/run-action-log-v2.js";
 import { applyAction, createRun } from "../src/game/game-session.js";
-import { getLabyrinthConfig } from "../src/questions/quest-levels.js";
+import { getDifficultyBand, getLabyrinthConfig } from "../src/questions/quest-levels.js";
 import { getQuestRunRuleset } from "../src/game/run-ruleset.js";
 import { getDailyQuestion } from "../src/game/daily-labyrinth.js";
 import {
@@ -17,6 +20,7 @@ import {
   dailyWinningLog
 } from "./helpers/daily-replay-fixture.js";
 import { offlineReceiptWindows } from "../shared/offline-receipt.js";
+import { createReceiptQuestionPackLoader } from "../server/player-api.js";
 
 const DEVICE = "a".repeat(64);
 const PACK_HASH = "b".repeat(64);
@@ -84,9 +88,11 @@ function winningOfflineRun() {
   return { log, pack };
 }
 
-function storedReceipt() {
+/** @param {Record<string, unknown>} [extra] */
+function storedReceipt(extra = {}) {
   const windows = offlineReceiptWindows(ISSUED_AT);
   return {
+    ...extra,
     runId: RUN_ID,
     playerId: "user_moss",
     questId: "quest_01MOSS123",
@@ -101,9 +107,11 @@ function storedReceipt() {
   };
 }
 
-function signedReceipt() {
+/** @param {Record<string, unknown>} [extra] */
+function signedReceipt(extra = {}) {
   return createOfflineReceiptSigner({ privateKey, keyId: "offline-test" }).issue(
     {
+      .../** @type {{}} */ (extra),
       runId: RUN_ID,
       playerId: "user_moss",
       questId: "quest_01MOSS123",
@@ -239,6 +247,38 @@ describe("Offline submission authority", () => {
     expect(harness.recordSubmission).toHaveBeenCalledWith(
       expect.objectContaining({ accepted: false })
     );
+  });
+
+  it("V2b: a rejected Run retried under a new key skips the replay", async () => {
+    const findRejectedRun = vi.fn(async () => true);
+    const contentPackFor = vi.fn(async () => null);
+    const harness = service({ findRejectedRun, contentPackFor });
+
+    await expect(
+      harness.service.submit(
+        submission({ idempotencyKey: "offline_submit_NEWKEY0002" })
+      )
+    ).resolves.toEqual({
+      status: "rejected",
+      duplicate: true,
+      reason: "replay"
+    });
+    expect(findRejectedRun).toHaveBeenCalledExactlyOnceWith(RUN_ID);
+    expect(contentPackFor).not.toHaveBeenCalled();
+    expect(harness.recordSubmission).not.toHaveBeenCalled();
+    expect(harness.applyCloudOutcome).not.toHaveBeenCalled();
+  });
+
+  it("V2b: a Run with no rejected row still replays under a new key", async () => {
+    const findRejectedRun = vi.fn(async () => false);
+    const harness = service({ findRejectedRun });
+
+    await expect(
+      harness.service.submit(
+        submission({ idempotencyKey: "offline_submit_NEWKEY0003" })
+      )
+    ).resolves.toMatchObject({ status: "accepted" });
+    expect(findRejectedRun).toHaveBeenCalledOnce();
   });
 
   it("produces one effect however often one key is retried", async () => {
@@ -417,6 +457,112 @@ describe("Offline submission authority", () => {
     expect(overrun.applyCloudOutcome).not.toHaveBeenCalled();
   });
 
+  it("B-28: accepts a submission inside the 48-hour grace after day seven", async () => {
+    // Issued 07-31. Play ends 08-07. The Run finished 08-06, and the submission
+    // arrives 08-07T12:00, past the play window but inside terminalAt + 48h.
+    const harness = service({ now: () => new Date("2026-08-07T12:00:00.000Z") });
+    await expect(
+      harness.service.submit(submission({ terminalAt: "2026-08-06T00:00:00.000Z" }))
+    ).resolves.toMatchObject({ status: "accepted", duplicate: false });
+    expect(harness.applyCloudOutcome).toHaveBeenCalledOnce();
+  });
+
+  it("B-28: refuses a submission after terminalAt plus the 48-hour grace", async () => {
+    const harness = service({ now: () => new Date("2026-08-08T00:00:01.000Z") });
+    await expect(
+      harness.service.submit(submission({ terminalAt: "2026-08-06T00:00:00.000Z" }))
+    ).resolves.toMatchObject({ status: "expired", reason: "submission" });
+    expect(harness.applyCloudOutcome).not.toHaveBeenCalled();
+  });
+
+  it("B-28: refuses a terminalAt after playExpiresAt", async () => {
+    const harness = service({ now: () => new Date("2026-08-08T12:00:00.000Z") });
+    await expect(
+      harness.service.submit(submission({ terminalAt: "2026-08-07T00:00:01.000Z" }))
+    ).resolves.toMatchObject({ status: "expired", reason: "play" });
+    expect(harness.applyCloudOutcome).not.toHaveBeenCalled();
+  });
+
+  it("B-28: accepts a terminalAt exactly at playExpiresAt", async () => {
+    const harness = service({ now: () => new Date("2026-08-07T12:00:00.000Z") });
+    await expect(
+      harness.service.submit(submission({ terminalAt: "2026-08-07T00:00:00.000Z" }))
+    ).resolves.toMatchObject({ status: "accepted" });
+  });
+
+  it("B-120: scopes the content pack by the stored receipt; the log only names revisions", async () => {
+    const contentPackFor = vi.fn(async () => ({
+      hash: PACK_HASH,
+      questionForRevision: () => null
+    }));
+    const harness = service({ contentPackFor });
+    const { log } = winningOfflineRun();
+    const foreign = {
+      ...log,
+      actions: log.actions.map((action) => ({
+        ...action,
+        questionRevisionId: "database:other-pack-question:v3"
+      }))
+    };
+
+    await harness.service.submit(submission({ actionLog: foreign }));
+
+    expect(contentPackFor).toHaveBeenCalledTimes(1);
+    const [stored, passedLog] = /** @type {unknown[]} */ (
+      /** @type {unknown} */ (contentPackFor.mock.calls[0])
+    );
+    expect(passedLog).toEqual(foreign);
+    expect(
+      /** @type {unknown[]} */ (/** @type {unknown} */ (contentPackFor.mock.calls[0]))[2]
+    ).toEqual(new Date(TERMINAL_AT));
+    expect(stored).toMatchObject({
+      runId: RUN_ID,
+      levelId: DAILY_REPLAY_FIXTURE.levelId,
+      labyrinthNumber: DAILY_REPLAY_FIXTURE.labyrinthNumber,
+      contentPackHash: PACK_HASH,
+      issuedAt: ISSUED_AT
+    });
+  });
+
+  it("B-120: the pack loader asks the store for the receipt's own scope and time only", async () => {
+    const publishedQuestionRevisionsForScope = vi.fn(async () => []);
+    const load = createReceiptQuestionPackLoader(
+      { publishedQuestionRevisionsForScope },
+      PACK_HASH
+    );
+    const named = {
+      actions: [{ questionRevisionId: "database:other-pack-question:v3" }]
+    };
+
+    const pack = await load(storedReceipt(), named, new Date(TERMINAL_AT));
+
+    // The cutoff is the checked terminalAt, not the issue time: a card published
+    // after issue and before the Run ended was served online and is valid.
+    expect(publishedQuestionRevisionsForScope).toHaveBeenCalledExactlyOnceWith({
+      levelId: DAILY_REPLAY_FIXTURE.levelId,
+      difficultyBand: getDifficultyBand(DAILY_REPLAY_FIXTURE.labyrinthNumber).id,
+      publishedBefore: TERMINAL_AT,
+      revisions: [{ questionId: "other-pack-question", version: 3 }]
+    });
+    expect(pack.hash).toBe(PACK_HASH);
+  });
+
+  it("B-120: the pack loader skips the store when the log names no database card", async () => {
+    const publishedQuestionRevisionsForScope = vi.fn(async () => []);
+    const load = createReceiptQuestionPackLoader(
+      { publishedQuestionRevisionsForScope },
+      PACK_HASH
+    );
+
+    await load(
+      storedReceipt(),
+      { actions: [{ questionRevisionId: "scout-foundation-0" }] },
+      new Date(TERMINAL_AT)
+    );
+
+    expect(publishedQuestionRevisionsForScope).not.toHaveBeenCalled();
+  });
+
   it("never puts detailed replay data into persistent storage", async () => {
     const harness = service();
 
@@ -538,5 +684,385 @@ describe("Offline replay uses the receipt-bound ruleset", () => {
         "classic-v1"
       ]
     ]);
+  });
+});
+
+describe("B-120: the replay pack follows the revisions the log names", () => {
+  const mixed = getPublishedLearningDeckOption("mixed-trail");
+  if (!mixed) {
+    throw new Error("The published Mixed Trail Deck is missing.");
+  }
+  const DECK = {
+    learningDeckId: mixed.deckId,
+    learningDeckRevision: mixed.revisionId,
+    initialQuestionOrdinal: 0,
+    initialUsedQuestionIds: /** @type {string[]} */ ([])
+  };
+  const SCOPE = {
+    levelId: DAILY_REPLAY_FIXTURE.levelId,
+    difficultyBand: getDifficultyBand(DAILY_REPLAY_FIXTURE.labyrinthNumber).id
+  };
+  const BEFORE_ISSUE = "2026-07-30T00:00:00.000Z";
+  const AFTER_ISSUE = "2026-08-01T00:00:00.000Z";
+
+  /**
+   * The client side: it plays the sequence its own pack gave it.
+   *
+   * @param {ReturnType<typeof dbRecord>[]} clientRecords
+   */
+  function deckRun(clientRecords) {
+    const sequence = createOfflineQuestionSequence(
+      { ...storedReceipt(), ...DECK },
+      clientRecords
+    );
+    if (!sequence) {
+      throw new Error("The Deck receipt has no trusted sequence.");
+    }
+    let run = createRun(DAILY_REPLAY_FIXTURE.seed, DAILY_REPLAY_CONFIG);
+    let log = createRunActionLogV2();
+    for (const entry of dailyWinningLog().actions) {
+      const deltaMs = entry.elapsedMs - Math.round(run.elapsedMs);
+      if (deltaMs > 0 && run.status === "active") {
+        run = applyAction(run, { type: "tick", deltaMs });
+      }
+      if (run.status === "challenge" && !run.challenge?.question) {
+        const question = sequence.next(run);
+        if (!question) {
+          throw new Error("The client sequence ran out of cards.");
+        }
+        run = applyAction(run, { type: "provide-question", question });
+      }
+      /** @type {Parameters<typeof applyAction>[1]} */
+      const action =
+        entry.type === "move"
+          ? { type: "move", direction: entry.direction }
+          : entry.type === "answer-question"
+            ? {
+                type: "answer-question",
+                answerId: String(run.challenge?.question?.answerId)
+              }
+            : { type: "pulse" };
+      const next = applyAction(run, action);
+      log = /** @type {typeof log} */ (
+        tryAppendRunActionV2(log, run, action, next)
+      );
+      run = next;
+    }
+    expect(run.status).toBe("won");
+    return log;
+  }
+
+  /** The first Warden card the bundled Mixed sequence serves. */
+  const bundledFirst = (() => {
+    const sequence = createOfflineQuestionSequence({
+      ...storedReceipt(),
+      ...DECK
+    });
+    const question = sequence?.next({
+      challenge: { wardenId: 0, attempt: 0, kind: "warden" }
+    });
+    if (!question) {
+      throw new Error("The bundled sequence has no first card.");
+    }
+    return question;
+  })();
+
+  /**
+   * @param {number} version
+   * @param {{ publishedAt?: string, levelId?: string }} [options]
+   */
+  function dbRecord(
+    version,
+    { publishedAt = BEFORE_ISSUE, levelId = SCOPE.levelId } = {}
+  ) {
+    return {
+      question: {
+        ...bundledFirst,
+        id: "overlay-card",
+        reviewedRevisionId: `database:overlay-card:v${version}`
+      },
+      levelId,
+      difficultyBand: bundledFirst.difficultyBand,
+      questionOrdinal: 0,
+      publishedAt
+    };
+  }
+
+  /**
+   * The same filter the SQL applies: scope, published at or before the cutoff,
+   * and the exact named (question id, version) pairs.
+   *
+   * @param {ReturnType<typeof dbRecord>[]} rows
+   */
+  function faithfulStore(rows) {
+    return {
+      publishedQuestionRevisionsForScope: vi.fn(
+        async (
+          /** @type {{ levelId: string, difficultyBand: string, publishedBefore: string, revisions: { questionId: string, version: number }[] }} */ scope
+        ) =>
+          rows
+            .filter(
+              (row) =>
+                row.levelId === scope.levelId &&
+                row.difficultyBand === scope.difficultyBand &&
+                Date.parse(row.publishedAt) <= Date.parse(scope.publishedBefore) &&
+                scope.revisions.some(
+                  ({ questionId, version }) =>
+                    row.question.reviewedRevisionId ===
+                    `database:${questionId}:v${version}`
+                )
+            )
+            .map((row) => ({
+                question: row.question,
+                levelId: row.levelId,
+                difficultyBand: row.difficultyBand,
+                questionOrdinal: row.questionOrdinal
+              }))
+      )
+    };
+  }
+
+  /**
+   * @param {Parameters<typeof createReceiptQuestionPackLoader>[0]} store
+   * @param {Record<string, unknown>} [overrides]
+   */
+  function deckService(store, overrides = {}) {
+    return service({
+      loadReceipt: async () => storedReceipt(DECK),
+      contentPackFor: createReceiptQuestionPackLoader(store, PACK_HASH),
+      ...overrides
+    });
+  }
+
+  /** @param {unknown} actionLog */
+  function deckSubmission(actionLog) {
+    return submission({ receipt: signedReceipt(DECK), actionLog });
+  }
+
+  it("fills the slot with the named in-scope database card", async () => {
+    const record = dbRecord(2);
+    const harness = deckService(faithfulStore([record]));
+
+    await expect(
+      harness.service.submit(deckSubmission(deckRun([record])))
+    ).resolves.toMatchObject({ status: "accepted" });
+  });
+
+  it("keeps the bundled card when the log names no database card", async () => {
+    const harness = deckService(faithfulStore([dbRecord(2)]));
+
+    await expect(
+      harness.service.submit(deckSubmission(deckRun([])))
+    ).resolves.toMatchObject({ status: "accepted" });
+  });
+
+  it("refuses a named revision outside the receipt scope or published after issue", async () => {
+    for (const row of [
+      dbRecord(2, { levelId: "maze-master" }),
+      dbRecord(2, { publishedAt: AFTER_ISSUE })
+    ]) {
+      const harness = deckService(faithfulStore([row]));
+
+      await expect(
+        harness.service.submit(deckSubmission(deckRun([dbRecord(2)])))
+      ).resolves.toMatchObject({ status: "rejected", reason: "replay" });
+      expect(harness.recordSubmission).toHaveBeenCalledWith(
+        expect.objectContaining({ accepted: false })
+      );
+    }
+  });
+
+  it("never loads a foreign-scope record, even when a lax store returns it", async () => {
+    const foreign = dbRecord(2, { levelId: "maze-master" });
+    const load = createReceiptQuestionPackLoader(
+      { publishedQuestionRevisionsForScope: async () => [foreign] },
+      PACK_HASH
+    );
+
+    const pack = await load(
+      storedReceipt(DECK),
+      deckRun([dbRecord(2)]),
+      new Date(TERMINAL_AT)
+    );
+
+    expect(pack?.publishedQuestionRevisions).toEqual([]);
+    expect(pack?.questionForRevision("database:overlay-card:v2")).toBeNull();
+  });
+
+  it("serves the version live at issue after a rollback, not the newest published", async () => {
+    // v3 was published, then v2 was re-published, so both are published at or
+    // before issue. The Explorer was served v2 and the log names v2.
+    const v2 = dbRecord(2);
+    const v3 = dbRecord(3, { publishedAt: "2026-07-29T00:00:00.000Z" });
+    const harness = deckService(faithfulStore([v2, v3]));
+
+    await expect(
+      harness.service.submit(deckSubmission(deckRun([v2])))
+    ).resolves.toMatchObject({ status: "accepted" });
+  });
+
+  it("passes the action log to the pack loader", async () => {
+    const contentPackFor = vi.fn(async () => null);
+    const harness = deckService(faithfulStore([]), { contentPackFor });
+    const log = deckRun([]);
+
+    await harness.service.submit(deckSubmission(log));
+
+    expect(contentPackFor).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ runId: RUN_ID }),
+      log,
+      new Date(TERMINAL_AT)
+    );
+  });
+
+  it("answers a store outage with a retryable error and no ledger rejection", async () => {
+    const record = dbRecord(2);
+    const log = deckRun([record]);
+    let up = false;
+    const rows = faithfulStore([record]);
+    const store = {
+      publishedQuestionRevisionsForScope: vi.fn(
+        async (
+          /** @type {Parameters<typeof rows.publishedQuestionRevisionsForScope>[0]} */ scope
+        ) => {
+          if (!up) {
+            throw new Error("connection refused");
+          }
+          return rows.publishedQuestionRevisionsForScope(scope);
+        }
+      )
+    };
+    const harness = deckService(store);
+
+    await expect(
+      harness.service.submit(deckSubmission(log))
+    ).rejects.toBeInstanceOf(TrustedReplayContentError);
+    expect(harness.recordSubmission).not.toHaveBeenCalled();
+
+    up = true;
+    await expect(
+      harness.service.submit(deckSubmission(log))
+    ).resolves.toMatchObject({ status: "accepted" });
+  });
+  it("accepts a card published after issue and before terminalAt", async () => {
+    // Served online after the receipt was issued, played offline later.
+    const record = dbRecord(2, { publishedAt: "2026-07-31T00:30:00.000Z" });
+    const harness = deckService(faithfulStore([record]));
+
+    await expect(
+      harness.service.submit(deckSubmission(deckRun([record])))
+    ).resolves.toMatchObject({ status: "accepted" });
+  });
+
+  it("refuses a card published after terminalAt", async () => {
+    const record = dbRecord(2, { publishedAt: "2026-07-31T01:30:00.000Z" });
+    const harness = deckService(faithfulStore([record]));
+
+    await expect(
+      harness.service.submit(deckSubmission(deckRun([record])))
+    ).resolves.toMatchObject({ status: "rejected", reason: "replay" });
+  });
+
+  it("loads only the exact named pair even when a lax store returns the band", async () => {
+    const v2 = dbRecord(2);
+    const v3 = dbRecord(3);
+    const load = createReceiptQuestionPackLoader(
+      { publishedQuestionRevisionsForScope: async () => [v2, v3] },
+      PACK_HASH
+    );
+
+    const pack = await load(
+      storedReceipt(DECK),
+      deckRun([v2]),
+      new Date(TERMINAL_AT)
+    );
+
+    expect(
+      pack?.publishedQuestionRevisions.map(
+        (record) => record.question.reviewedRevisionId
+      )
+    ).toEqual(["database:overlay-card:v2"]);
+  });
+
+  it("returns the first recorded outcome when a rejected replay loses the race", async () => {
+    // Two keys replay the same Run at once. The other key won with an accepted
+    // outcome, so this rejection must report that outcome, not its own.
+    const result = testReplayResult();
+    const harness = service({
+      recordSubmission: async () => ({
+        state: /** @type {const} */ ("duplicate"),
+        recorded: {
+          idempotencyKey: "offline_submit_OTHERKEY001",
+          accepted: true,
+          outcome: /** @type {const} */ ("won"),
+          score: result.score,
+          moves: result.moves,
+          elapsedMs: result.elapsedMs,
+          result
+        }
+      }),
+      pendingApply: async () => false
+    });
+
+    await expect(
+      harness.service.submit(
+        submission({
+          actionLog: { version: 2, actions: [{ type: "pulse", elapsedMs: 0 }] }
+        })
+      )
+    ).resolves.toMatchObject({ status: "accepted", duplicate: true });
+    expect(harness.applyCloudOutcome).not.toHaveBeenCalled();
+  });
+
+  it("refuses to apply a race-winning accepted row that has no replay snapshot", async () => {
+    const harness = service({
+      recordSubmission: async () => ({
+        state: /** @type {const} */ ("duplicate"),
+        recorded: {
+          idempotencyKey: "offline_submit_OTHERKEY001",
+          accepted: true,
+          outcome: /** @type {const} */ ("won"),
+          score: 10,
+          moves: 4,
+          elapsedMs: 1000,
+          result: null
+        }
+      }),
+      pendingApply: async () => true
+    });
+
+    await expect(
+      harness.service.submit(
+        submission({
+          actionLog: { version: 2, actions: [{ type: "pulse", elapsedMs: 0 }] }
+        })
+      )
+    ).resolves.toEqual({ status: "expired", duplicate: true, reason: "submission" });
+    expect(harness.applyCloudOutcome).not.toHaveBeenCalled();
+  });
+
+  it("reports a rejection that matches an earlier rejected row as a duplicate", async () => {
+    const harness = service({
+      recordSubmission: async () => ({
+        state: /** @type {const} */ ("duplicate"),
+        recorded: {
+          idempotencyKey: "offline_submit_OTHERKEY001",
+          accepted: false,
+          outcome: /** @type {const} */ ("lost"),
+          score: 0,
+          moves: 0,
+          elapsedMs: 0,
+          result: null
+        }
+      })
+    });
+
+    await expect(
+      harness.service.submit(
+        submission({
+          actionLog: { version: 2, actions: [{ type: "pulse", elapsedMs: 0 }] }
+        })
+      )
+    ).resolves.toEqual({ status: "rejected", duplicate: true, reason: "replay" });
   });
 });

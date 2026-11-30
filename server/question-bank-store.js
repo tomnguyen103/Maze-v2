@@ -106,15 +106,46 @@ export function createQuestionBankStore(pool) {
         .filter((row) =>
           requested.has(`${String(row.id)}\u0000${Number(row.version)}`)
         )
-        .map((row) => ({
-          question: normalizePublishedQuestion(
-            row,
-            String(row.difficulty_band)
-          ),
-          levelId: String(row.level_id),
-          difficultyBand: String(row.difficulty_band),
-          questionOrdinal: Number(row.question_ordinal)
-        }));
+        .map(publishedRevisionFromRow);
+    },
+
+    /**
+     * Loads the exact named (question id, version) pairs in one receipt's
+     * scope that were published at or before the cutoff, the Run's checked
+     * `terminalAt`. A version published after the Run ended never loads, so a
+     * later edit cannot rewrite an earlier Run. One name loads one revision,
+     * never the whole band.
+     *
+     * @param {{ levelId: string, difficultyBand: string, publishedBefore: string, revisions: { questionId: string, version: number }[] }} scope
+     */
+    async publishedQuestionRevisionsForScope({
+      levelId,
+      difficultyBand,
+      publishedBefore,
+      revisions
+    }) {
+      const result = await pool.query(
+        `SELECT q.id, q.level_id, q.difficulty_band, q.question_ordinal,
+                v.version, v.content
+         FROM questions q
+         JOIN question_versions v
+           ON v.question_id = q.id
+          AND v.published_at IS NOT NULL
+          AND v.published_at <= $3::timestamptz
+         WHERE q.level_id = $1 AND q.difficulty_band = $2
+           AND (q.id, v.version) IN (
+             SELECT * FROM unnest($4::text[], $5::smallint[])
+           )
+         ORDER BY q.id, v.version`,
+        [
+          levelId,
+          difficultyBand,
+          publishedBefore,
+          revisions.map((revision) => revision.questionId),
+          revisions.map((revision) => revision.version)
+        ]
+      );
+      return result.rows.map(publishedRevisionFromRow);
     },
 
     async listQuestions() {
@@ -481,4 +512,14 @@ function asIso(value) {
 /** @param {string} questionId @param {number} version */
 function databaseRevisionId(questionId, version) {
   return `database:${questionId}:v${version}`;
+}
+
+/** @param {Record<string, unknown>} row */
+function publishedRevisionFromRow(row) {
+  return {
+    question: normalizePublishedQuestion(row, String(row.difficulty_band)),
+    levelId: String(row.level_id),
+    difficultyBand: String(row.difficulty_band),
+    questionOrdinal: Number(row.question_ordinal)
+  };
 }

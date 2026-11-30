@@ -19,6 +19,8 @@ const PLAYGROUND_PALETTES = new Set([
 const USERNAME_PATTERN = /^[\p{L}\p{N} _-]+$/u;
 const SEED_PATTERN = /^[a-z0-9-]{1,32}$/i;
 const IDEMPOTENCY_PATTERN = /^[a-z0-9_-]{12,128}$/i;
+/** Offline cloud outcome writes own this namespace, so a score key cannot collide. */
+const OFFLINE_KEY_PREFIX = /^offline_/i;
 const RUN_ID_PATTERN = /^[a-z0-9_-]{12,128}$/i;
 const OWNER_ID_PATTERN = /^[a-z0-9_-]{1,128}$/i;
 /** The Run Action Log replay limit (`RUN_REPLAY_LIMITS.maxElapsedMs`). */
@@ -324,7 +326,8 @@ export function validateScoreSubmission(value) {
 function validateScoreRun(input, checkShape) {
   if (
     typeof input.idempotencyKey !== "string" ||
-    !IDEMPOTENCY_PATTERN.test(input.idempotencyKey)
+    !IDEMPOTENCY_PATTERN.test(input.idempotencyKey) ||
+    OFFLINE_KEY_PREFIX.test(input.idempotencyKey)
   ) {
     throw new InputError("Run idempotency key is not valid.");
   }

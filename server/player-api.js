@@ -96,6 +96,7 @@ import { createOfflineSubmissionService } from "./offline-submission.js";
 import { createOfflineSubmissionStore } from "./offline-submission-store.js";
 import { createOfflineCloudOutcomeApplier } from "./offline-cloud-outcome.js";
 import { createOfflineContentPack } from "./offline-content-pack.js";
+import { getDifficultyBand } from "../src/questions/quest-levels.js";
 import { createOfflineReceiptSigner } from "./offline-receipt.js";
 import { createOfflineReceiptVerifier } from "./offline-receipt.js";
 import { loadOfflineReceiptConfig } from "./offline-receipt-config.js";
@@ -186,6 +187,73 @@ export function databaseQuestionRevisions(actionLog) {
     revisions.set(`${questionId}\u0000${version}`, { questionId, version });
   }
   return [...revisions.values()];
+}
+
+/**
+ * B-120: the stored receipt bounds the replay pack to its Level and its
+ * Labyrinth's difficulty band. The checked `terminalAt` bounds it in time: a
+ * card published after issue but before the Run ended was served online and is
+ * valid. The action log only selects, inside that bound, the exact
+ * `database:<id>:v<n>` revisions it names. A published card the Run did not
+ * play never overrides the bundled card in its slot, and a name outside the
+ * bound loads nothing.
+ *
+ * @param {{
+ *   publishedQuestionRevisionsForScope: (scope: {
+ *     levelId: string,
+ *     difficultyBand: string,
+ *     publishedBefore: string,
+ *     revisions: { questionId: string, version: number }[]
+ *   }) => Promise<NonNullable<Parameters<typeof createOfflineContentPack>[1]>>
+ * }} questionBankStore
+ * @param {string} contentPackHash
+ */
+export function createReceiptQuestionPackLoader(
+  questionBankStore,
+  contentPackHash
+) {
+  return async (
+    /** @type {{ levelId: string, labyrinthNumber: number, issuedAt: string }} */ receipt,
+    /** @type {unknown} */ actionLog,
+    /** @type {Date} */ terminalAt
+  ) => {
+    const scope = {
+      levelId: receipt.levelId,
+      difficultyBand: getDifficultyBand(receipt.labyrinthNumber).id
+    };
+    const revisions = databaseQuestionRevisions(actionLog);
+    const named = new Set(
+      revisions.map(
+        ({ questionId, version }) => `database:${questionId}:v${version}`
+      )
+    );
+    /** @type {NonNullable<Parameters<typeof createOfflineContentPack>[1]>} */
+    let published = [];
+    if (revisions.length > 0) {
+      try {
+        published = (
+          await questionBankStore.publishedQuestionRevisionsForScope({
+            ...scope,
+            publishedBefore: terminalAt.toISOString(),
+            revisions
+          })
+        ).filter(
+          (record) =>
+            "question" in record &&
+            record.levelId === scope.levelId &&
+            record.difficultyBand === scope.difficultyBand &&
+            named.has(String(record.question.reviewedRevisionId))
+        );
+      } catch (error) {
+        // An outage is retryable. It must never become a permanent rejection.
+        throw new TrustedReplayContentError(
+          "Database question revisions could not be loaded.",
+          { cause: error }
+        );
+      }
+    }
+    return createOfflineContentPack(contentPackHash, published, scope);
+  };
 }
 
 const PLAYER_PATHS = new Set([
@@ -430,6 +498,7 @@ export function createPlayerApi(env = process.env) {
     offlineReceiptConfig && offlineContinuityConfig
       ? createOfflineReceiptHandler({
           getUserId,
+          rateLimit,
           getRunGrant: (userId, runId) => accessStore.getRunGrant(userId, runId),
           getQuestProgress: async (userId) =>
             (await questProgressStore.get(userId))?.progress ?? null,
@@ -509,12 +578,10 @@ export function createPlayerApi(env = process.env) {
                   deviceHash
                 ),
               labyrinthConfigFor: offlineReplayConfigFor,
-              contentPackFor: async (_receipt, actionLog) =>
-                loadQuestionPack(
-                  actionLog,
-                  offlineContinuityConfig.contentPackHash,
-                  { throwOnDatabaseError: false }
-                ),
+              contentPackFor: createReceiptQuestionPackLoader(
+                questionBankStore,
+                offlineContinuityConfig.contentPackHash
+              ),
               recordSubmission: (value) =>
                 offlineSubmissionStore.recordSubmission(playerId, value),
               completeSubmission: async (key) => {
@@ -522,6 +589,8 @@ export function createPlayerApi(env = process.env) {
               },
               pendingApply: (key) =>
                 offlineSubmissionStore.pendingApply(playerId, key),
+              findRejectedRun: (runId) =>
+                offlineSubmissionStore.findRejectedRun(playerId, runId),
               findRecordedSubmission: (key) =>
                 offlineSubmissionStore.findRecordedSubmission(playerId, key),
               applyCloudOutcome: offlineCloudOutcomeApplier

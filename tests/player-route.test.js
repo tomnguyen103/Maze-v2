@@ -291,4 +291,44 @@ describe("player API", () => {
       classroomId: "org_morning_123"
     });
   });
+
+  for (const enforcementEnabled of [false, true]) {
+    it(`B-108: refuses a score idempotency key with the reserved offline_ prefix (enforcement ${enforcementEnabled ? "on" : "off"})`, async () => {
+      const store = createStore();
+      store.profiles.set("user_123", { ...PROFILE, userId: "user_123" });
+      const handler = createPlayerApiHandler({
+        store,
+        questionPackFor: goldenQuestionPack,
+        enforcementEnabled,
+        getRunGrant: async () => ({
+          runId: REPLAY_SCORE_BODY.runId,
+          seed: golden.seed,
+          levelId: golden.levelId,
+          labyrinthNumber: golden.labyrinthNumber
+        }),
+        getUserId: () => "user_123"
+      });
+
+      await withServer(handler, async (origin) => {
+        for (const idempotencyKey of [
+          "offline_submit_01J1MOSSWATCH",
+          "OFFLINE_submit_01J1MOSSWATCH"
+        ]) {
+          const response = await fetch(`${origin}/api/scores`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ ...REPLAY_SCORE_BODY, idempotencyKey })
+          });
+          expect(response.status).toBe(400);
+        }
+        const accepted = await fetch(`${origin}/api/scores`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(REPLAY_SCORE_BODY)
+        });
+        expect(accepted.status).toBe(201);
+      });
+      expect(store.submittedRun).not.toBeNull();
+    });
+  }
 });
