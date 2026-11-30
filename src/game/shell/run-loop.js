@@ -280,13 +280,21 @@ async function startFreshRun(replaceRunIdentity = false) {
       rulesetIdentityFromLocator(active),
       labyrinthNumber
     );
-    const ruleset = storedRuleset && currentRunRuleset(storedRuleset);
+    // A new Run ID makes a new Run, so it passes admission (N-07). A resume keeps its revision.
+    const admitted =
+      storedRuleset && replaceRunIdentity
+        ? admitNewRunRuleset(storedRuleset, labyrinthNumber, undefined, SUCCESSOR_BY_REVISION).ruleset
+        : storedRuleset;
+    const ruleset = admitted && currentRunRuleset(admitted);
     // A legacy revision can trap the Explorer (ADR 0053), so Restart and
     // Retry rebuild the same seed on the current revision.
     const upgrade =
       storedRuleset && ruleset?.revision !== storedRuleset.revision
         ? ruleset
         : null;
+    if (ruleset && !(await ensureEngineOrShowNotice(ruleset.revision))) {
+      return false;
+    }
     locator = {
       ...withRunAccessId(
         replaceRunIdentity || upgrade

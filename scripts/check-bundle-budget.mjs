@@ -269,8 +269,8 @@ export const budgets = [
   { label: "quest rules JavaScript", prefix: "quest-rules-", suffix: ".js", maxKb: 7.12 },
   // Every JavaScript chunk that no row above holds. A new chunk lands here
   // until it gets its own row, so no chunk ships unmeasured. The limit is the
-  // measured sum plus 5%, rounded up to 0.01 KB: 80.39 KB measured on 2026-11-28.
-  // Raw measure: 82,323 bytes gzip (80.39 KB) on 2026-11-28.
+  // measured sum plus 5%, rounded up to 0.01 KB.
+  // Raw measure: 80,203 bytes gzip (78.32 KB) on 2026-11-30, after the E0c g2 join.
   // Limit moves from 84.42 KB to 82.25 KB: the quest-rules chunk left this row, and 78.33 KB measured plus 5% rounds up to 82.25 KB (plan docs/plans/2026-11-26-premium-rebuild.md line 236).
   { label: "Other JavaScript", others: true, suffix: ".js", maxKb: 82.25 }
 ];

@@ -184,6 +184,31 @@ describe("Player Profile dialog", () => {
     );
   });
 
+  it.each([
+    ["classic-v2", "Classic Rules", ["Foundation · Classic Rules"], ["classic-v2"]],
+    [
+      "echo-hush-v2",
+      "Echo Hush",
+      ["Foundation · Echo Hush", "Foundation · Classic Rules"],
+      ["echo-hush-v2", "classic-v2"]
+    ]
+  ])("lists the Classic Rules of its own generation for the successor %s", async (revision, label, texts, values) => {
+    createPlayerController({
+      getScorePartition: () => ({
+        atlasRegionId: "foundation",
+        rulesetRevision: revision,
+        regionLabel: "Foundation",
+        rulesetLabel: label
+      })
+    });
+    await vi.waitFor(() => expect(client.getLeaderboard).toHaveBeenCalled());
+    const select = /** @type {HTMLSelectElement} */ (
+      document.getElementById("scoreboard-partition")
+    );
+    expect([...select.options].map((option) => option.textContent)).toEqual(texts);
+    expect([...select.options].map((option) => option.value)).toEqual(values);
+  });
+
   it("submits an escaped Run with its runId, actionLog, and replayOwnerId (V1 PR 2)", async () => {
     client.getProfile.mockResolvedValue({ profile });
     const controller = createPlayerController();

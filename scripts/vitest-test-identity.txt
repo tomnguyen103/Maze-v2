@@ -1936,6 +1936,8 @@ tests/player-controller.test.js > Player Profile dialog initializes Clerk before
 tests/player-controller.test.js > Player Profile dialog initializes Clerk before reading and saving Cloud Quest Progress
 tests/player-controller.test.js > Player Profile dialog keeps Guest Daily submissions casual without calling the verified route
 tests/player-controller.test.js > Player Profile dialog keeps saved profile intact when a slow getProfile resolves null after saveProfile (4733483136)
+tests/player-controller.test.js > Player Profile dialog lists the Classic Rules of its own generation for the successor classic-v2
+tests/player-controller.test.js > Player Profile dialog lists the Classic Rules of its own generation for the successor echo-hush-v2
 tests/player-controller.test.js > Player Profile dialog loads the public Daily board and verifies an authenticated Profile result
 tests/player-controller.test.js > Player Profile dialog preserves user-typed profile inputs when background sync finds profile null while dialog is open (PR #348 Low)
 tests/player-controller.test.js > Player Profile dialog re-enables auth and syncs account state when a later cloud call succeeds after initial failure (4732976830)
@@ -2658,6 +2660,14 @@ tests/shell-p3-audio-copy-atlas.test.js > P3 Shell fixes: audio, copy parity, At
 tests/shell-p3-audio-copy-atlas.test.js > P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focus preserves original Atlas opener when returning from Workshop (B-71)
 tests/shell-state.test.js > shellState US-01.1 keeps zero top-level let bindings in src/main.js
 tests/shell-state.test.js > shellState US-01.2 readRequired throws on null or undefined and returns set or falsy valid values
+tests/shell-successor-engine-load.test.js > Restart and Retry admission (N-07) keeps a stored successor and its Run ID on a plain resume while Offer is off
+tests/shell-successor-engine-load.test.js > Restart and Retry admission (N-07) keeps a stored successor under a new Run ID while Offer is on
+tests/shell-successor-engine-load.test.js > Restart and Retry admission (N-07) moves a stored successor to generation 1 under a new Run ID while Offer is off
+tests/shell-successor-engine-load.test.js > successor engine load before createRun ensureNewRunEngine loads the successor before startFreshRun builds the fresh Run
+tests/shell-successor-engine-load.test.js > successor engine load before createRun saveNextBoundaryLocator loads the engine of the next Run
+tests/shell-successor-engine-load.test.js > successor engine load before createRun startRun loads classic-v2 for a version 2 Daily
+tests/shell-successor-engine-load.test.js > successor engine load before createRun startRun loads the successor revision
+tests/shell-successor-engine-load.test.js > successor engine load before createRun startSharedRun loads the successor of the share link
 tests/storage.test.js > best run storage ignores malformed stored data
 tests/storage.test.js > best run storage keeps the faster completed passage
 tests/storage.test.js > run record storage ignores malformed record data
