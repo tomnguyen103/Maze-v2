@@ -3,6 +3,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { applyAction, createRun } from "../src/game/engine-gen2/game-session.js";
+import { parityConfig, parityRules } from "./helpers/engine-parity-rules.js";
 import { getLabyrinthConfig } from "../src/questions/quest-levels.js";
 import { offlineReplayConfigFor } from "../server/run-replay.js";
 import {
@@ -15,6 +16,9 @@ import {
 const GEN1_DIR = resolve(fileURLToPath(new URL("../src/game/engine-gen1/", import.meta.url)));
 const GEN2_DIR = resolve(fileURLToPath(new URL("../src/game/engine-gen2/", import.meta.url)));
 const GENERATION_FILES = ["game-session.js", "helpers.js"];
+
+// The successor table lives beside these two files and names revisions by design.
+const REVISION_FREE_FILES = GENERATION_FILES.map((name) => join(GEN2_DIR, name));
 
 // Matches `import x from "…"`, `import "…"`, `import("…")`, the re-export
 // `export … from "…"`, and the JSDoc `@typedef {import("…")}` form. A block
@@ -82,7 +86,7 @@ function replayAction(entry) {
  * @param {{ seed: string, log: { actions: Record<string, unknown>[] } } & Parameters<typeof trustedConfig>[0]} golden
  */
 function replayOnGenerationTwo(golden) {
-  let run = createRun(golden.seed, trustedConfig(golden));
+  let run = createRun(golden.seed, parityConfig(trustedConfig(golden)));
   let elapsedMs = 0;
   const states = [];
   for (const entry of golden.log.actions) {
@@ -99,14 +103,6 @@ function replayOnGenerationTwo(golden) {
 }
 
 describe("E0d1 engine generation 2", () => {
-  it("E0d1 generation 2 is a byte-equal copy of generation 1", () => {
-    for (const name of GENERATION_FILES) {
-      const generationOne = readFileSync(join(GEN1_DIR, name));
-      const generationTwo = readFileSync(join(GEN2_DIR, name));
-      expect(generationTwo.equals(generationOne), name).toBe(true);
-    }
-  });
-
   it("E0d1 no generation 2 file imports a generation 1 file", () => {
     for (const file of generationTwoSources()) {
       const source = readFileSync(file, "utf8");
@@ -133,7 +129,7 @@ describe("E0d1 engine generation 2", () => {
     ]);
   });
 
-  it("E0d1 generation 2 replays each golden log to the equal state hash", () => {
+  it("E0d2 generation 2 with the parity row replays each golden log to the equal state hash", () => {
     const files = readdirSync(FIXTURE_DIR).filter((file) => file.endsWith(".json")).sort();
     expect(files.length).toBeGreaterThan(0);
     for (const file of files) {
@@ -149,5 +145,119 @@ describe("E0d1 engine generation 2", () => {
         golden.checkpoints[golden.checkpoints.length - 1].hash
       );
     }
+  });
+});
+
+// Each pattern names one way a generation 2 file could branch on a revision.
+const REVISION_BRANCH_PATTERNS = [
+  /\b(classic|echo-hush|windways|echo-bridges|tide-doors|warden-bells)-v\d+\b/,
+  /\b(isWindwaysRevision|CLASSIC_RULESET_REVISION|normalizeKnownRunRuleset)\b|run-ruleset\.js/,
+  /\.revision\b/
+];
+
+/**
+ * @param {string} source
+ * @returns {number} How many revision-branch patterns the source matches.
+ */
+function revisionBranchHits(source) {
+  return REVISION_BRANCH_PATTERNS.filter((pattern) => pattern.test(source)).length;
+}
+
+describe("E0d2 generation 2 reads its rules from the config row", () => {
+  it("E0d2 no generation 2 engine file branches on a revision", () => {
+    for (const file of REVISION_FREE_FILES) {
+      expect(revisionBranchHits(readFileSync(file, "utf8")), file).toBe(0);
+    }
+    // The scanner must catch each form, or the check above passes by accident.
+    const fabricated = [
+      'const a = "windways-v1";',
+      'import { isWindwaysRevision } from "../run-ruleset.js";',
+      "const b = run.ruleset.revision;"
+    ];
+    expect(fabricated.map(revisionBranchHits)).toEqual([1, 1, 1]);
+    expect(revisionBranchHits(fabricated.join("\n"))).toBe(3);
+  });
+
+  const base = () => /** @type {any} */ ({
+    ...getLabyrinthConfig("trail-scout", 5),
+    ruleset: { atlasRegionId: "developing", revision: "windways-v2", label: "Windways" },
+    rules: parityRules("windways-v2")
+  });
+
+  it.each([
+    ["a missing row", undefined],
+    ["a non-object row", "windways"],
+    ["a missing twistCounts", { ...parityRules("classic-v1"), twistCounts: undefined }],
+    ["a negative count", { ...parityRules("classic-v1"), twistCounts: { windways: -1, tideDoors: 2, signalBells: 2 } }],
+    ["a fractional count", { ...parityRules("classic-v1"), twistCounts: { windways: 2, tideDoors: 1.5, signalBells: 2 } }],
+    ["a zero hunt distance", { ...parityRules("classic-v1"), huntDistance: 0 }],
+    ["a fractional hunt distance", { ...parityRules("classic-v1"), huntDistance: 2.5 }],
+    ["an unknown twist", { ...parityRules("classic-v1"), twist: "fog" }],
+    ["an unknown Windway acceptor", { ...parityRules("windways-v2"), windwayAcceptor: "strict" }],
+    ["a twist inside an array", { ...parityRules("tide-doors-v1"), twist: ["tide-doors"] }],
+    ["a Windway acceptor inside an array", { ...parityRules("windways-v1"), windwayAcceptor: ["legacy"] }],
+    ["a hunt distance as a string", { ...parityRules("classic-v1"), huntDistance: "7" }],
+    ["a hunt distance as a boolean", { ...parityRules("classic-v1"), huntDistance: true }]
+  ])("E0d2 refuses %s", (_name, /** @type {any} */ rules) => {
+    expect(() => createRun("RULES-1", { ...base(), rules })).toThrow("Run rules row is invalid.");
+  });
+
+  it("E0d2 refuses a missing or malformed ruleset identity", () => {
+    const withoutRuleset = base();
+    delete withoutRuleset.ruleset;
+    expect(() => createRun("RULES-1", withoutRuleset)).toThrow("Run rules row is invalid.");
+    expect(() =>
+      createRun("RULES-1", { ...base(), ruleset: { atlasRegionId: "developing", revision: "windways-v2" } })
+    ).toThrow("Run rules row is invalid.");
+  });
+
+  it("E0d2 keeps only the known rules fields", () => {
+    const run = createRun("RULES-1", { ...base(), rules: { ...parityRules("windways-v2"), extra: "drop me" } });
+    expect(run.rules).toEqual(parityRules("windways-v2"));
+  });
+
+  it("E0d2 places the twist the row names, not the twist the revision implies", () => {
+    const config = (/** @type {any} */ rules) => ({
+      ...getLabyrinthConfig("trail-scout", 5),
+      ruleset: { atlasRegionId: "foundation", revision: "classic-v1", label: "Classic Rules" },
+      rules
+    });
+    const withDoors = createRun("ROW-TWIST-1", config({ ...parityRules("classic-v1"), twist: "tide-doors" }));
+    const without = createRun("ROW-TWIST-1", config(parityRules("classic-v1")));
+    expect(withDoors.tideDoors.length).toBeGreaterThan(0);
+    expect(without.tideDoors).toEqual([]);
+  });
+
+  it("E0d2 stores the rules row on the Run and keeps it through Restart", () => {
+    const run = createRun("RULES-1", base());
+    expect(run.rules).toEqual(parityRules("windways-v2"));
+    expect(applyAction(run, { type: "restart" }).rules).toEqual(run.rules);
+  });
+
+  it("E0d2 R-32 huntDistance sets how near a Warden hunts", () => {
+    // Search a seed where a Warden sits at path distance 2 from the Explorer.
+    const withHunt = (/** @type {number} */ huntDistance) => (/** @type {string} */ seed) =>
+      createRun(seed, {
+        ...getLabyrinthConfig("trail-scout", 1),
+        ruleset: { atlasRegionId: "foundation", revision: "classic-v1", label: "Classic Rules" },
+        rules: { ...parityRules("classic-v1"), huntDistance }
+      });
+    let found = 0;
+    for (let n = 0; n < 400 && found < 1; n += 1) {
+      const seed = `HUNT-${n}`;
+      const far = withHunt(1)(seed);
+      const near = withHunt(7)(seed);
+      // Take one Move that keeps the Explorer within 2..7 of a Warden, then compare modes.
+      for (const direction of /** @type {const} */ (["up", "right", "down", "left"])) {
+        const a = applyAction(far, { type: "move", direction });
+        const b = applyAction(near, { type: "move", direction });
+        if (a.moves === 1 && a.wardens.some((w) => w.mode === "patrol") && b.wardens.some((w) => w.mode === "hunt")) {
+          expect(a.wardens.every((w) => w.mode !== "hunt")).toBe(true);
+          found += 1;
+          break;
+        }
+      }
+    }
+    expect(found).toBe(1);
   });
 });

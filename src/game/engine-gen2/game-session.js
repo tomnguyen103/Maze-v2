@@ -1,8 +1,3 @@
-import {
-  getClassicRunRuleset,
-  isWindwaysRevision,
-  normalizeKnownRunRuleset
-} from "../run-ruleset.js";
 import { compareKeys } from "../compare-keys.js";
 import {
   DIRECTIONS,
@@ -69,17 +64,24 @@ import {
  *   hintRevealed: boolean
  * }} WardenChallenge
  * @typedef {{
+ *   twist: "none" | "echo-hush" | "windways" | "echo-bridges" | "tide-doors" | "warden-bells",
+ *   windwayAcceptor: "legacy" | "current",
+ *   twistCounts: { windways: number, tideDoors: number, signalBells: number },
+ *   huntDistance: number
+ * }} RunRules
+ * @typedef {{
  *   size?: number,
  *   echoCount?: number,
  *   wardenCount?: number,
  *   vitality?: number,
  *   pulses?: number,
  *   gateWarden?: boolean,
- *   ruleset?: {
+ *   ruleset: {
  *     atlasRegionId: string,
  *     revision: string,
- *     label?: string
- *   }
+ *     label: string
+ *   },
+ *   rules: RunRules
  * }} RunConfigInput
  * @typedef {{
  *   size: number,
@@ -92,7 +94,8 @@ import {
  *     atlasRegionId: string,
  *     revision: string,
  *     label: string
- *   }
+ *   },
+ *   rules: RunRules
  * }} RunConfig
  * @typedef {"active" | "paused" | "challenge" | "won" | "lost"} RunStatus
  * @typedef {{
@@ -104,6 +107,7 @@ import {
  *   seed: string,
  *   config: RunConfig,
  *   ruleset: RunConfig["ruleset"],
+ *   rules: RunRules,
  *   labyrinth: number[][],
  *   explorer: Position & { vitality: number, maxVitality: number },
  *   echoes: Echo[],
@@ -167,7 +171,6 @@ const DEFAULT_CONFIG = Object.freeze({
   pulses: 2
 });
 
-const HUNT_DISTANCE = 7;
 const INTERCEPT_DISTANCE = 10;
 const INTERCEPT_STEPS = 2;
 
@@ -178,12 +181,10 @@ const INTERCEPT_STEPS = 2;
  * @param {RunConfigInput} [input]
  * @returns {GameRun}
  */
-export function createRun(requestedSeed, input = {}) {
+export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ ({})) {
   const seed = normalizeSeed(requestedSeed);
   if (!seed) {
-    throw new Error(
-      "createRun needs a seed that survives normalization; the caller chooses it."
-    );
+    throw new Error("createRun needs a seed.");
   }
   const config = normalizeConfig(input);
   const random = createRandom(seed);
@@ -253,18 +254,19 @@ export function createRun(requestedSeed, input = {}) {
       [],
       candidate
     );
-  const windways = isWindwaysRevision(config.ruleset.revision)
+  const { rules } = config;
+  const windways = rules.twist === "windways"
     ? createWindways(
         labyrinth,
         occupied,
         random,
-        2,
-        config.ruleset.revision === "windways-v1"
+        rules.twistCounts.windways,
+        rules.windwayAcceptor === "legacy"
           ? acceptsLegacyWindways
           : acceptsWindways
       )
     : [];
-  const echoBridges = config.ruleset.revision === "echo-bridges-v1"
+  const echoBridges = rules.twist === "echo-bridges"
     ? createEchoBridges(
         labyrinth,
         occupied,
@@ -273,11 +275,11 @@ export function createRun(requestedSeed, input = {}) {
         acceptsShortcuts
       )
     : [];
-  const tideDoors = config.ruleset.revision === "tide-doors-v1"
-    ? createTideDoors(labyrinth, occupied, 2, random, acceptsShortcuts)
+  const tideDoors = rules.twist === "tide-doors"
+    ? createTideDoors(labyrinth, occupied, rules.twistCounts.tideDoors, random, acceptsShortcuts)
     : [];
-  const signalBells = config.ruleset.revision === "warden-bells-v1"
-    ? createSignalBells(openTiles, distances, occupied, 2, random)
+  const signalBells = rules.twist === "warden-bells"
+    ? createSignalBells(openTiles, distances, occupied, rules.twistCounts.signalBells, random)
     : [];
 
   const explorer = {
@@ -291,6 +293,7 @@ export function createRun(requestedSeed, input = {}) {
     seed,
     config,
     ruleset: config.ruleset,
+    rules,
     labyrinth,
     explorer,
     echoes,
@@ -592,7 +595,7 @@ export function applyAction(run, action) {
  */
 function resolveTidePhase(previous, next) {
   if (
-    previous.ruleset.revision !== "tide-doors-v1" ||
+    previous.rules.twist !== "tide-doors" ||
     next.moves !== previous.moves + 1 ||
     next.tideDoors.length === 0
   ) {
@@ -637,10 +640,10 @@ function resolveMove(run, directionName) {
     row: run.explorer.row + direction.row,
     col: run.explorer.col + direction.col
   };
-  const echoBridge = run.ruleset.revision === "echo-bridges-v1"
+  const echoBridge = run.rules.twist === "echo-bridges"
     ? openShortcutAcrossWall(run.echoBridges, run.explorer, directTarget)
     : undefined;
-  const tideDoor = run.ruleset.revision === "tide-doors-v1"
+  const tideDoor = run.rules.twist === "tide-doors"
     ? openShortcutAcrossWall(run.tideDoors, run.explorer, directTarget)
     : undefined;
   if (!isPassage(run.labyrinth, directTarget) && !echoBridge && !tideDoor) {
@@ -650,7 +653,7 @@ function resolveMove(run, directionName) {
     };
   }
 
-  const windway = isWindwaysRevision(run.ruleset.revision)
+  const windway = run.rules.twist === "windways"
     ? run.windways.find(({ source }) => samePosition(source, directTarget))
     : undefined;
   if (windway && !isPassage(run.labyrinth, windway.destination)) {
@@ -751,7 +754,7 @@ function resolveMove(run, directionName) {
 
   if (
     next.event.type === "echo-collected" &&
-    next.ruleset.revision === "echo-hush-v1"
+    next.rules.twist === "echo-hush"
   ) {
     return {
       ...next,
@@ -803,7 +806,7 @@ function resolvePulse(run) {
  * @returns {GameRun}
  */
 function resolveRingBell(run) {
-  if (run.ruleset.revision !== "warden-bells-v1") {
+  if (run.rules.twist !== "warden-bells") {
     return run;
   }
   const bell = run.signalBells.find(
@@ -997,7 +1000,7 @@ function moveWardens(run) {
       warden.id % 2 === 1 &&
       run.lastDirection !== null &&
       currentDistance <= INTERCEPT_DISTANCE;
-    const hunt = !intercept && currentDistance <= HUNT_DISTANCE;
+    const hunt = !intercept && currentDistance <= run.rules.huntDistance;
     const mode = intercept ? "intercept" : hunt ? "hunt" : "patrol";
     if (mode === "patrol" && candidates.length > 0) {
       legal = [...candidates, warden];
@@ -1177,7 +1180,7 @@ function cloneRun(run) {
 }
 
 const NUMERIC_RUN_OPTIONS = ["size", "echoCount", "wardenCount", "vitality", "pulses"];
-const RUN_OPTION_KEYS = new Set([...NUMERIC_RUN_OPTIONS, "gateWarden", "ruleset"]);
+const RUN_OPTION_KEYS = new Set([...NUMERIC_RUN_OPTIONS, "gateWarden", "ruleset", "rules"]);
 
 /** @param {unknown} input */
 function validateRunOptions(input) {
@@ -1207,13 +1210,6 @@ function validateRunOptions(input) {
  */
 function normalizeConfig(input) {
   validateRunOptions(input);
-  const ruleset =
-    input.ruleset === undefined
-      ? getClassicRunRuleset(1)
-      : normalizeKnownRunRuleset(input.ruleset);
-  if (!ruleset) {
-    throw new Error("Run ruleset identity is invalid.");
-  }
   let size = clampInteger(input.size, DEFAULT_CONFIG.size, 9, 25);
   if (size % 2 === 0) {
     size += size === 25 ? -1 : 1;
@@ -1224,11 +1220,40 @@ function normalizeConfig(input) {
     wardenCount: clampInteger(input.wardenCount, DEFAULT_CONFIG.wardenCount, 0, 6),
     vitality: clampInteger(input.vitality, DEFAULT_CONFIG.vitality, 1, 9),
     pulses: clampInteger(input.pulses, DEFAULT_CONFIG.pulses, 0, 5),
-    ruleset
+    ...normalizeRuleset(input.ruleset, input.rules)
   };
   return input.gateWarden === true
     ? { ...config, gateWarden: true }
     : config;
+}
+
+/**
+ * Reads the Run identity (three strings; the engine never branches on them)
+ * and the rules row that the caller looked up for the revision.
+ *
+ * @param {any} identity
+ * @param {any} row
+ * @returns {{ ruleset: RunConfig["ruleset"], rules: RunRules }}
+ */
+function normalizeRuleset(identity, row) {
+  const { atlasRegionId, revision, label } = identity ?? {};
+  const { twist, windwayAcceptor, twistCounts, huntDistance } = row ?? {};
+  const { windways, tideDoors, signalBells } = twistCounts ?? {};
+  // includes() compares strictly, so a non-string value never passes.
+  if (
+    [atlasRegionId, revision, label].some((part) => typeof part !== "string") ||
+    !"none echo-hush windways echo-bridges tide-doors warden-bells".split(" ").includes(twist) ||
+    !["legacy", "current"].includes(windwayAcceptor) ||
+    // Each count is a non-negative integer; huntDistance (index 3) is at least 1.
+    ![windways, tideDoors, signalBells, huntDistance].every((n, index) => Number.isInteger(n) && n >= +(index > 2))
+  ) {
+    throw new Error("Run rules row is invalid.");
+  }
+  // Rebuild the row from its known fields, so an extra key never reaches the Run.
+  return {
+    ruleset: { atlasRegionId, revision, label },
+    rules: { twist, windwayAcceptor, twistCounts: { windways, tideDoors, signalBells }, huntDistance }
+  };
 }
 
 /**
@@ -1621,7 +1646,7 @@ function selectShortcutEdges(labyrinth, protectedTiles, count, random, accepts) 
 }
 
 /**
- * The windways-v1 placement predicate. It stays for exact v1 replay only
+ * The legacy Windway placement predicate. It stays for exact legacy replay only
  * (ADR 0026, ADR 0053).
  *
  * @param {number[][]} labyrinth

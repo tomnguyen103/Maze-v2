@@ -132,7 +132,7 @@ export function openShortcutAcrossWall(shortcuts, position, wall) {
 
 /**
  * True when the Run has a Windway that can carry the Explorer to a tile from
- * which an objective is out of reach. Only a windways-v1 Run can be so
+ * which an objective is out of reach. Only a legacy-acceptor Run can be so
  * (ADR 0053), and Active Run Recovery and Restart use it to leave such a Run.
  *
  * @param {Pick<GameRun, "labyrinth" | "explorer" | "gate" | "echoes" | "windways">} run

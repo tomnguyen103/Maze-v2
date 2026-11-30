@@ -11,6 +11,10 @@ import {
 // tests/sweep/no-soft-lock.sweep.test.js (the exhaustive cases).
 
 /** @typedef {ReturnType<typeof createRun>} TestRun */
+/** @typedef {{ createRun: typeof createRun, applyAction: typeof applyAction }} TestEngine */
+
+/** @type {TestEngine} */
+const GENERATION_ONE = { createRun, applyAction };
 /** @typedef {[row: number, col: number, mask: number, phase: number]} OracleState */
 
 export const LABYRINTH_COUNT = 20;
@@ -202,8 +206,9 @@ export function shippedConfigsBySize(rulesetFor) {
 /**
  * @param {ReturnType<typeof shippedConfigsBySize>} groups
  * @param {number} seedsPerSize
+ * @param {Pick<TestEngine, "createRun">} [engine]
  */
-export function sweep(groups, seedsPerSize) {
+export function sweep(groups, seedsPerSize, engine = GENERATION_ONE) {
   /** @type {string[]} */
   const traps = [];
   let runs = 0;
@@ -212,7 +217,7 @@ export function sweep(groups, seedsPerSize) {
       const { levelId, labyrinthNumber, config } =
         group.configs[seedIndex % group.configs.length];
       const seed = `NSL-${levelId}-${labyrinthNumber}-${seedIndex}`;
-      const run = createRun(seed, { ...config, ruleset: group.ruleset });
+      const run = engine.createRun(seed, { ...config, ruleset: group.ruleset });
       runs += 1;
       const { trap } = exploreStates(run);
       if (trap) {
@@ -239,8 +244,10 @@ export function sweep(groups, seedsPerSize) {
  * state that reaches no won state is a trap.
  *
  * @param {TestRun} start
+ * @param {Pick<TestEngine, "applyAction">} [engine]
  */
-export function engineTrap(start) {
+export function engineTrap(start, engine = GENERATION_ONE) {
+  const { applyAction } = engine;
   /** @param {TestRun} run */
   const stateKey = (run) =>
     JSON.stringify([
@@ -372,17 +379,18 @@ export function engineSampleConfigs(groups) {
  * @param {ReturnType<typeof shippedConfigsBySize>[number]} group
  * @param {ReturnType<typeof shippedConfigsBySize>[number]["configs"]} configs
  * @param {number} [seedsPerConfig] how many seeds each configuration plays
+ * @param {TestEngine} [engine]
  * @returns {{ traps: string[], challenges: number }}
  */
-export function engineCrossCheck(group, configs, seedsPerConfig = 1) {
+export function engineCrossCheck(group, configs, seedsPerConfig = 1, engine = GENERATION_ONE) {
   /** @type {string[]} */
   const traps = [];
   let challenges = 0;
   for (const { levelId, labyrinthNumber, config } of configs) {
     for (let index = 0; index < seedsPerConfig; index += 1) {
       const seed = `ENGINE-${levelId}-${labyrinthNumber}${index === 0 ? "" : `-${index}`}`;
-      const run = createRun(seed, { ...config, ruleset: group.ruleset });
-      const result = engineTrap({ ...run, explorer: { ...run.explorer, vitality: ENGINE_VITALITY } });
+      const run = engine.createRun(seed, { ...config, ruleset: group.ruleset });
+      const result = engineTrap({ ...run, explorer: { ...run.explorer, vitality: ENGINE_VITALITY } }, engine);
       expect(result.won).toBe(true);
       if (result.challenged) challenges += 1;
       if (result.trap) {

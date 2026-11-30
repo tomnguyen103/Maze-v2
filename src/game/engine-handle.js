@@ -98,7 +98,8 @@ export function createEngineHandle(importers, generationByRevision = ENGINE_GENE
 
 const handle = createEngineHandle({
   1: () => import("./engine-gen1/game-session.js"),
-  2: () => import("./engine-gen2/game-session.js")
+  // shortcut: generation 2 takes a rules row that EngineModule callers do not pass yet; E0c maps the first revision to generation 2, gives callers the row, and replaces this cast.
+  2: () => /** @type {Promise<EngineModule>} */ (/** @type {unknown} */ (import("./engine-gen2/game-session.js")))
 });
 
 export const loadEngineForRevision = handle.loadEngineForRevision;

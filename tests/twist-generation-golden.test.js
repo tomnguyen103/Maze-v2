@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { createRun } from "../src/game/engine-gen1/game-session.js";
+import { ENGINES } from "./helpers/engine-bindings.js";
 import {
   getClassicRunRuleset,
   getQuestRunRuleset,
@@ -51,8 +51,11 @@ function legacyRuleset(labyrinthNumber) {
     : null;
 }
 
-/** @param {(labyrinthNumber: number) => any} rulesetFor A null ruleset skips that Labyrinth. */
-function fingerprints(rulesetFor) {
+/**
+ * @param {(labyrinthNumber: number) => any} rulesetFor A null ruleset skips that Labyrinth.
+ * @param {(typeof ENGINES)[number]["createRun"]} createRun
+ */
+function fingerprints(rulesetFor, createRun) {
   /** @type {Record<string, import("node:crypto").Hash>} */
   const hashes = {};
   // normalizeSeed keeps 24 characters, so each sample must stay distinct after it.
@@ -94,14 +97,15 @@ function fingerprints(rulesetFor) {
   );
 }
 
-const captureFingerprints = () => ({
-  ...fingerprints(getQuestRunRuleset),
-  ...fingerprints(legacyRuleset),
-  ...fingerprints(getClassicRunRuleset)
+/** @param {(typeof ENGINES)[number]["createRun"]} createRun */
+const captureFingerprints = (createRun) => ({
+  ...fingerprints(getQuestRunRuleset, createRun),
+  ...fingerprints(legacyRuleset, createRun),
+  ...fingerprints(getClassicRunRuleset, createRun)
 });
 
 describe("US-01.4 replay exactness for known revisions", () => {
-  it("keeps the Labyrinth and Twist placement of every known revision and Classic Rules", () => {
-    expect(captureFingerprints()).toEqual(EXPECTED);
+  it.each(ENGINES)("keeps the Labyrinth and Twist placement of every known revision and Classic Rules ($name)", ({ createRun }) => {
+    expect(captureFingerprints(createRun)).toEqual(EXPECTED);
   });
 });
