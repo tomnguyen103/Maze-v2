@@ -24,10 +24,11 @@ export function createRun(requestedSeed, input = {}) {
     return createGenerationTwoRun(requestedSeed, /** @type {RunConfigInput} */ (input));
   }
   const rules = input.rules ?? successorRules(revision);
+  // The label follows the revision, so a caller row cannot relabel a Run.
   // The generation 2 normalizer validates the ruleset and the row.
   return createGenerationTwoRun(requestedSeed, {
     ...input,
-    ruleset: { ...ruleset, label: ruleset.label ?? LABEL_BY_FAMILY[rules.twist] },
+    ruleset: { ...ruleset, label: ruleset.label ?? LABEL_BY_FAMILY[successorRules(revision).twist] },
     rules
   });
 }

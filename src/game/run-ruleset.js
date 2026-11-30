@@ -1,5 +1,7 @@
 import { getDifficultyBand } from "../questions/quest-levels.js";
 import { isRunAccessConfig, lastRunAccessConfig } from "./access-config-cache.js";
+import { SUCCESSOR_REVISIONS } from "./engine-gen2/successor-revisions.js";
+import { LABEL_BY_FAMILY, successorRules } from "./engine-gen2/successor-rules.js";
 
 export const CLASSIC_RULESET_REVISION = "classic-v1";
 
@@ -107,7 +109,6 @@ function offerFacts() {
  * @param {Readonly<Record<string, string>> | null} [successorTable]
  */
 export function newRunRuleset(labyrinthNumber, successorTable = null) {
-  // shortcut: live callers pass no successor table, so new Runs stay on generation 1; part (g) joins SUCCESSOR_BY_REVISION.
   const ruleset = getQuestRunRuleset(labyrinthNumber);
   const successor = offerFacts().offer ? successorTable?.[ruleset.revision] : null;
   return successor ? { ...ruleset, revision: successor } : ruleset;
@@ -215,6 +216,17 @@ export function normalizeKnownRunRuleset(value) {
     };
   }
   const quest = QUEST_RULESETS[candidate.atlasRegionId];
+  if (SUCCESSOR_REVISIONS.includes(/** @type {string} */ (candidate.revision))) {
+    // Classic Rules fit every Region. A twisted successor fits the Region of its family.
+    const { twist } = successorRules(/** @type {string} */ (candidate.revision));
+    return twist === "none" || quest.revision.startsWith(`${twist}-v`)
+      ? {
+          atlasRegionId: candidate.atlasRegionId,
+          revision: /** @type {string} */ (candidate.revision),
+          label: LABEL_BY_FAMILY[twist]
+        }
+      : null;
+  }
   if (quest && candidate.revision === quest.revision) {
     return quest;
   }

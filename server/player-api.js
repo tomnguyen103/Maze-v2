@@ -531,6 +531,7 @@ export function createPlayerApi(env = process.env) {
           getUserId,
           rateLimit,
           getRunGrant: (userId, runId) => accessStore.getRunGrant(userId, runId),
+          revisionGate,
           getQuestProgress: async (userId) =>
             (await questProgressStore.get(userId))?.progress ?? null,
           issueReceipt: (binding) =>

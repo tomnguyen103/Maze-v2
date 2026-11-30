@@ -22,6 +22,7 @@ import {
   applyPendingDeferredCloudQuest,
   loadQuestContinuityController
 } from "./quest-sync-bridge.js";
+import { ensureEngineOrShowNotice } from "./engine-load.js";
 import { createFreshLocator, startRun, togglePause } from "./run-loop.js";
 import { readRequired, shellState } from "./state.js";
 
@@ -75,6 +76,7 @@ const createLoadedLevelPickerShell = (
     canOpenStartChoice,
     authorizeRunLocator,
     readRunAccessConfig,
+    ensureEngine: ensureEngineOrShowNotice,
     createFreshLocator,
     createRunAccessId,
     withRunAccessId,

@@ -14,7 +14,9 @@ import {
   markGuestDemoPendingAuthentication
 } from "../demo-access.js";
 import { markFirstLightSeen } from "../first-light.js";
-import { applyAction, createRun } from "../engine-handle.js";
+import { applyAction, createRun, loadEngineForRevision } from "../engine-handle.js";
+import { SUCCESSOR_BY_REVISION } from "../engine-gen2/successor-revisions.js";
+import { ensureEngineOrShowNotice, ensureNewRunEngine } from "./engine-load.js";
 import { createMotionPlayer } from "../motion-player.js";
 import {
   getQuestContentPackId,
@@ -147,6 +149,8 @@ async function startRun(locator, daily = null, recoveredRun = null, extraAnnounc
   if (!ruleset) {
     throw new Error("Run ruleset identity is invalid.");
   }
+  // The engine of this Run's revision is loaded before any Run state is built.
+  await loadEngineForRevision(ruleset.revision);
   shellState.run =
     recoveredRun ??
     createRun(
@@ -301,6 +305,9 @@ async function startFreshRun(replaceRunIdentity = false) {
       questId
     };
   } else {
+    if (!(await ensureNewRunEngine(labyrinthNumber))) {
+      return false;
+    }
     locator = { ...createFreshLocator(levelId, labyrinthNumber), questId };
   }
   if (!(await runLoopDeps.authorizeRunLocator(locator))) {
@@ -341,8 +348,12 @@ async function startSharedRun(
   const { ruleset, adjusted } = admitNewRunRuleset(
     normalizeRunRuleset(rulesetIdentity, labyrinthNumber),
     labyrinthNumber,
-    own ? runId : undefined
+    own ? runId : undefined,
+    SUCCESSOR_BY_REVISION
   );
+  if (!(await ensureEngineOrShowNotice(ruleset.revision))) {
+    return false;
+  }
   showAdjustedNotice ||= adjusted;
   const locator = {
     ...withRunAccessId({
@@ -434,7 +445,7 @@ async function startSharedRun(
 /** @param {string} levelId @param {number} labyrinthNumber */
 function createFreshLocator(levelId, labyrinthNumber) {
   const level = getQuestLevel(levelId);
-  const ruleset = newRunRuleset(labyrinthNumber);
+  const ruleset = newRunRuleset(labyrinthNumber, SUCCESSOR_BY_REVISION);
   const config = {
     ...getLabyrinthConfig(levelId, labyrinthNumber),
     ruleset
@@ -901,7 +912,7 @@ function persistTerminalOutcome() {
         return /** @type {const} */ ({ kind: "stale", run: currentRun, won });
       }
       if (won) {
-        saveNextBoundaryLocator();
+        await saveNextBoundaryLocator();
       }
     }
     window.history.replaceState({}, "", "/play");

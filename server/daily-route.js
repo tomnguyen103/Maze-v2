@@ -6,6 +6,7 @@ import {
 import { answerDeletedUser } from "./deleted-user-guard.js";
 import { setRetryAfter } from "./http-retry.js";
 import { getLabyrinthConfig } from "../src/questions/quest-levels.js";
+import { getClassicRunRuleset } from "../src/game/run-ruleset.js";
 import { DailyVersionMismatchError } from "./daily-store.js";
 import { collectTrailMarkers } from "./constellation-markers.js";
 import { ReplayInputError, verifyRunReplay } from "./run-replay.js";
@@ -14,6 +15,7 @@ import { UNMETERED } from "./rate-limit-config.js";
 import { sendRateLimited } from "./rate-limit-request.js";
 import { URL } from "node:url";
 import {
+  dailyRulesetRevision,
   dailyVersion,
   loadRulesetGeneration2Config
 } from "./ruleset-generation-2.js";
@@ -252,10 +254,12 @@ export function createDailyHandler({
         return;
       }
 
-      // shortcut: a version 2 submit refuses even with Accept on, because the
-      // replay below is still classic-v1 (N-20); slice (g) replays it on classic-v2.
-      // Accept "off" and "unknown" retry too: the next request reads again.
-      if (daily.version === 2) {
+      // A version 2 submit needs Accept on. Accept "off" and "unknown" retry:
+      // the next request reads again.
+      if (
+        daily.version === 2 &&
+        (await rulesetGeneration2.gate.accept()) !== "on"
+      ) {
         sendJson(response, 503, {
           error: "Verified Daily version 2 is not open yet. Try again shortly."
         });
@@ -297,7 +301,16 @@ export function createDailyHandler({
         try {
           result = verifyRunReplay(input.actionLog, {
             seed: daily.seed,
-            config: getLabyrinthConfig(daily.levelId, daily.labyrinthNumber),
+            config: {
+              ...getLabyrinthConfig(daily.levelId, daily.labyrinthNumber),
+              // Version 1 keeps the engine default. Version 2 replays on classic-v2.
+              ...(daily.version === 2 && {
+                ruleset: {
+                  ...getClassicRunRuleset(daily.labyrinthNumber),
+                  revision: dailyRulesetRevision(2)
+                }
+              })
+            },
             questionFor: (index) => getDailyQuestion(daily, index),
             onStep: trail.observe
           });

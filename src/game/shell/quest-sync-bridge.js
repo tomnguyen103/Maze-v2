@@ -1,5 +1,6 @@
 import { clearActiveRunLocator, saveActiveRunLocator } from "../active-run-locator.js";
 import { elements } from "./elements.js";
+import { ensureNewRunEngine } from "./engine-load.js";
 import {
   announce,
   lazyShellView,
@@ -232,7 +233,11 @@ function loadQuestContinuityController(loadKind = "initial") {
   return shellState.questContinuityControllerPromise;
 }
 
-function saveNextBoundaryLocator() {
+async function saveNextBoundaryLocator() {
+  // The next Run may use another engine generation than the finished Run.
+  if (!shellState.questProgress.complete && !(await ensureNewRunEngine(shellState.questProgress.labyrinthNumber))) {
+    return;
+  }
   shellState.activeRunLocator = shellState.questProgress.complete
     ? null
     : saveActiveRunLocator(

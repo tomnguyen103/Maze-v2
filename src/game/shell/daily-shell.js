@@ -9,6 +9,7 @@ import {
 } from "../daily-labyrinth.js";
 import { getLabyrinthConfig } from "../../questions/quest-levels.js";
 import { dailyDateIsStale, dailyVersionFor } from "../run-ruleset.js";
+import { SUCCESSOR_BY_REVISION } from "../engine-gen2/successor-revisions.js";
 
 const DAILY_COPY_MESSAGES = {
   copied: "Today’s Daily link copied.",
@@ -122,7 +123,7 @@ export function createDailyShell(deps) {
   function currentDailyContract() {
     const date = utcDateKey();
     // A stale Daily date starts one background refresh per date; this call uses version 1.
-    const version = dailyVersionFor(date, null, () => {
+    const version = dailyVersionFor(date, SUCCESSOR_BY_REVISION, () => {
       if (refreshedFor === date) return;
       refreshedFor = date;
       playerController.getRunAccessConfig().catch(() => {});

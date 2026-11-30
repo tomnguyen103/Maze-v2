@@ -3,10 +3,10 @@ import {
   getDifficultyBand
 } from "../../questions/quest-levels.js";
 import {
-  CLASSIC_RULESET_REVISION,
   getClassicRunRuleset,
   normalizeRunRuleset
 } from "../run-ruleset.js";
+import { twistFamily } from "../twist-family.js";
 
 /** @param {unknown} error */
 export function errorStatus(error) {
@@ -109,7 +109,7 @@ export function rulesetIdentityFromLocator(locator) {
  */
 export function formatRunRulesetLabel(ruleset, labyrinthNumber) {
   const region = getDifficultyBand(labyrinthNumber);
-  return ruleset.revision === CLASSIC_RULESET_REVISION
+  return twistFamily(ruleset.revision) === "none"
     ? `Atlas Region: ${region.label} · Classic Rules`
     : `Atlas Region: ${region.label} · Trail Twist: ${ruleset.label}`;
 }

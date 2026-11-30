@@ -1,80 +1,118 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SUCCESSOR_BY_REVISION } from "../src/game/engine-gen2/successor-table.js";
+import { SUCCESSOR_BY_REVISION } from "../src/game/engine-gen2/successor-revisions.js";
+import {
+  forgetRunAccessConfig,
+  rememberRunAccessConfig
+} from "../src/game/access-config-cache.js";
 
-/** A test seam: the live callers pass no successor table, so the mock adds it. */
-function mockAdmitWithSuccessors() {
-  const admit = vi.fn();
-  vi.doMock("../src/game/run-ruleset.js", async (importOriginal) => {
-    const actual = /** @type {any} */ (await importOriginal());
-    admit.mockImplementation((/** @type {any[]} */ ...args) =>
-      actual.admitNewRunRuleset(args[0], args[1], args[2], SUCCESSOR_BY_REVISION)
-    );
-    // The normalizer does not know successor revisions until the join, so the seam admits them.
-    const normalizeRunRuleset = (/** @type {any} */ value, /** @type {number} */ n) =>
-      Object.values(SUCCESSOR_BY_REVISION).includes(value?.revision)
-        ? { ...value, label: "Successor" }
-        : actual.normalizeRunRuleset(value, n);
-    return { ...actual, admitNewRunRuleset: admit, normalizeRunRuleset };
-  });
-  return admit;
-}
+const NOTICE = "This Labyrinth starts on the current rules.";
+const offer = (/** @type {1 | 2} */ gen) => ({
+  rulesetGeneration: gen,
+  dailyVersion: 1,
+  dailyDate: "2026-12-01"
+});
 
 afterEach(() => {
-  vi.doUnmock("../src/game/run-ruleset.js");
+  forgetRunAccessConfig();
   vi.doUnmock("../src/game/shell/engine-load.js");
   vi.doUnmock("../src/game/shell/elements.js");
   vi.resetModules();
 });
 
+/** @param {{ authorized?: boolean }} [options] */
+async function pickerHarness({ authorized = true } = {}) {
+  const { getQuestRunRuleset } = await import("../src/game/run-ruleset.js");
+  const { createLevelPickerShell } = await import("../src/game/shell/level-picker-shell.js");
+  const { createQuestProgress } = await import("../src/game/quest-progress.js");
+  const gen1 = getQuestRunRuleset(1);
+  const successor = {
+    atlasRegionId: gen1.atlasRegionId,
+    revision: /** @type {Record<string, string>} */ (SUCCESSOR_BY_REVISION)[gen1.revision]
+  };
+  /** @type {string[]} */
+  const order = [];
+  const showEvent = vi.fn(() => order.push("showEvent"));
+  const announce = vi.fn(() => order.push("announce"));
+  const authorizeRunLocator = vi.fn(async () => authorized);
+  const ensureEngine = vi.fn(async () => true);
+  const startRun = vi.fn(async () => {
+    order.push("startRun");
+  });
+  const noop = () => {};
+  const stub = new Proxy({}, { get: () => ({ addEventListener: noop }) });
+  const shell = createLevelPickerShell(/** @type {any} */ ({
+    elements: stub,
+    applyDeferredCloudQuest: async () => {},
+    readRunAccessConfig: async () => {},
+    ensureEngine,
+    getQuestProgress: () => createQuestProgress("bright-start", 1),
+    learningDeckForNewQuest: () => undefined,
+    createRunAccessId: () => "run_1234567890ab",
+    withRunAccessId: (/** @type {any} */ l) => l,
+    authorizeRunLocator,
+    setQuestProgress: noop,
+    setCurrentLabyrinthNumber: noop,
+    loadQuestContinuityController: async () => null,
+    beginActiveRunRecovery: async () => {},
+    startRun,
+    announce,
+    showEvent
+  }));
+  return { shell, gen1, successor, showEvent, announce, authorizeRunLocator, ensureEngine, startRun, order };
+}
+
 describe("successor join guards", () => {
-  it("startRecordedLabyrinth starts on generation 1 and tells the player when Offer is off", async () => {
-    vi.resetModules();
-    mockAdmitWithSuccessors();
-    const { getQuestRunRuleset } = await import("../src/game/run-ruleset.js");
-    const { createLevelPickerShell } = await import("../src/game/shell/level-picker-shell.js");
-    const { createQuestProgress } = await import("../src/game/quest-progress.js");
-    const gen1 = getQuestRunRuleset(1);
-    const successor = {
-      atlasRegionId: gen1.atlasRegionId,
-      revision: /** @type {Record<string, string>} */ (SUCCESSOR_BY_REVISION)[gen1.revision]
-    };
-    const showEvent = vi.fn();
-    const authorizeRunLocator = vi.fn(async () => true);
-    const noop = () => {};
-    const stub = new Proxy({}, { get: () => ({ addEventListener: noop }) });
-    const shell = createLevelPickerShell(/** @type {any} */ ({
-      elements: stub,
-      applyDeferredCloudQuest: async () => {},
-      readRunAccessConfig: async () => {},
-      getQuestProgress: () => createQuestProgress("bright-start", 1),
-      learningDeckForNewQuest: () => undefined,
-      createRunAccessId: () => "run_1234567890ab",
-      withRunAccessId: (/** @type {any} */ l) => l,
-      authorizeRunLocator,
-      setQuestProgress: noop,
-      setCurrentLabyrinthNumber: noop,
-      loadQuestContinuityController: async () => null,
-      beginActiveRunRecovery: async () => {},
-      startRun: async () => {},
-      showEvent
-    }));
-
-    await shell.startRecordedLabyrinth("bright-start", 1, "SEED-1", successor);
-    expect(authorizeRunLocator).toHaveBeenCalledWith(
-      expect.objectContaining({ rulesetRevision: gen1.revision })
+  it("startRecordedLabyrinth starts the successor with no notice when Offer is on", async () => {
+    rememberRunAccessConfig(offer(2));
+    const h = await pickerHarness();
+    await h.shell.startRecordedLabyrinth("bright-start", 1, "SEED-1", h.successor);
+    expect(h.authorizeRunLocator).toHaveBeenCalledWith(
+      expect.objectContaining({ rulesetRevision: h.successor.revision })
     );
-    expect(showEvent).toHaveBeenCalledWith("This Labyrinth starts on the current rules.");
+    expect(h.ensureEngine).toHaveBeenCalledWith(h.successor.revision);
+    expect(h.showEvent).not.toHaveBeenCalled();
+    expect(h.announce).not.toHaveBeenCalled();
+  });
 
-    showEvent.mockClear();
-    await shell.startRecordedLabyrinth("bright-start", 1, "SEED-1", gen1);
-    expect(showEvent).not.toHaveBeenCalled();
+  it("startRecordedLabyrinth starts generation 1 and tells the player after the Run starts when Offer is off", async () => {
+    rememberRunAccessConfig(offer(1));
+    const h = await pickerHarness();
+    await h.shell.startRecordedLabyrinth("bright-start", 1, "SEED-1", h.successor);
+    expect(h.authorizeRunLocator).toHaveBeenCalledWith(
+      expect.objectContaining({ rulesetRevision: h.gen1.revision })
+    );
+    expect(h.ensureEngine).toHaveBeenCalledWith(h.gen1.revision);
+    expect(h.showEvent).toHaveBeenCalledWith(NOTICE);
+    expect(h.announce).toHaveBeenCalledWith(NOTICE);
+    expect(h.order[0]).toBe("startRun");
+
+    h.showEvent.mockClear();
+    await h.shell.startRecordedLabyrinth("bright-start", 1, "SEED-1", h.gen1);
+    expect(h.showEvent).not.toHaveBeenCalled();
+  });
+
+  it("startRecordedLabyrinth shows no notice when the admission is refused", async () => {
+    rememberRunAccessConfig(offer(1));
+    const h = await pickerHarness({ authorized: false });
+    await h.shell.startRecordedLabyrinth("bright-start", 1, "SEED-1", h.successor);
+    expect(h.startRun).not.toHaveBeenCalled();
+    expect(h.showEvent).not.toHaveBeenCalled();
+    expect(h.announce).not.toHaveBeenCalled();
+  });
+
+  it("startRecordedLabyrinth starts no Run when the engine does not load", async () => {
+    rememberRunAccessConfig(offer(2));
+    const h = await pickerHarness();
+    h.ensureEngine.mockResolvedValueOnce(false);
+    await h.shell.startRecordedLabyrinth("bright-start", 1, "SEED-1", h.successor);
+    expect(h.startRun).not.toHaveBeenCalled();
   });
 
   it("boot guards the share link ruleset before the engine preload", async () => {
     vi.resetModules();
-    const admit = mockAdmitWithSuccessors();
+    rememberRunAccessConfig(offer(1));
     const ensureEngine = vi.fn(async () => false);
     vi.doMock("../src/game/shell/elements.js", () => ({
       elements: new Proxy({}, { get: () => ({ addEventListener: () => {} }) }),
@@ -97,10 +135,6 @@ describe("successor join guards", () => {
     const { boot } = await import("../src/game/shell/boot.js");
 
     await boot();
-    expect(admit).toHaveBeenCalledWith(
-      expect.objectContaining({ revision: successorRevision }),
-      1
-    );
     expect(ensureEngine).toHaveBeenCalledWith(gen1.revision);
   });
 });

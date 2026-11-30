@@ -5,6 +5,7 @@ import { hasCompletedGuestDemo } from "../demo-access.js";
 import { shouldOfferFirstLight } from "../first-light.js";
 import { createRun } from "../engine-handle.js";
 import { ensureEngineOrShowNotice } from "./engine-load.js";
+import { SUCCESSOR_BY_REVISION } from "../engine-gen2/successor-revisions.js";
 import { normalizeSeed } from "../engine-gen1/helpers.js";
 import { createLanternJournal } from "../../learning/lantern-journal.js";
 import { createQuestProgress, loadQuestProgress, saveQuestProgress } from "../quest-progress.js";
@@ -156,9 +157,13 @@ async function boot(now = () => 0) {
           shellState.currentLabyrinthNumber
         )
       : sharedLocationRuleset
-        ? admitNewRunRuleset(sharedLocationRuleset, shellState.currentLabyrinthNumber)
-            .ruleset
-        : newRunRuleset(shellState.currentLabyrinthNumber);
+        ? admitNewRunRuleset(
+            sharedLocationRuleset,
+            shellState.currentLabyrinthNumber,
+            undefined,
+            SUCCESSOR_BY_REVISION
+          ).ruleset
+        : newRunRuleset(shellState.currentLabyrinthNumber, SUCCESSOR_BY_REVISION);
   // The engine loads before the first Run. A failed load shows the retry
   // notice, starts no Run, and lets the page become ready. Retry reloads the page.
   const engineReady = await ensureEngineOrShowNotice(

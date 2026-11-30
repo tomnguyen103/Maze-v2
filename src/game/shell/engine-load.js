@@ -1,4 +1,6 @@
 import { loadEngineForRevision } from "../engine-handle.js";
+import { SUCCESSOR_BY_REVISION } from "../engine-gen2/successor-revisions.js";
+import { newRunRuleset } from "../run-ruleset.js";
 import { elements } from "./elements.js";
 import { announce } from "./hud.js";
 
@@ -29,4 +31,14 @@ export async function ensureEngineOrShowNotice(revision, reload = () => globalTh
     };
     return false;
   }
+}
+
+/**
+ * Loads the engine of the revision that a new Run of this Labyrinth starts on.
+ * A caller awaits it before `createFreshLocator`, which builds a Run.
+ *
+ * @param {number} labyrinthNumber
+ */
+export function ensureNewRunEngine(labyrinthNumber) {
+  return ensureEngineOrShowNotice(newRunRuleset(labyrinthNumber, SUCCESSOR_BY_REVISION).revision);
 }

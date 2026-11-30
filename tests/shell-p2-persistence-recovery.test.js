@@ -599,6 +599,7 @@ describe("P2 shell storage, recovery, and access contracts", () => {
       setMustChooseLevel: vi.fn(),
       updateInterface: vi.fn(),
       readRunAccessConfig: async () => {},
+      ensureEngine: async () => true,
       authorizeRunLocator: async () => {
         resultDialog.showModal();
         return false;
