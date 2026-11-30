@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { createDailyStore } from "../server/daily-store.js";
+import {
+  createDailyStore,
+  DailyVersionMismatchError
+} from "../server/daily-store.js";
 
 const STORED_ENTRY = {
   rank: "1",
@@ -80,6 +83,8 @@ describe("Verified Daily store", () => {
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [{ ...STORED_ENTRY, rank: undefined }] });
     const pool = tenantPool(query);
 
@@ -97,18 +102,22 @@ describe("Verified Daily store", () => {
     });
 
     expect(query.mock.calls[0][0]).toContain("pg_advisory_xact_lock");
-    expect(query.mock.calls[1][0]).toContain(
+    expect(query.mock.calls[0][1]).toEqual(["2026-07-26"]);
+    expect(query.mock.calls[1][0]).toContain("pg_advisory_xact_lock");
+    expect(query.mock.calls[2][0]).toContain(
       "FROM verified_daily_submissions"
     );
-    expect(query.mock.calls[2][0]).toContain(
+    expect(query.mock.calls[3][0]).toContain(
       "FROM verified_daily_entries"
     );
-    expect(query.mock.calls[2][0]).toContain("FOR UPDATE OF entries");
-    expect(query.mock.calls[2][0]).not.toContain("JOIN players");
-    expect(query.mock.calls[3][0]).toContain(
+    expect(query.mock.calls[3][0]).toContain("FOR UPDATE OF entries");
+    expect(query.mock.calls[3][0]).not.toContain("JOIN players");
+    expect(query.mock.calls[4][0]).toContain("daily_version");
+    expect(query.mock.calls[4][1]).toEqual(["2026-07-26"]);
+    expect(query.mock.calls[5][0]).toContain(
       "INSERT INTO verified_daily_submissions"
     );
-    expect(query.mock.calls[3][1]).toEqual([
+    expect(query.mock.calls[5][1]).toEqual([
       "user_123",
       "2026-07-26",
       "daily_01J1MOSSWATCH",
@@ -122,20 +131,22 @@ describe("Verified Daily store", () => {
       900,
       76
     ]);
-    expect(query.mock.calls[4][0]).toContain(
+    expect(query.mock.calls[6][0]).toContain(
       "INSERT INTO verified_daily_entries"
     );
-    expect(query.mock.calls[4][0]).toContain("DO NOTHING");
-    expect(query.mock.calls[4][0]).not.toContain("DO UPDATE");
+    expect(query.mock.calls[6][0]).toContain("DO NOTHING");
+    expect(query.mock.calls[6][0]).not.toContain("DO UPDATE");
   });
 
   it("keeps the first escape final and reports a later better escape as unchanged (N-08)", async () => {
     const query = vi.fn()
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({
         rows: [{ ...STORED_ENTRY, score: 800, moves: 80 }]
       })
+      .mockResolvedValueOnce({ rows: [{ daily_version: 1 }] })
       .mockResolvedValueOnce({ rows: [] });
 
     await expect(
@@ -149,17 +160,18 @@ describe("Verified Daily store", () => {
       bestResult: "unchanged",
       entry: { score: 800, moves: 80 }
     });
-    expect(query).toHaveBeenCalledTimes(4);
+    expect(query).toHaveBeenCalledTimes(6);
     expect(
       query.mock.calls.some(([sql]) =>
         String(sql).includes("INSERT INTO verified_daily_entries")
       )
     ).toBe(false);
-    expect(query.mock.calls[3][1].slice(-3)).toEqual(["unchanged", 800, 80]);
+    expect(query.mock.calls[5][1].slice(-3)).toEqual(["unchanged", 800, 80]);
   });
 
   it("returns the original response for a duplicate after later improvements", async () => {
     const duplicateQuery = vi.fn()
+      .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({
         rows: [{
@@ -180,7 +192,28 @@ describe("Verified Daily store", () => {
       bestResult: "created",
       entry: { score: 900, moves: 76 }
     });
-    expect(duplicateQuery).toHaveBeenCalledTimes(2);
+    expect(duplicateQuery).toHaveBeenCalledTimes(3);
+  });
+
+  it("refuses a Daily version that differs from the date's prior version before any insert (V3b)", async () => {
+    const query = vi.fn()
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ daily_version: 1 }] });
+
+    await expect(
+      createDailyStore(tenantPool(query)).submitVerifiedEntry("user_123", {
+        ...VERIFIED,
+        dailyVersion: 2
+      })
+    ).rejects.toBeInstanceOf(DailyVersionMismatchError);
+    expect(query.mock.calls[0][0]).toContain("pg_advisory_xact_lock");
+    expect(query.mock.calls[0][1]).toEqual(["2026-07-26"]);
+    expect(
+      query.mock.calls.some(([sql]) => String(sql).includes("INSERT"))
+    ).toBe(false);
   });
 
   it("looks up a stored submission by key without a lock or a write (B-111)", async () => {
@@ -208,7 +241,9 @@ describe("Verified Daily store", () => {
     const worseQuery = vi.fn()
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [{ score: 900, moves: 76 }] })
+      .mockResolvedValueOnce({ rows: [{ daily_version: 1 }] })
       .mockResolvedValueOnce({ rows: [] });
     await expect(
       createDailyStore(tenantPool(worseQuery)).submitVerifiedEntry(
@@ -225,11 +260,11 @@ describe("Verified Daily store", () => {
         moves: 76
       }
     });
-    expect(worseQuery).toHaveBeenCalledTimes(4);
-    expect(worseQuery.mock.calls[3][0]).toContain(
+    expect(worseQuery).toHaveBeenCalledTimes(6);
+    expect(worseQuery.mock.calls[5][0]).toContain(
       "INSERT INTO verified_daily_submissions"
     );
-    expect(worseQuery.mock.calls[3][1]).toEqual(
+    expect(worseQuery.mock.calls[5][1]).toEqual(
       expect.arrayContaining(["unchanged", 900, 76])
     );
   });

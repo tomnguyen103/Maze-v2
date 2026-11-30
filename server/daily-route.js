@@ -6,6 +6,7 @@ import {
 import { answerDeletedUser } from "./deleted-user-guard.js";
 import { setRetryAfter } from "./http-retry.js";
 import { getLabyrinthConfig } from "../src/questions/quest-levels.js";
+import { DailyVersionMismatchError } from "./daily-store.js";
 import { collectTrailMarkers } from "./constellation-markers.js";
 import { ReplayInputError, verifyRunReplay } from "./run-replay.js";
 import { safeErrorName } from "./safe-error-log.js";
@@ -308,6 +309,10 @@ export function createDailyHandler({
       );
     } catch (error) {
       if (answerDeletedUser(error, response)) {
+        return;
+      }
+      if (error instanceof DailyVersionMismatchError) {
+        sendJson(response, 409, { error: error.message });
         return;
       }
       if (error instanceof DailyInputError || error instanceof ReplayInputError) {

@@ -1,5 +1,13 @@
 import { withTenantContext } from "./tenant-context.js";
 
+/** One Daily date holds one `daily_version` (V3b). */
+export class DailyVersionMismatchError extends Error {
+  constructor() {
+    super("This Daily version does not match the Verified Daily Board for that date.");
+    this.name = "DailyVersionMismatchError";
+  }
+}
+
 /** @param {Record<string, unknown>} row */
 function mapEntry(row) {
   return {
@@ -146,6 +154,14 @@ export function createDailyStore(pool) {
             entry.moves,
             entry.elapsedMs
           ];
+          // V3b: serialise every submission of one date, so the version check
+          // below cannot race a concurrent first entry of another Explorer.
+          await database.query(
+            `SELECT pg_advisory_xact_lock(
+               hashtextextended('daily-date:' || $1::text, 0)
+             )`,
+            [entry.date]
+          );
           await database.query(
             `SELECT pg_advisory_xact_lock(
                hashtextextended($1 || ':' || $2::text, 0)
@@ -176,6 +192,20 @@ export function createDailyStore(pool) {
           const responseMoves = candidateImproves
             ? entry.moves
             : Number(previousBest?.moves);
+
+          const priorVersion = await database.query(
+            `SELECT daily_version
+             FROM verified_daily_entries
+             WHERE daily_date = $1::date
+             LIMIT 1`,
+            [entry.date]
+          );
+          if (
+            priorVersion.rows[0] &&
+            Number(priorVersion.rows[0].daily_version) !== entry.dailyVersion
+          ) {
+            throw new DailyVersionMismatchError();
+          }
 
           await database.query(
             `INSERT INTO verified_daily_submissions (
