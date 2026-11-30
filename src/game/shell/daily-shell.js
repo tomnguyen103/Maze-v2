@@ -116,17 +116,16 @@ export function createDailyShell(deps) {
     "The Verified Daily Board"
   );
 
-  /** @type {Promise<unknown> | null} At most one stale-date refresh runs. */
-  let staleRefresh = null;
+  /** @type {string | null} The UTC date of the last stale-date refresh. */
+  let refreshedFor = null;
 
   function currentDailyContract() {
     const date = utcDateKey();
-    // A stale Daily date starts one background refresh; this call uses version 1.
+    // A stale Daily date starts one background refresh per date; this call uses version 1.
     const version = dailyVersionFor(date, null, () => {
-      staleRefresh ??= playerController
-        .getRunAccessConfig()
-        .catch(() => {})
-        .finally(() => (staleRefresh = null));
+      if (refreshedFor === date) return;
+      refreshedFor = date;
+      playerController.getRunAccessConfig().catch(() => {});
     });
     return createDailyContract(date, version);
   }

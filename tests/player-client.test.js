@@ -11,9 +11,11 @@ import {
   applyPlayerPalettes,
   DEFAULT_PLAYER_PROFILE
 } from "../src/player/palettes.js";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 describe("player client", () => {
+  afterEach(() => rememberRunAccessConfig(null));
+
   it("unwraps the verified Classroom Domain response for the workspace", async () => {
     const responses = [
       { verifiedDomain: null },
@@ -701,7 +703,6 @@ describe("player client", () => {
 
     await expect(client.getRunAccessConfig()).rejects.toThrow();
     expect(lastRunAccessConfig()).toEqual({ rulesetGeneration: 2 });
-    rememberRunAccessConfig(null);
   });
 
   it("opens the fixed lifetime Checkout without browser commercial fields", async () => {

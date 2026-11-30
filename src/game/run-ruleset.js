@@ -121,8 +121,8 @@ export function newRunRuleset(labyrinthNumber, successorTable = null) {
 
 /**
  * The Daily contract version for `date`. The remembered version applies only
- * to a fresh date with Offer on and a mapped `classic-v1`. A remembered date
- * that differs from `date` calls `onStale` once per call.
+ * to a fresh date with Offer on and a mapped `classic-v1`. A stale remembered
+ * date calls `onStale` only when a refresh can change the version.
  *
  * @param {string} date
  * @param {Readonly<Record<string, string>> | null} [successorTable]
@@ -130,14 +130,10 @@ export function newRunRuleset(labyrinthNumber, successorTable = null) {
  */
 export function dailyVersionFor(date, successorTable = null, onStale) {
   const facts = offerFacts();
-  if (facts.dailyDate !== null && facts.dailyDate !== date) {
-    onStale?.();
-  }
-  return facts.offer &&
-    facts.dailyDate === date &&
-    successorTable?.[CLASSIC_RULESET_REVISION]
-    ? facts.dailyVersion
-    : 1;
+  if (!facts.offer || !successorTable?.[CLASSIC_RULESET_REVISION]) return 1;
+  if (facts.dailyDate === date) return facts.dailyVersion;
+  if (facts.dailyDate !== null) onStale?.();
+  return 1;
 }
 
 /**

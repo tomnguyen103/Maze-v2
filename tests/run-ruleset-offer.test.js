@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   dailyVersionFor,
   getQuestRunRuleset,
@@ -63,6 +63,19 @@ describe("dailyVersionFor", () => {
     expect(dailyVersionFor("2026-12-01")).toBe(1);
     rememberRunAccessConfig(offer(1));
     expect(dailyVersionFor("2026-12-01", SUCCESSOR_BY_REVISION)).toBe(1);
+  });
+
+  it("calls onStale only when a refresh can change the version", () => {
+    const onStale = vi.fn();
+    rememberRunAccessConfig(offer(2));
+    dailyVersionFor("2026-12-01", SUCCESSOR_BY_REVISION, onStale);
+    dailyVersionFor("2026-12-02", null, onStale);
+    rememberRunAccessConfig(offer(1));
+    dailyVersionFor("2026-12-02", SUCCESSOR_BY_REVISION, onStale);
+    expect(onStale).not.toHaveBeenCalled();
+    rememberRunAccessConfig(offer(2));
+    dailyVersionFor("2026-12-02", SUCCESSOR_BY_REVISION, onStale);
+    expect(onStale).toHaveBeenCalledOnce();
   });
 });
 
