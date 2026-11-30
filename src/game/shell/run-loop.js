@@ -130,9 +130,12 @@ function questIIStoryletFor(labyrinthNumber) {
 async function startRun(locator, daily = null, recoveredRun = null, extraAnnouncements = []) {
   // Any Run start supersedes an older start that still waits on an await.
   // Quest picker and Daily starts reach this call, so a Cloud restore cannot overwrite them.
-  freshStartToken += 1;
+  const start = ++freshStartToken;
   if (!daily) {
     await loadRegionTheme();
+    if (start !== freshStartToken) {
+      return false;
+    }
   }
   const ruleset = daily
     ? dailyRunRuleset(locator.labyrinthNumber, daily.version)
@@ -145,7 +148,7 @@ async function startRun(locator, daily = null, recoveredRun = null, extraAnnounc
   }
   // The engine of this Run's revision loads before any Run or Daily state changes.
   // A failed load shows the retry notice and starts no Run.
-  if (!(await ensureEngineOrShowNotice(ruleset.revision))) {
+  if (!(await ensureEngineOrShowNotice(ruleset.revision)) || start !== freshStartToken) {
     return false;
   }
   shellState.activeFirstLight = false;

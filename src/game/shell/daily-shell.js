@@ -239,7 +239,7 @@ export function createDailyShell(deps) {
       const start = elements.dailyDialog.open ? dailyStartToken : -1;
       await playerController.getRunAccessConfig().catch(() => {});
       if (start >= 0 && start !== dailyStartToken) {
-        return;
+        return false;
       }
     }
     const daily = currentDailyContract();
@@ -258,12 +258,16 @@ export function createDailyShell(deps) {
       levelId: daily.levelId,
       labyrinthNumber: daily.labyrinthNumber
     });
+    // A failed or superseded start keeps the current URL.
+    if ((await startRun(locator, daily)) === false) {
+      return false;
+    }
     window.history.replaceState(
       {},
       "",
       `/play?daily=${encodeURIComponent(daily.date)}`
     );
-    void startRun(locator, daily);
+    return true;
   }
 
   /** @param {HTMLElement | null} [opener] */

@@ -818,6 +818,8 @@ tests/daily-route.test.js > Verified Daily API returns 200 with bestResult uncha
 tests/daily-route.test.js > Verified Daily API returns the current public Top-10 without private identity data
 tests/daily-route.test.js > Verified Daily API skips the replay for a stored key whose contribution exists
 tests/daily-route.test.js > Verified Daily API treats a failed contribution lookup as present and skips the replay
+tests/daily-shell-start.test.js > startDailyRun keeps the URL and returns false when the Run does not start
+tests/daily-shell-start.test.js > startDailyRun sets the Daily URL and returns true after the Run starts
 tests/daily-store.integration.test.js > Verified Daily store on PostgreSQL keeps one idempotent best result and ranks public facts deterministically [skip]
 tests/daily-store.integration.test.js > Verified Daily store on PostgreSQL orders a version race on a fresh date through the date lock (V3b) [skip]
 tests/daily-store.integration.test.js > Verified Daily store on PostgreSQL refuses a second daily_version for a date under the date lock (V3b) [skip]
@@ -2677,6 +2679,7 @@ tests/shell-successor-engine-load.test.js > older starts stop after each later a
 tests/shell-successor-engine-load.test.js > older starts stop after each later await startSharedRun drops an older start that resumes after loadRecoveredRun
 tests/shell-successor-engine-load.test.js > share link config read startSharedRun reads the Offer config unless boot just read it
 tests/shell-successor-engine-load.test.js > share link config read startSharedRun returns false and starts no Run when startRun refuses
+tests/shell-successor-engine-load.test.js > startRun supersede drops an older start whose engine load resolves after a newer start
 tests/shell-successor-engine-load.test.js > successor engine load before createRun ensureNewRunEngine loads the successor before startFreshRun builds the fresh Run
 tests/shell-successor-engine-load.test.js > successor engine load before createRun saveNextBoundaryLocator keeps the locator of a newer Run that replaced the finished Run
 tests/shell-successor-engine-load.test.js > successor engine load before createRun saveNextBoundaryLocator loads the engine of the next Run

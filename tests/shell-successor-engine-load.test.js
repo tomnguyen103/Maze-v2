@@ -495,3 +495,20 @@ describe("Restart and Retry admission (N-07)", () => {
     expect(h.loaded()).toEqual([GEN2]);
   });
 });
+
+describe("startRun supersede", () => {
+  it("drops an older start whose engine load resolves after a newer start", async () => {
+    const h = await harness(2, true);
+    const release = h.holdNextLoad();
+    const older = h.runLoop.startRun({ ...storedLocator(GEN2), questId: "quest_12345678", labyrinthNumber: 1 });
+    await vi.waitFor(() => expect(h.loaded()).toHaveLength(1));
+    expect(
+      await h.runLoop.startRun({ ...storedLocator(GEN2), questId: "quest_12345678", labyrinthNumber: 2 })
+    ).toBe(true);
+    const newerRun = h.shellState.run;
+    release();
+    expect(await older).toBe(false);
+    expect(h.shellState.run).toBe(newerRun);
+    expect(h.shellState.currentLabyrinthNumber).toBe(2);
+  });
+});
