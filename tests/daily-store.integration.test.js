@@ -264,7 +264,10 @@ describe.runIf(runIntegration)("Verified Daily store on PostgreSQL", () => {
   it("orders a version race on a fresh date through the date lock (V3b)", async () => {
     if (!pool) throw new Error("Database pool was not initialized.");
     const suffix = randomUUID().replaceAll("-", "").slice(0, 12);
-    const date = "2099-08-01";
+    // A date derived from the suffix keeps reruns off earlier rows.
+    const hex = (/** @type {number} */ from) =>
+      Number.parseInt(suffix.slice(from, from + 2), 16);
+    const date = `${3000 + (Number.parseInt(suffix.slice(0, 4), 16) % 5000)}-${String(1 + (hex(4) % 12)).padStart(2, "0")}-${String(1 + (hex(6) % 28)).padStart(2, "0")}`;
     const users = [`daily_race_a_${suffix}`, `daily_race_b_${suffix}`];
     createdUsers.push(...users);
     const players = createPlayerStore(pool);
@@ -294,7 +297,11 @@ describe.runIf(runIntegration)("Verified Daily store on PostgreSQL", () => {
     ) => {
       for (let attempt = 0; attempt < 100; attempt += 1) {
         const result = await client.query(
-          "SELECT count(*)::int AS waiting FROM pg_locks WHERE locktype = 'advisory' AND NOT granted"
+          `SELECT count(*)::int AS waiting FROM pg_locks
+           WHERE locktype = 'advisory' AND NOT granted
+             AND ((classid::bigint << 32) | objid::bigint)
+               = hashtextextended('daily-date:' || $1::text, 0)`,
+          [date]
         );
         if (result?.rows[0]?.waiting >= count) return;
         await new Promise((resolve) => setTimeout(resolve, 50));

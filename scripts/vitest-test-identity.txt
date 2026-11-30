@@ -782,10 +782,13 @@ tests/daily-route.test.js > Verified Daily API rejects an oversized body before 
 tests/daily-route.test.js > Verified Daily API rejects expired date
 tests/daily-route.test.js > Verified Daily API rejects forged encounter answer
 tests/daily-route.test.js > Verified Daily API rejects incomplete replay
+tests/daily-route.test.js > Verified Daily API replays a stored key whose Constellation contribution is missing
 tests/daily-route.test.js > Verified Daily API replays and persists only the server-derived escaped result
 tests/daily-route.test.js > Verified Daily API returns 200 for a stable duplicate whose original result was created
 tests/daily-route.test.js > Verified Daily API returns 200 with bestResult unchanged for a later escape (N-08)
 tests/daily-route.test.js > Verified Daily API returns the current public Top-10 without private identity data
+tests/daily-route.test.js > Verified Daily API skips the replay for a stored key whose contribution exists
+tests/daily-route.test.js > Verified Daily API treats a failed contribution lookup as present and skips the replay
 tests/daily-store.integration.test.js > Verified Daily store on PostgreSQL keeps one idempotent best result and ranks public facts deterministically [skip]
 tests/daily-store.integration.test.js > Verified Daily store on PostgreSQL orders a version race on a fresh date through the date lock (V3b) [skip]
 tests/daily-store.integration.test.js > Verified Daily store on PostgreSQL refuses a second daily_version for a date under the date lock (V3b) [skip]

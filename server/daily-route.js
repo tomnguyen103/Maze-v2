@@ -93,6 +93,9 @@ class DailyInputError extends Error {
  *       date: string,
  *       markers: import("./constellation-markers.js").TrailMarker[]
  *     ) => Promise<{ contributed: boolean }>,
+ *     readOwnContributions?: (
+ *       userId: string
+ *     ) => Promise<{ dailyDate: string }[]>,
  *     readProjection?: (date: string) => Promise<{
  *       published: boolean,
  *       markers: import("../shared/constellation.js").ConstellationMarker[]
@@ -232,7 +235,24 @@ export function createDailyHandler({
         date: daily.date,
         username
       })) ?? null;
-      if (!stored) {
+      // A stored key whose Constellation contribution is missing replays once
+      // more, so an aggregation failure after commit heals on retry. A failed
+      // lookup counts as present: an outage never forces a replay.
+      let contributionMissing = false;
+      if (stored && constellation?.readOwnContributions) {
+        try {
+          const own = await constellation.readOwnContributions(userId);
+          contributionMissing = !own.some(
+            (contribution) => contribution.dailyDate === daily.date
+          );
+        } catch (error) {
+          console.error("[daily] Constellation contribution lookup failed", {
+            name: safeErrorName(error),
+            code: sqlStateOf(error)
+          });
+        }
+      }
+      if (!stored || contributionMissing) {
         // The Constellation's markers are derived from the same pass that
         // verifies the Run, so the submitted log is read once, in request
         // memory, and nothing derived from it outlives this request beyond the
@@ -250,7 +270,7 @@ export function createDailyHandler({
           );
         }
         assertClaimMatches(input.claimed, result);
-        stored = await store.submitVerifiedEntry(userId, {
+        stored ??= await store.submitVerifiedEntry(userId, {
           idempotencyKey: input.idempotencyKey,
           date: daily.date,
           dailyVersion: daily.version,

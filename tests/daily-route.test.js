@@ -302,6 +302,101 @@ describe("Verified Daily API", () => {
     expect(store.submitted).toBeNull();
   });
 
+  it("replays a stored key whose Constellation contribution is missing", async () => {
+    const store = createStore();
+    store.stored = {
+      duplicate: true,
+      improved: false,
+      bestResult: "created",
+      entry: { username: "Moss Runner", score: 900, moves: 76 }
+    };
+    const submit = vi.spyOn(store, "submitVerifiedEntry");
+    const constellation = {
+      recordContribution: vi.fn(async () => ({ contributed: true })),
+      readOwnContributions: vi.fn(async () => [])
+    };
+    vi.mocked(runReplay.verifyRunReplay).mockClear();
+
+    await withServer(handler(store, { constellation }), async (origin) => {
+      const response = await fetch(`${origin}/api/daily/scores`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-test-user": "user_123"
+        },
+        body: JSON.stringify(submission())
+      });
+      expect(response.status).toBe(200);
+    });
+    expect(runReplay.verifyRunReplay).toHaveBeenCalledTimes(1);
+    expect(submit).not.toHaveBeenCalled();
+    expect(constellation.recordContribution).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips the replay for a stored key whose contribution exists", async () => {
+    const store = createStore();
+    store.stored = {
+      duplicate: true,
+      improved: false,
+      bestResult: "created",
+      entry: { username: "Moss Runner", score: 900, moves: 76 }
+    };
+    const constellation = {
+      recordContribution: vi.fn(async () => ({ contributed: false })),
+      readOwnContributions: vi.fn(async () => [
+        { dailyDate: "2026-07-26", contributedAt: "2026-07-26T10:00:00.000Z" }
+      ])
+    };
+    vi.mocked(runReplay.verifyRunReplay).mockClear();
+
+    await withServer(handler(store, { constellation }), async (origin) => {
+      const response = await fetch(`${origin}/api/daily/scores`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-test-user": "user_123"
+        },
+        body: JSON.stringify(submission())
+      });
+      expect(response.status).toBe(200);
+    });
+    expect(runReplay.verifyRunReplay).not.toHaveBeenCalled();
+    expect(constellation.recordContribution).not.toHaveBeenCalled();
+  });
+
+  it("treats a failed contribution lookup as present and skips the replay", async () => {
+    const store = createStore();
+    store.stored = {
+      duplicate: true,
+      improved: false,
+      bestResult: "created",
+      entry: { username: "Moss Runner", score: 900, moves: 76 }
+    };
+    const constellation = {
+      recordContribution: vi.fn(async () => ({ contributed: false })),
+      readOwnContributions: vi.fn(async () => {
+        throw new Error("lookup down");
+      })
+    };
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(runReplay.verifyRunReplay).mockClear();
+
+    await withServer(handler(store, { constellation }), async (origin) => {
+      const response = await fetch(`${origin}/api/daily/scores`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-test-user": "user_123"
+        },
+        body: JSON.stringify(submission())
+      });
+      expect(response.status).toBe(200);
+    });
+    logged.mockRestore();
+    expect(runReplay.verifyRunReplay).not.toHaveBeenCalled();
+    expect(constellation.recordContribution).not.toHaveBeenCalled();
+  });
+
   it("meters the Verified Daily Board read (B-112)", async () => {
     const rateLimit = vi.fn(async () => ({
       allowed: false,

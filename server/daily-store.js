@@ -42,6 +42,7 @@ async function readStoredSubmission(database, userId, entry) {
   return {
     duplicate: true,
     improved: false,
+    // Rows stored before N-08 can hold "improved", so the read keeps it.
     bestResult:
       /** @type {"created" | "improved" | "unchanged"} */ (
         existing.rows[0].best_result
@@ -178,7 +179,7 @@ export function createDailyStore(pool) {
           const previousBest = previous.rows[0] ?? null;
           // N-08: the first escaped Verified Run of a date is final.
           const candidateImproves = previousBest === null;
-          /** @type {"created" | "improved" | "unchanged"} */
+          /** @type {"created" | "unchanged"} */
           const bestResult = candidateImproves ? "created" : "unchanged";
           const responseScore = candidateImproves
             ? entry.score
@@ -187,14 +188,11 @@ export function createDailyStore(pool) {
             ? entry.moves
             : Number(previousBest?.moves);
 
+          // The entries table is the source: RLS shows only the Explorer's own
+          // submissions, and each of those already implies an entry row.
           const priorVersion = await database.query(
-            `SELECT daily_version FROM (
-               SELECT daily_version FROM verified_daily_entries
-               WHERE daily_date = $1::date
-               UNION ALL
-               SELECT daily_version FROM verified_daily_submissions
-               WHERE daily_date = $1::date
-             ) AS versions
+            `SELECT daily_version FROM verified_daily_entries
+             WHERE daily_date = $1::date
              LIMIT 1`,
             [entry.date]
           );
