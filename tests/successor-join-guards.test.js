@@ -18,6 +18,7 @@ afterEach(() => {
   forgetRunAccessConfig();
   vi.doUnmock("../src/game/shell/engine-load.js");
   vi.doUnmock("../src/game/shell/elements.js");
+  vi.doUnmock("../src/game/shell/player.js");
   vi.unstubAllGlobals();
   vi.resetModules();
 });
@@ -255,7 +256,6 @@ describe("successor join guards", () => {
     const seed = createSpy.mock.calls[0]?.[0];
     expect(seed).not.toBe("A--B");
     expect(seed).toMatch(/^[A-Z0-9]+(-[A-Z0-9]+)*$/);
-    vi.doUnmock("../src/game/shell/player.js");
   });
 
   it("a plain boot does not read or cache the Offer config", async () => {

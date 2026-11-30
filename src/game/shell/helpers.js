@@ -7,6 +7,7 @@ import {
   normalizeRunRuleset
 } from "../run-ruleset.js";
 import { twistFamily } from "../twist-family.js";
+import { linkSeed } from "../engine-gen1/helpers.js";
 
 /** @param {unknown} error */
 export function errorStatus(error) {
@@ -53,7 +54,7 @@ export function hasInvalidSharedParameters(href = window.location.href) {
   const hasRules = url.searchParams.has("rules");
   return (
     !seed ||
-    !/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(seed) ||
+    linkSeed(seed) !== seed ||
     !["bright-start", "trail-scout", "maze-master"].includes(levelId ?? "") ||
     !Number.isInteger(labyrinthNumber) ||
     labyrinthNumber < 1 ||
