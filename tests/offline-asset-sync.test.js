@@ -12,10 +12,9 @@ const manifest = {
   "_engine-handle-a.js": {
     file: "assets/engine-handle-a.js",
     imports: ["index.html"],
-    dynamicImports: ["_game-session-a.js", "src/game/engine-gen1/game-session.js?retry=1"]
+    dynamicImports: ["_game-session-a.js"]
   },
   "_game-session-a.js": { file: "assets/game-session-a.js", imports: ["_shared-a.js"] },
-  "src/game/engine-gen1/game-session.js?retry=1": { file: "assets/game-session-retry.js" },
   "src/other-lazy.js": { file: "assets/other-lazy-a.js" }
 };
 const fonts = ["chewy-a.woff2", "chewy-a.woff", "readme.txt"];
@@ -34,7 +33,7 @@ describe("offline asset sync", () => {
       "/assets/main-a.js",
       "/assets/shared-a.js"
     ]);
-    expect(urls).not.toContain("/assets/game-session-retry.js");
+    expect(urls).not.toContain("/assets/other-lazy-a.js");
   });
 
   it("US-01.6 builds a valid public package whose version follows the file list", () => {

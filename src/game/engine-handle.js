@@ -29,15 +29,16 @@ export class EngineNotLoadedError extends Error {
 }
 
 /**
- * @param {() => Promise<EngineModule>} importFirst
- * @param {() => Promise<EngineModule>} [importRetry] a distinct URL: a failed module URL stays failed
+ * A browser keeps a failed module URL failed for the page lifetime, so the
+ * play shell retries a failed load with a page reload, not a second import.
+ *
+ * @param {() => Promise<EngineModule>} importEngine
  */
-export function createEngineHandle(importFirst, importRetry = importFirst) {
+export function createEngineHandle(importEngine) {
   /** @type {Map<string, Promise<EngineModule>>} */
   const pending = new Map();
   /** @type {EngineModule | null} */
   let engine = null;
-  let failed = false;
 
   return {
     /** @param {string} revision */
@@ -50,11 +51,10 @@ export function createEngineHandle(importFirst, importRetry = importFirst) {
       let promise = pending.get(revision);
       if (!promise) {
         promise = Promise.resolve()
-          .then(failed ? importRetry : importFirst)
+          .then(importEngine)
           .then((module) => (engine = module))
           .catch((error) => {
             pending.delete(revision);
-            failed = true;
             throw error;
           });
         pending.set(revision, promise);
@@ -71,11 +71,7 @@ export function createEngineHandle(importFirst, importRetry = importFirst) {
   };
 }
 
-const handle = createEngineHandle(
-  () => import("./engine-gen1/game-session.js"),
-  // @ts-expect-error Vite treats the query as a distinct retry chunk.
-  () => import("./engine-gen1/game-session.js?retry=1")
-);
+const handle = createEngineHandle(() => import("./engine-gen1/game-session.js"));
 
 export const loadEngineForRevision = handle.loadEngineForRevision;
 export const loadedEngine = handle.loadedEngine;

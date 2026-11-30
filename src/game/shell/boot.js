@@ -157,11 +157,10 @@ async function boot(now = () => 0) {
       : sharedLocationRuleset ??
         getQuestRunRuleset(shellState.currentLabyrinthNumber);
   // The engine loads before the first Run. A failed load shows the retry
-  // notice, starts no Run, and lets the page become ready. Retry runs boot again.
+  // notice, starts no Run, and lets the page become ready. Retry reloads the page.
   const engineReady = await ensureEngineOrShowNotice(
     (initialRuleset ?? getClassicRunRuleset(shellState.currentLabyrinthNumber))
-      .revision,
-    () => boot(now)
+      .revision
   );
   if (!engineReady) {
     return;

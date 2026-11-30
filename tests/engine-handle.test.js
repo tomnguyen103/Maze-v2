@@ -22,18 +22,17 @@ describe("engine handle", () => {
     expect(importFirst).toHaveBeenCalledTimes(1);
   });
 
-  it("US-01.4 drops a rejected entry and retries on the retry import", async () => {
-    const importFirst = vi.fn(async () => {
-      throw new Error("network");
-    });
-    const importRetry = vi.fn(async () => loadedModule);
-    const handle = createEngineHandle(importFirst, importRetry);
+  it("US-01.4 drops a rejected entry so the next load imports again", async () => {
+    const importFirst = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("network"))
+      .mockResolvedValueOnce(loadedModule);
+    const handle = createEngineHandle(importFirst);
     await expect(handle.loadEngineForRevision("classic-v1")).rejects.toThrow("network");
     expect(() => handle.loadedEngine()).toThrow(EngineNotLoadedError);
     expect(await handle.loadEngineForRevision("classic-v1")).toBe(loadedModule);
     expect(handle.loadedEngine()).toBe(loadedModule);
-    expect(importFirst).toHaveBeenCalledTimes(1);
-    expect(importRetry).toHaveBeenCalledTimes(1);
+    expect(importFirst).toHaveBeenCalledTimes(2);
   });
 
   it("US-01.4 rejects an unknown revision without importing", async () => {

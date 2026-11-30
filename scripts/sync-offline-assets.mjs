@@ -57,10 +57,7 @@ export function requiredOfflineUrls(manifest, assetFiles) {
   if (!handleKey) {
     throw new Error("Build manifest has no engine handle chunk.");
   }
-  // The `?retry=` copy is a second download after a failure, never needed offline.
-  const engineKeys = (manifest[handleKey].dynamicImports ?? []).filter(
-    (key) => !key.includes("?retry=")
-  );
+  const engineKeys = manifest[handleKey].dynamicImports ?? [];
   if (engineKeys.length === 0) {
     throw new Error("The engine handle chunk imports no engine chunk.");
   }

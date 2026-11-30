@@ -14,7 +14,7 @@ import { gzipSync } from "node:zlib";
  * @property {boolean} [optional]
  * @property {boolean} [others]
  * @property {boolean} [overlap] The row counts chunks that other rows also own, so it never holds a chunk back from `Other JavaScript`.
- * @property {string[]} [largerOf] Engine chunk prefixes, one per engine generation. A Run loads one engine, so the row counts only the larger one. A prefix with several chunks counts its largest, because a retry copy is never a second download.
+ * @property {string[]} [largerOf] Engine chunk prefixes, one per engine generation. A Run loads one engine, so the row counts only the larger one.
  */
 
 /** @type {BudgetRow[]} */

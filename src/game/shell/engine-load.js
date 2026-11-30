@@ -6,14 +6,14 @@ const ENGINE_UNAVAILABLE = "The Run engine did not load. No Run started. Check y
 
 /**
  * Loads the Run engine before the first Run. When the load fails, the play
- * shell shows a retry notice and no Run starts. The Retry button loads the
- * engine again and calls `onRecovered` once it arrives.
+ * shell shows a retry notice and no Run starts. The Retry button reloads the
+ * page, because a browser keeps a failed module URL failed until a reload.
  *
  * @param {string} revision Run ruleset revision of the first Run
- * @param {() => unknown} onRecovered
+ * @param {() => void} [reload]
  * @returns {Promise<boolean>} true when the engine is loaded
  */
-export async function ensureEngineOrShowNotice(revision, onRecovered) {
+export async function ensureEngineOrShowNotice(revision, reload = () => globalThis.location.reload()) {
   try {
     await loadEngineForRevision(revision);
     return true;
@@ -22,17 +22,9 @@ export async function ensureEngineOrShowNotice(revision, onRecovered) {
     engineNotice.hidden = false;
     announce(ENGINE_UNAVAILABLE);
     engineRetryButton.disabled = false;
-    engineRetryButton.onclick = async () => {
+    engineRetryButton.onclick = () => {
       engineRetryButton.disabled = true;
-      try {
-        await loadEngineForRevision(revision);
-      } catch {
-        announce(ENGINE_UNAVAILABLE);
-        engineRetryButton.disabled = false;
-        return;
-      }
-      engineNotice.hidden = true;
-      await onRecovered();
+      reload();
     };
     return false;
   }

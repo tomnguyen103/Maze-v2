@@ -920,7 +920,7 @@ tests/echo-postcard.test.js > Echo Postcard contract keeps only the invitation c
 tests/echo-postcard.test.js > Echo Postcard contract rejects invalid values when creating a Postcard
 tests/echo-postcard.test.js > Echo Postcard contract returns null for missing or mismatched Postcard fields
 tests/engine-handle.test.js > engine handle US-01.4 caches one import per revision
-tests/engine-handle.test.js > engine handle US-01.4 drops a rejected entry and retries on the retry import
+tests/engine-handle.test.js > engine handle US-01.4 drops a rejected entry so the next load imports again
 tests/engine-handle.test.js > engine handle US-01.4 maps every revision a new Run can start on
 tests/engine-handle.test.js > engine handle US-01.4 rejects an unknown revision without importing
 tests/entitlement-pin.test.js > B-118 refunded or disputed Explorer keeps the free Runs that remain admits a disputed Explorer with free Runs left and blocks at the limit
