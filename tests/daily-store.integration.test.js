@@ -97,6 +97,19 @@ describe.runIf(runIntegration)("Verified Daily store on PostgreSQL", () => {
       improved: false,
       entry: { score: 900, moves: 76 }
     });
+    await expect(
+      daily.submitVerifiedEntry(firstUser, {
+        ...first,
+        idempotencyKey: `daily_${suffix}_better`,
+        score: 990,
+        moves: 60
+      })
+    ).resolves.toMatchObject({
+      duplicate: false,
+      improved: false,
+      bestResult: "unchanged",
+      entry: { score: 900, moves: 76 }
+    });
     await daily.submitVerifiedEntry(secondUser, {
       ...first,
       idempotencyKey: `daily_${suffix}_second`,

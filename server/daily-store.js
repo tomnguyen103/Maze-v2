@@ -166,20 +166,10 @@ export function createDailyStore(pool) {
             [userId, entry.date]
           );
           const previousBest = previous.rows[0] ?? null;
-          const candidateImproves =
-            previousBest === null ||
-            entry.score > Number(previousBest.score) ||
-            (
-              entry.score === Number(previousBest.score) &&
-              entry.moves < Number(previousBest.moves)
-            );
+          // N-08: the first escaped Verified Run of a date is final.
+          const candidateImproves = previousBest === null;
           /** @type {"created" | "improved" | "unchanged"} */
-          const bestResult =
-            previousBest === null
-              ? "created"
-              : candidateImproves
-                ? "improved"
-                : "unchanged";
+          const bestResult = candidateImproves ? "created" : "unchanged";
           const responseScore = candidateImproves
             ? entry.score
             : Number(previousBest?.score);
@@ -226,21 +216,7 @@ export function createDailyStore(pool) {
                    elapsed_ms
                  )
                  VALUES ($1, $2::date, $4, $3, $5, $6, $7, $8, $9)
-                 ON CONFLICT (player_id, daily_date) DO UPDATE SET
-                   daily_version = EXCLUDED.daily_version,
-                   source_idempotency_key = EXCLUDED.source_idempotency_key,
-                   score = EXCLUDED.score,
-                   wardens_defeated = EXCLUDED.wardens_defeated,
-                   echoes_collected = EXCLUDED.echoes_collected,
-                   moves = EXCLUDED.moves,
-                   elapsed_ms = EXCLUDED.elapsed_ms,
-                   achieved_at = NOW()
-                 WHERE
-                   EXCLUDED.score > verified_daily_entries.score
-                   OR (
-                     EXCLUDED.score = verified_daily_entries.score
-                     AND EXCLUDED.moves < verified_daily_entries.moves
-                   )
+                 ON CONFLICT (player_id, daily_date) DO NOTHING
                   RETURNING score, moves
                 )
                 SELECT score, moves

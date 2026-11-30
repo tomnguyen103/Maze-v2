@@ -593,6 +593,40 @@ for (const outcome of /** @type {const} */ ([
   });
 }
 
+test("tells a signed-in Explorer the first escape is final and labels the device best (N-08)", async ({
+  page
+}) => {
+  await page.clock.install({ time: FIXED_DAILY_NOW });
+  await installSignedInDailyPlayer(page, "created");
+  await preserveQuestState(page);
+  const daily = createDailyContract(utcDateKey(FIXED_DAILY_NOW));
+  await page.addInitScript((record) => {
+    localStorage.setItem(
+      "echo-maze:daily-records:v1",
+      JSON.stringify([record])
+    );
+  }, {
+    version: 1,
+    date: daily.date,
+    seed: daily.seed,
+    completed: true,
+    bestElapsedMs: 61000,
+    bestMoves: 80
+  });
+
+  await page.goto("/play");
+  await expectGameReady(page);
+  await page.getByRole("button", { name: "Daily", exact: true }).click();
+  const dialog = page.getByRole("dialog", {
+    name: "Daily Shared Labyrinth"
+  });
+  await expect(dialog).toContainText(
+    "Your first escape today is final on the Verified Daily Board."
+  );
+  await expect(dialog).toContainText("Best on this device");
+  await expect(dialog).not.toContainText("Personal Best");
+});
+
 test("keeps a rejected signed-in Daily replay local and truthful", async ({
   page
 }) => {

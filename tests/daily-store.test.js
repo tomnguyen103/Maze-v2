@@ -74,7 +74,7 @@ describe("Verified Daily store", () => {
     expect(sql).toContain("LIMIT $2");
   });
 
-  it("records an idempotency key and promotes a new best entry atomically", async () => {
+  it("records an idempotency key and creates the first entry atomically", async () => {
     const query = vi.fn()
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [] })
@@ -125,20 +125,18 @@ describe("Verified Daily store", () => {
     expect(query.mock.calls[4][0]).toContain(
       "INSERT INTO verified_daily_entries"
     );
-    expect(query.mock.calls[4][0]).toContain(
-      "EXCLUDED.score > verified_daily_entries.score"
-    );
+    expect(query.mock.calls[4][0]).toContain("DO NOTHING");
+    expect(query.mock.calls[4][0]).not.toContain("DO UPDATE");
   });
 
-  it("distinguishes an improved best from a newly created entry", async () => {
+  it("keeps the first escape final and reports a later better escape as unchanged (N-08)", async () => {
     const query = vi.fn()
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({
         rows: [{ ...STORED_ENTRY, score: 800, moves: 80 }]
       })
-      .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [{ ...STORED_ENTRY, rank: undefined }] });
+      .mockResolvedValueOnce({ rows: [] });
 
     await expect(
       createDailyStore(tenantPool(query)).submitVerifiedEntry(
@@ -147,9 +145,17 @@ describe("Verified Daily store", () => {
       )
     ).resolves.toMatchObject({
       duplicate: false,
-      improved: true,
-      bestResult: "improved"
+      improved: false,
+      bestResult: "unchanged",
+      entry: { score: 800, moves: 80 }
     });
+    expect(query).toHaveBeenCalledTimes(4);
+    expect(
+      query.mock.calls.some(([sql]) =>
+        String(sql).includes("INSERT INTO verified_daily_entries")
+      )
+    ).toBe(false);
+    expect(query.mock.calls[3][1].slice(-3)).toEqual(["unchanged", 800, 80]);
   });
 
   it("returns the original response for a duplicate after later improvements", async () => {

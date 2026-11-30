@@ -244,6 +244,34 @@ describe("Verified Daily API", () => {
     });
   });
 
+  it("returns 200 with bestResult unchanged for a later escape (N-08)", async () => {
+    const store = createStore();
+    Reflect.set(store, "submitVerifiedEntry", async () => ({
+      duplicate: false,
+      improved: false,
+      bestResult: "unchanged",
+      entry: { username: "Moss Runner", score: 800, moves: 80 }
+    }));
+
+    await withServer(handler(store), async (origin) => {
+      const response = await fetch(`${origin}/api/daily/scores`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-test-user": "user_123"
+        },
+        body: JSON.stringify(submission())
+      });
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        improved: false,
+        bestResult: "unchanged",
+        entry: { score: 800, moves: 80 }
+      });
+    });
+  });
+
   it("answers a retried idempotency key from the store without a replay (B-111)", async () => {
     const store = createStore();
     store.stored = {
