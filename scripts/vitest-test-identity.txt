@@ -2668,6 +2668,7 @@ tests/visit-route.test.js > Adult offer visit route US-09.3 refuses a body over 
 tests/visit-route.test.js > Adult offer visit route US-09.4 answers an over-budget caller with 429 before it reads the body
 tests/visit-route.test.js > Adult offer visit route US-09.4 counts nothing when the rate limit is unmetered
 tests/visit-route.test.js > Adult offer visit route US-09.5 answers 204 when the count fails
+tests/vite-config.test.js > engine chunk keeps the gen1 engine helpers in the game-session chunk
 tests/vite-config.test.js > vite config side effects keeps ports and build output identical across modes
 tests/vite-config.test.js > vite config side effects keeps the API plugin for dev and preview servers
 tests/vite-config.test.js > vite config side effects registers no API middleware plugin for a vitest run
