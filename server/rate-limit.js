@@ -80,8 +80,17 @@ export function createRateLimiter({
           windowStartFor(requestedAt, budget.windowMs)
         ));
       } catch (error) {
-        // Rate limiting must never take down play. Admit and say so.
         onFailure({ budget: budgetName, name: safeErrorName(error) });
+        if ("failClosed" in budget && budget.failClosed) {
+          return {
+            allowed: false,
+            degraded: true,
+            limit: budget.limit,
+            remaining: 0,
+            retryAfterSeconds: 1
+          };
+        }
+        // Rate limiting must never take down play. Admit and say so.
         return { ...UNMETERED, limit: budget.limit, remaining: budget.limit };
       }
       const allowed = count <= budget.limit;

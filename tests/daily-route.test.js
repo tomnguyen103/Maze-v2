@@ -5,11 +5,19 @@ import {
   createDailyHandler,
   readJsonBody
 } from "../server/daily-route.js";
+import * as runReplay from "../server/run-replay.js";
 import {
   DAILY_REPLAY_FIXTURE,
   DAILY_REPLAY_RESULT,
   dailyWinningLog
 } from "./helpers/daily-replay-fixture.js";
+
+vi.mock("../server/run-replay.js", async (importOriginal) => {
+  const actual = /** @type {typeof import("../server/run-replay.js")} */ (
+    await importOriginal()
+  );
+  return { ...actual, verifyRunReplay: vi.fn(actual.verifyRunReplay) };
+});
 
 const NOW = new Date("2026-07-26T12:00:00.000Z");
 const IDEMPOTENCY_KEY = "daily_01J1MOSSWATCH";
@@ -35,6 +43,11 @@ function createStore() {
   return {
     /** @type {Record<string, unknown> | null} */
     submitted: null,
+    /** @type {{ duplicate: boolean, improved: boolean, bestResult: "created" | "improved" | "unchanged", entry: Record<string, unknown> } | null} */
+    stored: null,
+    async findSubmission() {
+      return this.stored;
+    },
     async getLeaderboard() {
       return [
         {
@@ -87,8 +100,9 @@ async function withServer(handler, callback) {
   }
 }
 
-function handler(store = createStore()) {
+function handler(store = createStore(), extra = {}) {
   return createDailyHandler({
+    ...extra,
     store,
     now: () => NOW,
     getUserId: (request) => {
@@ -230,6 +244,83 @@ describe("Verified Daily API", () => {
     });
   });
 
+  it("answers a retried idempotency key from the store without a replay (B-111)", async () => {
+    const store = createStore();
+    store.stored = {
+      duplicate: true,
+      improved: false,
+      bestResult: "created",
+      entry: { username: "Moss Runner", score: 900, moves: 76 }
+    };
+    vi.mocked(runReplay.verifyRunReplay).mockClear();
+
+    await withServer(handler(store), async (origin) => {
+      const response = await fetch(`${origin}/api/daily/scores`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-test-user": "user_123"
+        },
+        body: JSON.stringify(submission())
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        duplicate: true,
+        bestResult: "created",
+        entry: { score: 900, moves: 76 }
+      });
+    });
+    expect(runReplay.verifyRunReplay).not.toHaveBeenCalled();
+    expect(store.submitted).toBeNull();
+  });
+
+  it("meters the Verified Daily Board read (B-112)", async () => {
+    const rateLimit = vi.fn(async () => ({
+      allowed: false,
+      degraded: false,
+      limit: 60,
+      remaining: 0,
+      retryAfterSeconds: 7
+    }));
+    const store = createStore();
+    const getLeaderboard = vi.spyOn(store, "getLeaderboard");
+    await withServer(handler(store, { rateLimit }), async (origin) => {
+      const response = await fetch(`${origin}/api/daily/leaderboard`);
+      expect(response.status).toBe(429);
+      expect(response.headers.get("retry-after")).toBe("7");
+    });
+    expect(rateLimit).toHaveBeenCalledWith(
+      "leaderboard.read",
+      expect.anything(),
+      null
+    );
+    expect(getLeaderboard).not.toHaveBeenCalled();
+  });
+
+  it("refuses a contract of another UTC date with 400 (B-113)", async () => {
+    const store = createStore();
+    await withServer(handler(store), async (origin) => {
+      const response = await fetch(`${origin}/api/daily/scores`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-test-user": "user_123"
+        },
+        body: JSON.stringify(
+          submission({
+            contract: {
+              ...DAILY_REPLAY_FIXTURE,
+              date: "2026-07-27",
+              seed: "DAILY-20260727"
+            }
+          })
+        )
+      });
+      expect(response.status).toBe(400);
+    });
+    expect(store.submitted).toBeNull();
+  });
+
   it("keeps reads public but requires identity and a Player Profile for writes", async () => {
     await withServer(handler(), async (origin) => {
       const guest = await fetch(`${origin}/api/daily/scores`, {
@@ -286,7 +377,7 @@ describe("Verified Daily API", () => {
             seed: "DAILY-20260725"
           }
         }),
-      409
+      400
     ],
     [
       "altered score claim",

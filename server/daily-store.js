@@ -11,6 +11,38 @@ function mapEntry(row) {
 }
 
 /**
+ * The stored response of one submission, or null when the key is new.
+ *
+ * @param {{ query: (sql: string, values?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> }} database
+ * @param {string} userId
+ * @param {{ idempotencyKey: string, date: string, username: string }} entry
+ */
+async function readStoredSubmission(database, userId, entry) {
+  const existing = await database.query(
+    `SELECT
+       submissions.response_score AS score,
+       submissions.response_moves AS moves,
+       submissions.best_result
+     FROM verified_daily_submissions AS submissions
+     WHERE submissions.player_id = $1
+       AND submissions.daily_date = $2::date
+       AND submissions.idempotency_key = $3
+     LIMIT 1`,
+    [userId, entry.date, entry.idempotencyKey]
+  );
+  if (!existing.rows[0]) return null;
+  return {
+    duplicate: true,
+    improved: false,
+    bestResult:
+      /** @type {"created" | "improved" | "unchanged"} */ (
+        existing.rows[0].best_result
+      ),
+    entry: mapEntry({ ...existing.rows[0], username: entry.username })
+  };
+}
+
+/**
  * @param {{
  *   query: (
  *     sql: string,
@@ -27,6 +59,28 @@ function mapEntry(row) {
  */
 export function createDailyStore(pool) {
   return {
+    /**
+     * Read-only retry check, so the route can skip the replay of a key it
+     * already answered (B-111).
+     *
+     * @param {string} userId
+     * @param {{ idempotencyKey: string, date: string, username: string }} entry
+     */
+    async findSubmission(userId, entry) {
+      if (!pool.connect) {
+        throw new Error("Verified Daily storage requires a transactional pool.");
+      }
+      const transactionalPool =
+        /** @type {typeof pool & { connect: NonNullable<typeof pool.connect> }} */ (
+          pool
+        );
+      return withTenantContext(
+        transactionalPool,
+        { explorerId: userId, classroomId: null },
+        (database) => readStoredSubmission(database, userId, entry)
+      );
+    },
+
     /** @param {string} date @param {number} [limit] */
     async getLeaderboard(date, limit = 10) {
       const result = await pool.query(
@@ -98,32 +152,8 @@ export function createDailyStore(pool) {
              )`,
             [userId, entry.date]
           );
-          const existing = await database.query(
-            `SELECT
-               submissions.response_score AS score,
-               submissions.response_moves AS moves,
-               submissions.best_result
-             FROM verified_daily_submissions AS submissions
-             WHERE submissions.player_id = $1
-               AND submissions.daily_date = $2::date
-               AND submissions.idempotency_key = $3
-             LIMIT 1`,
-            [userId, entry.date, entry.idempotencyKey]
-          );
-          if (existing.rows[0]) {
-            return {
-              duplicate: true,
-              improved: false,
-              bestResult:
-                /** @type {"created" | "improved" | "unchanged"} */ (
-                 existing.rows[0].best_result
-                ),
-              entry: mapEntry({
-                ...existing.rows[0],
-                username: entry.username
-              })
-            };
-          }
+          const duplicate = await readStoredSubmission(database, userId, entry);
+          if (duplicate) return duplicate;
 
           const previous = await database.query(
             `SELECT

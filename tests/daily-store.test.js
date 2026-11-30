@@ -177,6 +177,27 @@ describe("Verified Daily store", () => {
     expect(duplicateQuery).toHaveBeenCalledTimes(2);
   });
 
+  it("looks up a stored submission by key without a lock or a write (B-111)", async () => {
+    const found = vi.fn().mockResolvedValueOnce({
+      rows: [{ username: "x", score: 900, moves: 76, best_result: "created" }]
+    });
+    const pool = tenantPool(found);
+    await expect(
+      createDailyStore(pool).findSubmission("user_123", VERIFIED)
+    ).resolves.toMatchObject({
+      duplicate: true,
+      bestResult: "created",
+      entry: { username: "Moss Runner", score: 900, moves: 76 }
+    });
+    expect(found).toHaveBeenCalledTimes(1);
+    expect(found.mock.calls[0][0]).not.toContain("INSERT");
+
+    const none = vi.fn().mockResolvedValueOnce({ rows: [] });
+    await expect(
+      createDailyStore(tenantPool(none)).findSubmission("user_123", VERIFIED)
+    ).resolves.toBeNull();
+  });
+
   it("returns the current best without rewriting a worse new submission", async () => {
     const worseQuery = vi.fn()
       .mockResolvedValueOnce({ rows: [] })

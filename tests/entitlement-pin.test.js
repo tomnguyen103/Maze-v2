@@ -348,3 +348,53 @@ describe("H6 / N-09 entitlement pin (§2.6)", () => {
     }
   });
 });
+
+describe("B-118 refunded or disputed Explorer keeps the free Runs that remain", () => {
+  it.each(["refunded", "disputed"])(
+    "admits a %s Explorer with free Runs left and blocks at the limit",
+    async (membershipState) => {
+      for (const enforcementEnabled of [true, false]) {
+        const { access, pool } = createEntitlementPool();
+        Object.assign(access, { membership_state: membershipState });
+        const store = createRunAccessStore(pool);
+        const handler = createRunAccessHandler({
+          store,
+          getUserId: () => "user_refunded_1",
+          enforcementEnabled
+        });
+
+        await expect(store.getAccess("user_refunded_1")).resolves.toEqual({
+          freeRunsRemaining: 3,
+          state: "free"
+        });
+        await withServer(handler, async (origin) => {
+          const res = await fetch(`${origin}/api/access/runs`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(runLocator(1))
+          });
+          expect(res.status).toBe(200);
+          expect(await res.json()).toMatchObject({
+            allowed: true,
+            state: "free",
+            enforcementEnabled
+          });
+        });
+
+        access.free_runs_used = FREE_RUN_LIMIT;
+        await expect(store.getAccess("user_refunded_1")).resolves.toEqual({
+          freeRunsRemaining: 0,
+          state: "membership-blocked"
+        });
+        if (enforcementEnabled) {
+          await expect(
+            store.authorizeRun("user_refunded_1", runLocator(2))
+          ).resolves.toMatchObject({
+            allowed: false,
+            state: "membership-blocked"
+          });
+        }
+      }
+    }
+  );
+});

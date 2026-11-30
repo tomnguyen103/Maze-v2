@@ -1,4 +1,7 @@
+import { createServer } from "node:http";
+import { createRunAccessHandler } from "../server/run-access-route.js";
 import { createRunAccessStore } from "../server/run-access-store.js";
+import { createRateLimiter } from "../server/rate-limit.js";
 import { describe, expect, it, vi } from "vitest";
 
 /**
@@ -237,11 +240,11 @@ describe("Run Access store", () => {
   });
 
   it.each(["refunded", "disputed"])(
-    "blocks a new Run for a %s membership",
+    "blocks a new Run for a %s membership once the free Runs are spent",
     async (membershipState) => {
       const { pool } = createTransactionalPool({
         access: {
-          free_runs_used: 0,
+          free_runs_used: 3,
           membership_state: membershipState
         }
       });
@@ -258,6 +261,23 @@ describe("Run Access store", () => {
         allowed: false,
         state: "membership-blocked"
       });
+    }
+  );
+
+  it.each(["refunded", "disputed"])(
+    "admits a new Run for a %s membership while free Runs remain (B-118)",
+    async (membershipState) => {
+      const { pool } = createTransactionalPool({
+        access: { free_runs_used: 2, membership_state: membershipState }
+      });
+      await expect(
+        createRunAccessStore(pool).authorizeRun("user_123", {
+          runId: `access_free_${membershipState}`,
+          seed: "MOSS-WATCH-11",
+          levelId: "trail-scout",
+          labyrinthNumber: 4
+        })
+      ).resolves.toMatchObject({ allowed: true, freeRunsRemaining: 0 });
     }
   );
 
@@ -298,5 +318,114 @@ describe("Run Access store", () => {
         labyrinthNumber: 4
       })
     ).rejects.toMatchObject({ name: "RunAccessConflictError" });
+  });
+});
+
+describe("Run Access start rate limit (B-116, B-119)", () => {
+  const RUN = {
+    runId: "access_rate_00001",
+    seed: "MOSS-WATCH-11",
+    levelId: "trail-scout",
+    labyrinthNumber: 4
+  };
+  const open = {
+    allowed: true,
+    degraded: false,
+    limit: 30,
+    remaining: 29,
+    retryAfterSeconds: 0
+  };
+
+  /** @param {Record<string, unknown>} decision @param {boolean} enforcementEnabled */
+  async function post(decision, enforcementEnabled) {
+    const rateLimit = vi.fn(async () => decision);
+    const store = {
+      getAccess: vi.fn(async () => ({ freeRunsRemaining: 3, state: "free" })),
+      authorizeRun: vi.fn(async () => ({
+        allowed: true,
+        duplicate: false,
+        freeRunsRemaining: 2,
+        state: "free"
+      }))
+    };
+    const handler = createRunAccessHandler({
+      store,
+      getUserId: () => "user_123",
+      enforcementEnabled,
+      rateLimit: /** @type {any} */ (rateLimit)
+    });
+    const server = createServer((request, response) =>
+      handler(request, response, undefined)
+    );
+    await new Promise((resolve) =>
+      server.listen(0, "127.0.0.1", () => resolve(undefined))
+    );
+    const address = /** @type {import("node:net").AddressInfo} */ (
+      server.address()
+    );
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:${address.port}/api/access/runs`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(RUN)
+        }
+      );
+      return { response, rateLimit, store };
+    } finally {
+      await new Promise((resolve) => server.close(() => resolve(undefined)));
+    }
+  }
+
+  it.each([true, false])(
+    "meters each start once (enforcement %s)",
+    async (enforcementEnabled) => {
+      const { response, rateLimit } = await post(open, enforcementEnabled);
+      expect(response.status).toBe(200);
+      expect(rateLimit).toHaveBeenCalledTimes(1);
+      expect(rateLimit).toHaveBeenCalledWith(
+        "run.start",
+        expect.anything(),
+        "user_123"
+      );
+    }
+  );
+
+  it.each([true, false])(
+    "answers 429 and grants nothing over the limit (enforcement %s)",
+    async (enforcementEnabled) => {
+      const { response, store } = await post(
+        { ...open, allowed: false, remaining: 0, retryAfterSeconds: 9 },
+        enforcementEnabled
+      );
+      expect(response.status).toBe(429);
+      expect(store.authorizeRun).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([true, false])(
+    "answers 503 and grants nothing when the limiter store is down (enforcement %s)",
+    async (enforcementEnabled) => {
+      const { response, store } = await post(
+        { ...open, allowed: false, degraded: true, remaining: 0, retryAfterSeconds: 1 },
+        enforcementEnabled
+      );
+      expect(response.status).toBe(503);
+      expect(store.authorizeRun).not.toHaveBeenCalled();
+    }
+  );
+
+  it("fails the run.start budget closed and every other budget open", async () => {
+    const limiter = createRateLimiter({
+      store: { increment: vi.fn().mockRejectedValue(new Error("down")) },
+      onFailure: () => {}
+    });
+    await expect(
+      limiter.consume("run.start", { userId: "user_123" })
+    ).resolves.toMatchObject({ allowed: false, degraded: true });
+    await expect(
+      limiter.consume("score.submit", { userId: "user_123" })
+    ).resolves.toMatchObject({ allowed: true, degraded: true });
   });
 });
