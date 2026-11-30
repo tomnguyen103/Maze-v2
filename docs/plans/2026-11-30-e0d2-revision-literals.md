@@ -15,3 +15,15 @@ Input for E0c part (g). Source: `grep -rnE "\b(classic|echo-hush|windways|echo-b
 | `src/player/player-controller.js` | 55, 717, 719 | identity: the stored default and the Classic Rules choice | Add a `classic-v2` choice when generation 2 serves Classic Runs. |
 
 The three family checks in `src/game/trail-compass.js` now use `twistFamily`, so that file holds no literal.
+
+## Family checks through a constant or a helper
+
+The grep above finds only literals. These checks compare a revision through a constant or a helper, so E0c must also cover them.
+
+| File | Lines | Kind | E0c action |
+| --- | --- | --- | --- |
+| `src/game/shell/audio.js` | 94 | family check: compares a revision with a constant | Compare by `twistFamily`. |
+| `src/game/shell/helpers.js` | 112 | family check: compares a revision with a constant | Compare by `twistFamily`. |
+| `src/game/tactics-lab.js` | 44, 58, 72 | family check: `CLASSIC_RULESET_REVISION` | Compare by `twistFamily`. |
+| Callers of `isWindwaysRevision` | all | family check: a helper with a fixed id list | Base the helper on `twistFamily`. |
+| `src/player/player-controller.js` | 717 | family check: the Classic Rules choice, not an identity | Compare by `twistFamily`. |

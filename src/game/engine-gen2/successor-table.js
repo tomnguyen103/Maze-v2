@@ -1,5 +1,6 @@
 import { twistFamily } from "../twist-family.js";
 import { getDifficultyBand, getLabyrinthConfig } from "../../questions/quest-levels.js";
+import { getQuestRunRuleset } from "../run-ruleset.js";
 
 /** @typedef {import("../twist-family.js").TwistFamily} TwistFamily */
 
@@ -36,7 +37,9 @@ export const SUCCESSOR_BY_REVISION = Object.freeze({
 
 /**
  * The Labyrinth config row of a successor revision. E0d2 keeps the counts of
- * generation 1; E0e changes them. A classic-v2 row needs no level.
+ * generation 1; E0e changes them. A twisted successor needs a level and must
+ * fit the Atlas Region of its Labyrinth, as the normalizer requires. A
+ * classic-v2 row fits every Region and uses bright-start when no level is given.
  *
  * @param {string} revision
  * @param {string | undefined} levelId
@@ -51,6 +54,9 @@ export function successorRulesRow(revision, levelId, labyrinthNumber) {
   if (twist !== "none" && !levelId) {
     throw new Error(`Successor revision "${revision}" needs a level.`);
   }
+  if (twist !== "none" && twistFamily(getQuestRunRuleset(labyrinthNumber).revision) !== twist) {
+    throw new Error(`Successor revision "${revision}" does not fit Labyrinth ${labyrinthNumber}.`);
+  }
   return {
     ruleset: {
       atlasRegionId: getDifficultyBand(labyrinthNumber).id,
@@ -63,6 +69,6 @@ export function successorRulesRow(revision, levelId, labyrinthNumber) {
       twistCounts: { windways: 2, tideDoors: 2, signalBells: 2 },
       huntDistance: 7
     },
-    ...getLabyrinthConfig(twist === "none" ? "bright-start" : /** @type {string} */ (levelId), labyrinthNumber)
+    ...getLabyrinthConfig(levelId || "bright-start", labyrinthNumber)
   };
 }
