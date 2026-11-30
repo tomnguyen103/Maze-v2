@@ -348,10 +348,14 @@ export function createPlayerApi(env = process.env) {
         response.statusCode = 200;
         response.setHeader("content-type", "application/json; charset=utf-8");
         response.setHeader("cache-control", "no-store");
+        const dailyDate = utcDateKey();
         response.end(
           JSON.stringify({
             enforcementEnabled: false,
-            guestDemoEnforcementEnabled: false
+            guestDemoEnforcementEnabled: false,
+            rulesetGeneration: 1,
+            dailyVersion: dailyVersion(dailyDate, rulesetGeneration2Config),
+            dailyDate
           })
         );
         return;

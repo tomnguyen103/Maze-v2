@@ -111,7 +111,10 @@ describe("composed player API", () => {
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({
         enforcementEnabled: false,
-        guestDemoEnforcementEnabled: false
+        guestDemoEnforcementEnabled: false,
+        rulesetGeneration: 1,
+        dailyVersion: 1,
+        dailyDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)
       });
     });
   });
