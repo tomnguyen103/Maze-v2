@@ -28,7 +28,7 @@ After the last failed try, the generator returns the plain fallback Labyrinth:
 
 - a perfect maze (no loop passages),
 - the Twist `none`, so no Windway, Bridge, Tide Door or Signal Bell,
-- the Echo and Warden counts of the config row, placed by the same seed,
+- the Echoes and Wardens of the config row that fit, placed by the same seed,
 - `fallback: true` on the Run.
 
 The fallback needs no validation, because a perfect maze has one path between any two tiles. `createRun` never throws on this path, and the server replay builds the same Run from the same seed and config. A restart keeps `attempt` and `fallback`.
