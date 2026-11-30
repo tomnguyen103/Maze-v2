@@ -233,7 +233,20 @@ function loadQuestContinuityController(loadKind = "initial") {
   return shellState.questContinuityControllerPromise;
 }
 
-async function saveNextBoundaryLocator() {
+// startFreshRun waits on shellState.boundaryLocatorSave, so a Continue tap cannot
+// read activeRunLocator before this save writes it.
+/** @returns {Promise<void>} */
+function saveNextBoundaryLocator() {
+  const saving = writeNextBoundaryLocator().finally(() => {
+    if (shellState.boundaryLocatorSave === saving) {
+      shellState.boundaryLocatorSave = null;
+    }
+  });
+  shellState.boundaryLocatorSave = saving;
+  return saving;
+}
+
+async function writeNextBoundaryLocator() {
   const finishedRun = shellState.run;
   const { complete, levelId, labyrinthNumber } = shellState.questProgress;
   // The next Run may use another engine generation than the finished Run.

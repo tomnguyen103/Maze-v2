@@ -30,11 +30,12 @@ function stubConfigFetch(gen) {
   );
 }
 
-/** @param {{ authorized?: boolean }} [options] */
-async function pickerHarness({ authorized = true } = {}) {
+/** @param {{ authorized?: boolean, startResult?: boolean | undefined }} [options] */
+async function pickerHarness({ authorized = true, startResult = undefined } = {}) {
   const { getQuestRunRuleset } = await import("../src/game/run-ruleset.js");
   const { createLevelPickerShell } = await import("../src/game/shell/level-picker-shell.js");
   const { createQuestProgress } = await import("../src/game/quest-progress.js");
+  const { getDefaultLearningDeckOption } = await import("../src/questions/learning-deck-catalog.js");
   const gen1 = getQuestRunRuleset(1);
   const successor = {
     atlasRegionId: gen1.atlasRegionId,
@@ -48,17 +49,46 @@ async function pickerHarness({ authorized = true } = {}) {
   const ensureEngine = vi.fn(async () => true);
   const startRun = vi.fn(async () => {
     order.push("startRun");
+    return startResult;
   });
   const noop = () => {};
-  const stub = new Proxy({}, { get: () => ({ addEventListener: noop }) });
+  const own = /** @type {Record<string, any>} */ ({
+    levelCards: /** @type {HTMLElement} */ (document.createElement("div")),
+    practiceIntentionOptions: document.createElement("div"),
+    learningDeckOptions: document.createElement("div")
+  });
+  const stub = new Proxy(own, {
+    get: (target, prop) =>
+      typeof prop === "string" && prop in target ? target[prop] : { addEventListener: noop, close: noop }
+  });
+  /** The Quest deck that startNewQuest compares; the recorded start needs none. */
+  let currentDeck = /** @type {any} */ (undefined);
+  const warnStorageSaveFailed = vi.fn();
+  const setMustChooseLevel = vi.fn();
   const shell = createLevelPickerShell(/** @type {any} */ ({
     elements: stub,
+    canvas: { focus: noop },
+    highestPublishedLevelNumber: 99,
+    getDefaultLearningDeckOption,
+    isFirstLightHandoff: () => false,
+    setMustChooseLevel,
+    warnStorageSaveFailed,
     applyDeferredCloudQuest: async () => {},
     readRunAccessConfig: async () => {},
     ensureEngine,
     getQuestProgress: () => createQuestProgress("bright-start", 1),
-    learningDeckForNewQuest: () => undefined,
+    learningDeckForNewQuest: () => currentDeck,
     createRunAccessId: () => "run_1234567890ab",
+    createFreshLocator: (/** @type {string} */ levelId, /** @type {number} */ labyrinthNumber, /** @type {any} */ ruleset) => ({
+      version: 3,
+      runId: "run_1234567890ab",
+      pending: false,
+      seed: "FRESH-1",
+      levelId,
+      labyrinthNumber,
+      atlasRegionId: ruleset.atlasRegionId,
+      rulesetRevision: ruleset.revision
+    }),
     withRunAccessId: (/** @type {any} */ l) => l,
     authorizeRunLocator,
     setQuestProgress: noop,
@@ -69,7 +99,18 @@ async function pickerHarness({ authorized = true } = {}) {
     announce,
     showEvent
   }));
-  return { shell, gen1, successor, showEvent, announce, authorizeRunLocator, ensureEngine, startRun, order };
+  /** Click the first Quest level card, as the player does. */
+  const clickLevelCard = async () => {
+    currentDeck = getDefaultLearningDeckOption();
+    const card = document.createElement("button");
+    card.dataset.level = "bright-start";
+    own.levelCards.append(card);
+    // The picker registers its click handler on levelCards; dispatch a real event.
+    card.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await vi.waitFor(() => expect(startRun).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  return { shell, gen1, successor, showEvent, announce, authorizeRunLocator, ensureEngine, startRun, order, warnStorageSaveFailed, setMustChooseLevel, clickLevelCard };
 }
 
 describe("successor join guards", () => {
@@ -119,8 +160,26 @@ describe("successor join guards", () => {
     expect(h.startRun).not.toHaveBeenCalled();
   });
 
-  /** @param {1 | 2} serverGen */
-  async function bootShareLink(serverGen) {
+  it("startRecordedLabyrinth stops and shows no notice when startRun returns false", async () => {
+    rememberRunAccessConfig(offer(1));
+    const h = await pickerHarness({ startResult: false });
+    const started = await h.shell.startRecordedLabyrinth("bright-start", 1, "SEED-1", h.successor);
+    expect(started).toBe(false);
+    expect(h.startRun).toHaveBeenCalledTimes(1);
+    expect(h.showEvent).not.toHaveBeenCalled();
+    expect(h.announce).not.toHaveBeenCalled();
+  });
+
+  it("a level card Quest start stops when startRun returns false", async () => {
+    rememberRunAccessConfig(offer(2));
+    const h = await pickerHarness({ startResult: false });
+    await h.clickLevelCard();
+    expect(h.startRun).toHaveBeenCalledTimes(1);
+    expect(h.setMustChooseLevel).not.toHaveBeenCalled();
+  });
+
+  /** @param {1 | 2} serverGen @param {boolean} [share] */
+  async function bootShareLink(serverGen, share = true) {
     vi.resetModules();
     stubConfigFetch(serverGen);
     const ensureEngine = vi.fn(async () => false);
@@ -140,12 +199,14 @@ describe("successor join guards", () => {
     window.history.replaceState(
       {},
       "",
-      `/play?seed=SHARE-1&labyrinth=1&region=${gen1.atlasRegionId}&rules=${successorRevision}`
+      share
+        ? `/play?seed=SHARE-1&labyrinth=1&region=${gen1.atlasRegionId}&rules=${successorRevision}`
+        : "/play"
     );
     const { boot } = await import("../src/game/shell/boot.js");
 
     await boot();
-    return { ensureEngine, gen1, successorRevision };
+    return { ensureEngine, gen1, successorRevision, fetchSpy: vi.mocked(fetch) };
   }
 
   it("boot guards the share link ruleset before the engine preload", async () => {
@@ -156,5 +217,12 @@ describe("successor join guards", () => {
   it("boot reads the Offer before it admits a share link on a device with no cached config", async () => {
     const { ensureEngine, successorRevision } = await bootShareLink(2);
     expect(ensureEngine).toHaveBeenCalledWith(successorRevision);
+  });
+
+  it("a plain boot does not read or cache the Offer config", async () => {
+    window.localStorage.clear();
+    const { fetchSpy } = await bootShareLink(2, false);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem("echo-maze:access-config:v1")).toBeNull();
   });
 });

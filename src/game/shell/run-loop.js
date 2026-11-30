@@ -128,6 +128,9 @@ function questIIStoryletFor(labyrinthNumber) {
  * @returns {Promise<boolean>} false when the engine did not load and no Run started
  */
 async function startRun(locator, daily = null, recoveredRun = null, extraAnnouncements = []) {
+  // Any Run start supersedes an older start that still waits on an await.
+  // Quest picker and Daily starts reach this call, so a Cloud restore cannot overwrite them.
+  freshStartToken += 1;
   if (!daily) {
     await loadRegionTheme();
   }
@@ -269,6 +272,8 @@ async function startFreshRun(replaceRunIdentity = false) {
   // A later start during the read supersedes this one.
   const start = ++freshStartToken;
   await readRunAccessConfig();
+  // A pending next-Run locator save writes activeRunLocator; the read below needs its result.
+  await shellState.boundaryLocatorSave?.catch(() => {});
   if (start !== freshStartToken) {
     return false;
   }
@@ -326,10 +331,13 @@ async function startFreshRun(replaceRunIdentity = false) {
     }
     locator = { ...createFreshLocator(levelId, labyrinthNumber, selected), questId };
   }
-  if (!(await runLoopDeps.authorizeRunLocator(locator))) {
+  if (!(await runLoopDeps.authorizeRunLocator(locator)) || start !== freshStartToken) {
     return false;
   }
   await beginActiveRunRecovery(locator);
+  if (start !== freshStartToken) {
+    return false;
+  }
   return startRun(locator);
 }
 
@@ -340,6 +348,7 @@ async function startFreshRun(replaceRunIdentity = false) {
  * @param {boolean} [showAdjustedNotice]
  * @param {string} [runId]
  * @param {{ atlasRegionId?: string, revision?: string } | null} [rulesetIdentity]
+ * @param {boolean} [configAlreadyRead] Boot read the Offer config just before this start.
  */
 async function startSharedRun(
   seed,
@@ -347,12 +356,15 @@ async function startSharedRun(
   labyrinthNumber,
   showAdjustedNotice = false,
   runId,
-  rulesetIdentity
+  rulesetIdentity,
+  configAlreadyRead = false
 ) {
   // A new Run reads the current Offer before it admits its revision.
   // A later start during the read supersedes this one.
   const start = ++freshStartToken;
-  await readRunAccessConfig();
+  if (!configAlreadyRead) {
+    await readRunAccessConfig();
+  }
   if (start !== freshStartToken) {
     return false;
   }
@@ -393,12 +405,18 @@ async function startSharedRun(
     ownRun && currentRunRuleset(ruleset).revision !== ruleset.revision;
   // A legacy Run decides the restart before admission, so one restart
   // admits only the replacement run ID. Other Runs admit before recovery.
-  if (!legacyOwnRun && !(await runLoopDeps.authorizeRunLocator(locator))) {
+  if (
+    !legacyOwnRun &&
+    (!(await runLoopDeps.authorizeRunLocator(locator)) || start !== freshStartToken)
+  ) {
     return false;
   }
   const recoveredRun = canRecover
     ? await loadRecoveredRun(locator)
     : null;
+  if (start !== freshStartToken) {
+    return false;
+  }
   if (legacyOwnRun && mustRestartOnCurrentRuleset(ruleset, recoveredRun)) {
     const savedLocator = shellState.activeRunLocator;
     if (await startFreshRun(true)) {
@@ -418,7 +436,10 @@ async function startSharedRun(
     if (!savedLocator || !canRecover) return false;
     shellState.activeRunLocator = saveActiveRunLocator(savedLocator);
   }
-  if (legacyOwnRun && !(await runLoopDeps.authorizeRunLocator(locator))) {
+  if (
+    legacyOwnRun &&
+    (!(await runLoopDeps.authorizeRunLocator(locator)) || start !== freshStartToken)
+  ) {
     return false;
   }
   if (!canRecover) {

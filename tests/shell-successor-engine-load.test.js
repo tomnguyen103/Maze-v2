@@ -66,14 +66,17 @@ async function harness(gen, authorize = false) {
     loadRegionTheme: async () => {},
     playEventSound: vi.fn()
   }));
+  const readConfig = vi.fn(async () => {});
+  const beginRecovery = vi.fn(async () => {});
+  const loadRecovered = vi.fn(async () => /** @type {any} */ (null));
   vi.doMock("../src/game/shell/player.js", () => ({
     playerController: {},
-    readRunAccessConfig: async () => {}
+    readRunAccessConfig: readConfig
   }));
   vi.doMock("../src/game/shell/offline.js", () => ({
-    beginActiveRunRecovery: async () => {},
+    beginActiveRunRecovery: beginRecovery,
     loadClassExpeditionPlay: async () => null,
-    loadRecoveredRun: async () => null,
+    loadRecoveredRun: loadRecovered,
     openCampfireResume: async () => {},
     reportActiveRunRecoveryUnavailable: vi.fn()
   }));
@@ -129,8 +132,21 @@ async function harness(gen, authorize = false) {
     initialRun,
     engineNotice: /** @type {HTMLElement} */ (own.engineNotice),
     failNextLoad,
-    holdNextLoad
+    holdNextLoad,
+    readConfig,
+    beginRecovery,
+    loadRecovered
   };
+}
+
+/** A promise that resolves when the returned function runs. */
+function gate() {
+  /** @type {() => void} */
+  let release = () => {};
+  const promise = new Promise((resolve) => {
+    release = () => resolve(undefined);
+  });
+  return { promise, release };
 }
 
 /** @param {string} revision */
@@ -253,6 +269,152 @@ describe("successor engine load before createRun", () => {
     await saving;
     expect(createFreshLocator).not.toHaveBeenCalled();
     expect(h.shellState.activeRunLocator).toBeNull();
+  });
+});
+
+describe("older starts stop after each later await", () => {
+  it("startFreshRun drops an older start that resumes after authorizeRunLocator", async () => {
+    const h = await harness(2, true);
+    h.shellState.activeRunLocator = null;
+    const hold = gate();
+    h.authorizeRunLocator.mockImplementationOnce(async () => {
+      await hold.promise;
+      return true;
+    });
+    const older = h.runLoop.startFreshRun();
+    await vi.waitFor(() => expect(h.authorizeRunLocator).toHaveBeenCalledTimes(1));
+    expect(await h.runLoop.startFreshRun()).toBe(true);
+    const createdByNewer = h.createSpy.mock.calls.length;
+    hold.release();
+    expect(await older).toBe(false);
+    expect(h.createSpy).toHaveBeenCalledTimes(createdByNewer);
+  });
+
+  it("startFreshRun drops an older start that resumes after beginActiveRunRecovery", async () => {
+    const h = await harness(2, true);
+    h.shellState.activeRunLocator = null;
+    const hold = gate();
+    h.beginRecovery.mockImplementationOnce(async () => {
+      await hold.promise;
+    });
+    const older = h.runLoop.startFreshRun();
+    await vi.waitFor(() => expect(h.beginRecovery).toHaveBeenCalledTimes(1));
+    expect(await h.runLoop.startFreshRun()).toBe(true);
+    const createdByNewer = h.createSpy.mock.calls.length;
+    hold.release();
+    expect(await older).toBe(false);
+    expect(h.createSpy).toHaveBeenCalledTimes(createdByNewer);
+  });
+
+  it("startSharedRun drops an older start that resumes after authorizeRunLocator", async () => {
+    const h = await harness(2, true);
+    const identity = { atlasRegionId: "foundation", revision: GEN2 };
+    const hold = gate();
+    h.authorizeRunLocator.mockImplementationOnce(async () => {
+      await hold.promise;
+      return true;
+    });
+    const older = h.runLoop.startSharedRun(SEED, "bright-start", 1, false, undefined, identity);
+    await vi.waitFor(() => expect(h.authorizeRunLocator).toHaveBeenCalledTimes(1));
+    expect(await h.runLoop.startSharedRun(SEED, "bright-start", 1, false, undefined, identity)).toBe(true);
+    hold.release();
+    expect(await older).toBe(false);
+    expect(h.createSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("startSharedRun drops an older start that resumes after loadRecoveredRun", async () => {
+    const h = await harness(2, true);
+    const identity = { atlasRegionId: "foundation", revision: GEN2 };
+    h.shellState.activeRunLocator = /** @type {any} */ (storedLocator(GEN2));
+    const hold = gate();
+    h.loadRecovered.mockImplementationOnce(async () => {
+      await hold.promise;
+      return null;
+    });
+    const older = h.runLoop.startSharedRun(SEED, "bright-start", 1, false, "run_1234567890ab", identity);
+    await vi.waitFor(() => expect(h.loadRecovered).toHaveBeenCalledTimes(1));
+    expect(await h.runLoop.startSharedRun(SEED, "bright-start", 1, false, undefined, identity)).toBe(true);
+    hold.release();
+    expect(await older).toBe(false);
+    expect(h.createSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("a Quest or Daily startRun supersedes a pending startFreshRun", async () => {
+    const h = await harness(2, true);
+    h.shellState.activeRunLocator = null;
+    const hold = gate();
+    h.authorizeRunLocator.mockImplementationOnce(async () => {
+      await hold.promise;
+      return true;
+    });
+    const restore = h.runLoop.startFreshRun();
+    await vi.waitFor(() => expect(h.authorizeRunLocator).toHaveBeenCalledTimes(1));
+    expect(await h.runLoop.startRun({ ...storedLocator(GEN2), seed: "PICKED-1" })).toBe(true);
+    hold.release();
+    expect(await restore).toBe(false);
+    expect(h.shellState.run.seed).toBe("PICKED-1");
+  });
+});
+
+describe("boundary locator save", () => {
+  it("startFreshRun waits for a pending boundary save before it reads activeRunLocator", async () => {
+    const h = await harness(2, true);
+    h.shellState.activeRunLocator = null;
+    const hold = gate();
+    h.shellState.boundaryLocatorSave = hold.promise.then(() => {
+      h.shellState.activeRunLocator = /** @type {any} */ ({ ...storedLocator(GEN2), seed: "BOUNDARY-1" });
+    });
+    const starting = h.runLoop.startFreshRun();
+    await vi.waitFor(() => expect(h.readConfig).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(h.authorizeRunLocator).not.toHaveBeenCalled();
+    hold.release();
+    expect(await starting).toBe(true);
+    expect(h.shellState.run.seed).toBe("BOUNDARY-1");
+  });
+
+  it("startFreshRun starts after a failed boundary save", async () => {
+    const h = await harness(2, true);
+    h.shellState.activeRunLocator = null;
+    h.shellState.boundaryLocatorSave = Promise.reject(new Error("save failed"));
+    expect(await h.runLoop.startFreshRun()).toBe(true);
+  });
+
+  it("saveNextBoundaryLocator keeps its pending promise in state until it settles", async () => {
+    const h = await harness(2);
+    vi.doUnmock("../src/game/shell/quest-sync-bridge.js");
+    const bridge = await import("../src/game/shell/quest-sync-bridge.js");
+    bridge.bindQuestSyncHandlers(/** @type {any} */ ({ createFreshLocator: () => storedLocator(GEN2) }));
+    const release = h.holdNextLoad();
+    const saving = bridge.saveNextBoundaryLocator();
+    expect(h.shellState.boundaryLocatorSave).not.toBeNull();
+    release();
+    await saving;
+    expect(h.shellState.boundaryLocatorSave).toBeNull();
+  });
+});
+
+describe("share link config read", () => {
+  it("startSharedRun reads the Offer config unless boot just read it", async () => {
+    const h = await harness(2, true);
+    const identity = { atlasRegionId: "foundation", revision: GEN2 };
+    await h.runLoop.startSharedRun(SEED, "bright-start", 1, false, undefined, identity, true);
+    expect(h.readConfig).not.toHaveBeenCalled();
+    await h.runLoop.startSharedRun(SEED, "bright-start", 1, false, undefined, identity);
+    expect(h.readConfig).toHaveBeenCalledTimes(1);
+  });
+
+  it("startSharedRun returns false and starts no Run when startRun refuses", async () => {
+    const h = await harness(2, true);
+    // The share link engine loads once in startSharedRun; the second load in startRun fails.
+    h.loadSpy.mockImplementationOnce(/** @type {any} */ (async () => {}));
+    h.failNextLoad();
+    const started = await h.runLoop.startSharedRun(SEED, "bright-start", 1, true, undefined, {
+      atlasRegionId: "foundation",
+      revision: GEN2
+    });
+    expect(started).toBe(false);
+    expect(h.createSpy).not.toHaveBeenCalled();
   });
 });
 

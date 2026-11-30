@@ -155,9 +155,12 @@ async function boot(now = () => 0) {
         );
   shellState.currentLevel = getQuestLevel(shellState.questProgress.levelId);
   shellState.currentLabyrinthNumber = shellState.questProgress.labyrinthNumber;
-  // The current Offer decides the admitted revision, so the read comes first.
-  // A failed read keeps the remembered Offer state.
-  await readRunAccessConfig();
+  // A share link admits its revision from the current Offer, so the read comes first.
+  // A plain boot reads nothing. A failed read keeps the remembered Offer state.
+  const bootReadConfig = !shellState.activeRunLocator && Boolean(sharedLocationRuleset);
+  if (bootReadConfig) {
+    await readRunAccessConfig();
+  }
   const initialRuleset =
     shellState.activeRunLocator
       ? normalizeRunRuleset(
@@ -315,7 +318,8 @@ async function boot(now = () => 0) {
         locator?.runId,
         locator
           ? rulesetIdentityFromLocator(locator)
-          : sharedLocationRuleset
+          : sharedLocationRuleset,
+        bootReadConfig
       );
       return;
     }
