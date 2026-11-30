@@ -224,7 +224,9 @@ export function createQuestSyncShell(deps) {
     if (isRunFinished() || run.status === "won" || run.status === "lost") {
       installCloudQuestProgress(progress, false);
       if (run.status === "won") {
-        void saveNextBoundaryLocator();
+        Promise.resolve(saveNextBoundaryLocator()).catch((error) => {
+          console.error("Echo Maze could not save the next Run locator.", error);
+        });
       }
       return;
     }
