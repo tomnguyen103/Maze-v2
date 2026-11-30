@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { expectGameReady } from "./game-ready.js";
 
 test("B-44: landing enters a production Run without the e2e test player seam", async ({
-  page
+  page,
 }) => {
   await page.addInitScript(() => {
     Object.defineProperty(globalThis, "__echoMazePlayerDependencies", {
@@ -10,7 +10,7 @@ test("B-44: landing enters a production Run without the e2e test player seam", a
       get() {
         Reflect.set(globalThis, "__echoMazePlayerDependenciesRead", true);
         return undefined;
-      }
+      },
     });
   });
 
@@ -24,7 +24,73 @@ test("B-44: landing enters a production Run without the e2e test player seam", a
   await expect(page.getByLabel(/Interactive maze/)).toBeVisible();
 
   const seamRead = await page.evaluate(() =>
-    Boolean(Reflect.get(globalThis, "__echoMazePlayerDependenciesRead"))
+    Boolean(Reflect.get(globalThis, "__echoMazePlayerDependenciesRead")),
   );
   expect(seamRead).toBe(false);
 });
+
+/**
+ * Records every JavaScript request until `data-game-ready`, so a chunk that
+ * lands on the critical path of a Run shows up here.
+ *
+ * @param {import("@playwright/test").Page} page
+ * @param {string} url
+ */
+async function recordRunStartScripts(page, url) {
+  /** @type {string[]} */
+  const scripts = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname.endsWith(".js")) {
+      scripts.push(pathname.split("/").pop() ?? pathname);
+    }
+  });
+  await page.goto(url);
+  await expectGameReady(page);
+  return scripts;
+}
+
+const engineChunk = (/** @type {string[]} */ scripts) =>
+  scripts.filter((name) => name.startsWith("game-session-"));
+
+test("US-01.3 landing requests no engine chunk", async ({ page }) => {
+  const scripts = await (async () => {
+    /** @type {string[]} */
+    const seen = [];
+    page.on("request", (request) => {
+      seen.push(new URL(request.url()).pathname);
+    });
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", { name: "Echo Maze" }),
+    ).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    return seen;
+  })();
+  expect(
+    scripts.filter((path) => /engine-handle-|game-session-/.test(path)),
+  ).toEqual([]);
+});
+
+for (const [kind, url] of /** @type {const} */ ([
+  ["Quest", "/play?seed=RUN-START-1&level=trail-scout"],
+  ["Daily", `/play?daily=${new Date().toISOString().slice(0, 10)}`],
+  ["demo", "/play"],
+])) {
+  test(`US-01.3 a ${kind} Run loads the engine once, after the handle, before ready`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("echo-maze:first-light:v1", "seen");
+    });
+    const scripts = await recordRunStartScripts(page, url);
+    expect(engineChunk(scripts)).toHaveLength(1);
+    const handleAt = scripts.findIndex((name) =>
+      name.startsWith("engine-handle-"),
+    );
+    expect(handleAt).toBeGreaterThanOrEqual(0);
+    expect(
+      scripts.findIndex((name) => name.startsWith("game-session-")),
+    ).toBeGreaterThan(handleAt);
+  });
+}
