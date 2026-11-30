@@ -13,7 +13,8 @@ const RECEIPT = {
   rulesetRevision: "echo-hush-v1"
 };
 
-function harness(receipt = RECEIPT) {
+/** @param {typeof RECEIPT} [receipt] @param {Parameters<typeof createOfflineCloudOutcomeApplier>[0]["revisionGate"]} [revisionGate] */
+function harness(receipt = RECEIPT, revisionGate = undefined) {
   const playerStore = { submitScore: vi.fn(async () => ({})) };
   let journal = createLanternJournal();
   const progress = /** @type {Parameters<typeof import("../src/game/quest-progress.js").advanceQuest>[0]} */ ({
@@ -46,7 +47,8 @@ function harness(receipt = RECEIPT) {
   const apply = createOfflineCloudOutcomeApplier({
     playerStore,
     questProgressStore,
-    learningJournalStore
+    learningJournalStore,
+    revisionGate
   });
   return { apply, playerStore, questProgressStore, learningJournalStore };
 }
@@ -315,5 +317,44 @@ describe("Offline replay cloud boundary", () => {
     expect(test.playerStore.submitScore).not.toHaveBeenCalled();
     expect(test.questProgressStore.save).not.toHaveBeenCalled();
     expect(test.learningJournalStore.saveJournal).not.toHaveBeenCalled();
+  });
+});
+
+describe("Offline replay Accept gate", () => {
+  const receipt = { ...RECEIPT, rulesetRevision: "echo-hush-v2" };
+  const outcome = {
+    runId: RECEIPT.runId,
+    playerId: RECEIPT.playerId,
+    receipt,
+    result: {
+      status: /** @type {const} */ ("won"),
+      score: 100,
+      wardensDefeated: 0,
+      echoesCollected: 0,
+      moves: 10,
+      elapsedMs: 1000
+    }
+  };
+  const successors = [{ atlasRegionId: "foundation", revision: "echo-hush-v2" }];
+  /** @param {"on" | "off" | "unknown"} state */
+  const gated = (state) =>
+    harness(receipt, { accept: vi.fn(async () => state), successors });
+
+  it("refuses a successor while Accept is off, before any write", async () => {
+    const test = gated("off");
+    await expect(test.apply(outcome)).rejects.toThrow("(refuse)");
+    expect(test.playerStore.submitScore).not.toHaveBeenCalled();
+  });
+
+  it("retries a successor while Accept is unknown, before any write", async () => {
+    const test = gated("unknown");
+    await expect(test.apply(outcome)).rejects.toThrow("(retry)");
+    expect(test.playerStore.submitScore).not.toHaveBeenCalled();
+  });
+
+  it("goes on to the normalizer when Accept is on", async () => {
+    const test = gated("on");
+    await expect(test.apply(outcome)).rejects.toThrow("Offline replay ruleset is invalid.");
+    expect(test.playerStore.submitScore).not.toHaveBeenCalled();
   });
 });

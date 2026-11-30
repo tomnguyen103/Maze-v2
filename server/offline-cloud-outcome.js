@@ -3,6 +3,7 @@ import { advanceQuest } from "../src/game/quest-progress.js";
 import { recordLearningOutcome } from "../src/learning/lantern-journal.js";
 import { getBundledQuestion } from "../src/questions/question-bank.js";
 import { getDifficultyBand } from "../src/questions/quest-levels.js";
+import { acceptsRevision } from "./ruleset-generation-2.js";
 import { normalizeRunRuleset } from "../src/game/run-ruleset.js";
 import { getQuestContentPackId, QUEST_II_CONTENT_PACK_ID } from "../src/game/quest-content.js";
 
@@ -48,13 +49,16 @@ function deterministicEventId(key, index, event) {
  *     score: number
  *   }, classroomId?: string | null) => Promise<unknown> },
  *   questProgressStore: { get: (userId: string, classroomId?: string | null) => Promise<{ progress: Parameters<typeof advanceQuest>[0], revision: number, updatedAt: string } | null>, save: (userId: string, expectedRevision: number, progress: Parameters<typeof advanceQuest>[0], classroomId?: string | null) => Promise<unknown> },
- *   learningJournalStore: { getJournal: (userId: string, classroomId?: string | null) => Promise<{ journal: unknown, clearGeneration: number }>, saveJournal: (userId: string, journal: unknown, clearGeneration: number, classroomId?: string | null) => Promise<unknown> }
+ *   learningJournalStore: { getJournal: (userId: string, classroomId?: string | null) => Promise<{ journal: unknown, clearGeneration: number }>, saveJournal: (userId: string, journal: unknown, clearGeneration: number, classroomId?: string | null) => Promise<unknown> },
+ *   revisionGate?: Parameters<typeof acceptsRevision>[2]
  * }} dependencies
  */
 export function createOfflineCloudOutcomeApplier({
   playerStore,
   questProgressStore,
-  learningJournalStore
+  learningJournalStore,
+  // No successors by default, so every revision passes.
+  revisionGate = { accept: async () => "off", successors: [] }
 }) {
   /**
    * @param {{
@@ -72,6 +76,15 @@ export function createOfflineCloudOutcomeApplier({
   }) {
     if (!playerId || receipt.playerId !== playerId) {
       throw new Error("Offline replay account binding is invalid.");
+    }
+    const verdict = await acceptsRevision(
+      receipt.rulesetRevision,
+      getDifficultyBand(receipt.labyrinthNumber).id,
+      revisionGate
+    );
+    // The submission route answers a thrown error as a retryable outage.
+    if (verdict !== "accept") {
+      throw new Error(`Offline replay ruleset is not open (${verdict}).`);
     }
     const ruleset = normalizeRunRuleset(
       {

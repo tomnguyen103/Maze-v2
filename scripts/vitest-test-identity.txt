@@ -1672,6 +1672,9 @@ tests/offline-asset-sync.test.js > offline asset sync US-01.6 fails when the bui
 tests/offline-asset-sync.test.js > offline asset sync US-01.6 fails when the bundle budget has no Run start row
 tests/offline-asset-sync.test.js > offline asset sync US-01.6 lists the page URLs, the lazy engine chunk, the offline entry modules, and the lazy Run start chunks with their imports, styles, and fonts
 tests/offline-asset-sync.test.js > offline asset sync US-01.6 names every required URL a configured package leaves out
+tests/offline-cloud-outcome.test.js > Offline replay Accept gate goes on to the normalizer when Accept is on
+tests/offline-cloud-outcome.test.js > Offline replay Accept gate refuses a successor while Accept is off, before any write
+tests/offline-cloud-outcome.test.js > Offline replay Accept gate retries a successor while Accept is unknown, before any write
 tests/offline-cloud-outcome.test.js > Offline replay cloud boundary applies the compact Journal summary idempotently
 tests/offline-cloud-outcome.test.js > Offline replay cloud boundary does not advance a different Quest at the same Labyrinth
 tests/offline-cloud-outcome.test.js > Offline replay cloud boundary does not write a score or Quest boundary for a replayed loss
@@ -1960,6 +1963,10 @@ tests/player-route.test.js > player API does not log raw player-service error de
 tests/player-route.test.js > player API keeps the leaderboard public without exposing identity ids
 tests/player-route.test.js > player API requires authentication for profile access
 tests/player-route.test.js > player API submits a bounded escaped run with a server-computed score
+tests/player-route.test.js > score route Accept gate answers a retryable 503 while Accept is unknown
+tests/player-route.test.js > score route Accept gate goes on to the normalizer when Accept is on
+tests/player-route.test.js > score route Accept gate reads no Accept state for a generation 1 revision
+tests/player-route.test.js > score route Accept gate refuses a successor with 400 while Accept is off
 tests/player-score-replay.test.js > V1 PR 1 Personal Run Grant enforcement (B-31) asks for no grant when enforcement is off
 tests/player-score-replay.test.js > V1 PR 1 Personal Run Grant enforcement (B-31) refuses a grant that names another seed or Labyrinth
 tests/player-score-replay.test.js > V1 PR 1 Personal Run Grant enforcement (B-31) refuses a replay with no Personal Run Grant when enforcement is on
@@ -2527,6 +2534,11 @@ tests/run-replay.test.js > server-authoritative Run replay rejects empty log
 tests/run-replay.test.js > server-authoritative Run replay rejects incomplete and post-terminal logs
 tests/run-replay.test.js > server-authoritative Run replay rejects unknown action
 tests/run-replay.test.js > server-authoritative Run replay rejects unknown version
+tests/run-ruleset-offer.test.js > admitNewRunRuleset keeps a successor that carries a Run ID, as a resume does
+tests/run-ruleset-offer.test.js > admitNewRunRuleset keeps a successor while Offer is on
+tests/run-ruleset-offer.test.js > admitNewRunRuleset passes a generation 1 revision in both Offer states
+tests/run-ruleset-offer.test.js > admitNewRunRuleset passes everything without a table, and throws on an invalid identity
+tests/run-ruleset-offer.test.js > admitNewRunRuleset refuses a successor while Offer is off and gives generation 1 plus the notice flag
 tests/run-ruleset-offer.test.js > currentRunRuleset keeps a successor ruleset unchanged for Retry and Restart
 tests/run-ruleset-offer.test.js > dailyVersionFor calls onStale only when a refresh can change the version
 tests/run-ruleset-offer.test.js > dailyVersionFor returns 1 for a stale date, no table, or no config
@@ -2685,6 +2697,8 @@ tests/stripe-lifetime.test.js > lifetime configuration loads Class Expedition te
 tests/stripe-lifetime.test.js > lifetime configuration rejects a live secret
 tests/stripe-lifetime.test.js > lifetime configuration rejects a non-TLS remote origin
 tests/stripe-lifetime.test.js > lifetime configuration rejects missing values
+tests/successor-rows.test.js > SUCCESSOR_ROWS fits classic-v2 to all five Regions and a twisted successor to one
+tests/successor-rows.test.js > SUCCESSOR_ROWS lists every successor revision
 tests/successor-table.test.js > successor table builds a row that generation 2 accepts for classic-v2
 tests/successor-table.test.js > successor table builds a row that generation 2 accepts for echo-bridges-v2
 tests/successor-table.test.js > successor table builds a row that generation 2 accepts for echo-hush-v2

@@ -332,3 +332,60 @@ describe("player API", () => {
     });
   }
 });
+
+describe("score route Accept gate", () => {
+  const SUCCESSORS = [
+    { atlasRegionId: golden.atlasRegionId, revision: "echo-hush-v2" }
+  ];
+  /** @param {"on" | "off" | "unknown"} state */
+  async function post(state, body = { ...REPLAY_SCORE_BODY, rulesetRevision: "echo-hush-v2" }) {
+    const store = createStore();
+    store.profiles.set("user_123", { ...PROFILE, userId: "user_123" });
+    const accept = vi.fn(async () => state);
+    const handler = createPlayerApiHandler({
+      store,
+      questionPackFor: goldenQuestionPack,
+      getUserId: () => "user_123",
+      revisionGate: { accept, successors: SUCCESSORS }
+    });
+    /** @type {{ status: number, body: Record<string, unknown> }} */
+    let answer = { status: 0, body: {} };
+    await withServer(handler, async (origin) => {
+      const response = await fetch(`${origin}/api/scores`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      answer = { status: response.status, body: await response.json() };
+    });
+    return { ...answer, accept, store };
+  }
+
+  it("refuses a successor with 400 while Accept is off", async () => {
+    const result = await post("off");
+    expect(result.status).toBe(400);
+    expect(result.body.code).toBe("ruleset-not-open");
+    expect(result.store.submittedRun).toBeNull();
+  });
+
+  it("answers a retryable 503 while Accept is unknown", async () => {
+    const result = await post("unknown");
+    expect(result.status).toBe(503);
+    expect(result.body.code).toBe("ruleset-unavailable");
+    expect(result.store.submittedRun).toBeNull();
+  });
+
+  it("goes on to the normalizer when Accept is on", async () => {
+    const result = await post("on");
+    // The normalizer does not know the successor yet (slice g), so it refuses.
+    expect(result.status).toBe(400);
+    expect(result.body.code).toBeUndefined();
+    expect(result.body.error).toBe("Score Region or ruleset is not supported.");
+  });
+
+  it("reads no Accept state for a generation 1 revision", async () => {
+    const result = await post("off", REPLAY_SCORE_BODY);
+    expect(result.status).toBe(201);
+    expect(result.accept).not.toHaveBeenCalled();
+  });
+});
