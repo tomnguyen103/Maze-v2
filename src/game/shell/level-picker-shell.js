@@ -100,6 +100,7 @@ export function createLevelPickerShell(deps) {
     openDialog,
     closeDialogs,
     announce,
+    showEvent,
     warnStorageSaveFailed
   } = deps;
 
@@ -349,7 +350,7 @@ export function createLevelPickerShell(deps) {
     // A new Run reads the current Offer before it admits its revision.
     await readRunAccessConfig();
     const questProgress = getQuestProgress();
-    const { ruleset } = admitNewRunRuleset(
+    const { ruleset, adjusted } = admitNewRunRuleset(
       normalizeRunRuleset(rulesetIdentity, labyrinthNumber),
       labyrinthNumber
     );
@@ -388,6 +389,9 @@ export function createLevelPickerShell(deps) {
     window.history.replaceState({}, "", "/play");
     await beginActiveRunRecovery(locator);
     await startRun(locator);
+    if (adjusted) {
+      showEvent?.("This Labyrinth starts on the current rules.");
+    }
     if (!questSave.saved) {
       warnStorageSaveFailed?.(questSave.reason, "Quest progress");
     }

@@ -12,6 +12,7 @@ import {
   lazyShellView,
   loadShellWithFeedback,
   openDialog,
+  showEvent,
   updateInterface,
   warnStorageSaveFailed
 } from "./hud.js";
@@ -83,6 +84,7 @@ const createLoadedLevelPickerShell = (
     openDialog,
     closeDialogs,
     announce,
+    showEvent,
     warnStorageSaveFailed
   });
 
