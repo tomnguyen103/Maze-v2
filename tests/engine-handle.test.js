@@ -10,7 +10,7 @@ import {
 import * as engineModule from "../src/game/engine-gen1/game-session.js";
 import * as generationTwoModule from "../src/game/engine-gen2/entry.js";
 import { SUCCESSOR_REVISIONS } from "../src/game/engine-gen2/successor-revisions.js";
-import { successorRules } from "../src/game/engine-gen2/successor-rules.js";
+import { successorConfigRow } from "../src/game/engine-gen2/config-rows.js";
 import { getLabyrinthConfig } from "../src/questions/quest-levels.js";
 import { getClassicRunRuleset, getQuestRunRuleset } from "../src/game/run-ruleset.js";
 
@@ -111,7 +111,9 @@ describe("engine handle", () => {
       ruleset: { ...config.ruleset, revision: "classic-v2" }
     });
     expect(successor.ruleset.revision).toBe("classic-v2");
-    expect(/** @type {{ rules?: unknown }} */ (successor).rules).toEqual(successorRules("classic-v2"));
+    expect(/** @type {{ rules?: unknown }} */ (successor).rules).toEqual(
+      successorConfigRow("classic-v2", successor.ruleset.atlasRegionId, config).rules
+    );
     // Loading generation 1 afterwards must not change the engine of the successor Run.
     await handle.loadEngineForRevision("classic-v1");
     handle.applyAction(successor, { type: "pulse" });

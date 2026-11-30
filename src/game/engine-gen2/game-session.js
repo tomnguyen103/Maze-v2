@@ -163,7 +163,7 @@ const DIRECTION_BY_NAME = new Map(
   DIRECTIONS.map((direction) => [direction.name, direction])
 );
 
-const DEFAULT_CONFIG = Object.freeze({
+export const DEFAULT_CONFIG = Object.freeze({
   size: 15,
   echoCount: 3,
   wardenCount: 2,

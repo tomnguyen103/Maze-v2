@@ -6,6 +6,7 @@ import {
   verifyRunReplay
 } from "../server/run-replay.js";
 import { createRun } from "../src/game/engine-gen2/entry.js";
+import { successorConfigRow } from "../src/game/engine-gen2/config-rows.js";
 import { successorRules } from "../src/game/engine-gen2/successor-rules.js";
 import { SUCCESSOR_REVISIONS } from "../src/game/engine-gen2/successor-revisions.js";
 import { twistFamily } from "../src/game/twist-family.js";
@@ -37,7 +38,9 @@ describe("E0c (g) generation 2 entry rules row", () => {
       ruleset: successorRuleset("echo-hush-v2", 1)
     });
     expect(run.ruleset.revision).toBe("echo-hush-v2");
-    expect(run.rules).toEqual(successorRules("echo-hush-v2"));
+    expect(run.rules).toEqual(
+      successorConfigRow("echo-hush-v2", run.ruleset.atlasRegionId, config).rules
+    );
   });
 
   it("names the same twist family as the twist family table for every successor", () => {
