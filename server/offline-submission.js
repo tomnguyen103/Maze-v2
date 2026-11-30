@@ -509,6 +509,10 @@ export function createOfflineSubmissionService({
           if (rejection.state === "duplicate" && rejection.recorded?.accepted) {
             // Another key recorded an accepted outcome for this Run first, and
             // the first outcome wins. Report it instead of this rejection.
+            // Without its replay snapshot the outcome cannot be applied safely.
+            if (!rejection.recorded.result) {
+              return { status: "expired", duplicate: true, reason: "submission" };
+            }
             return resumeRecorded(stored, rejection.recorded);
           }
           if (rejection.state === "no-live-receipt") {
@@ -516,7 +520,11 @@ export function createOfflineSubmissionService({
             // durable would be a lie the retry path relies on.
             return { status: "expired", duplicate: false, reason: "submission" };
           }
-          return { status: "rejected", duplicate: false, reason: "replay" };
+          return {
+            status: "rejected",
+            duplicate: rejection.state === "duplicate",
+            reason: "replay"
+          };
         }
         throw error;
       }

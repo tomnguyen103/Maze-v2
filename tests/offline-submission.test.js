@@ -1013,4 +1013,56 @@ describe("B-120: the replay pack follows the revisions the log names", () => {
     ).resolves.toMatchObject({ status: "accepted", duplicate: true });
     expect(harness.applyCloudOutcome).not.toHaveBeenCalled();
   });
+
+  it("refuses to apply a race-winning accepted row that has no replay snapshot", async () => {
+    const harness = service({
+      recordSubmission: async () => ({
+        state: /** @type {const} */ ("duplicate"),
+        recorded: {
+          idempotencyKey: "offline_submit_OTHERKEY001",
+          accepted: true,
+          outcome: /** @type {const} */ ("won"),
+          score: 10,
+          moves: 4,
+          elapsedMs: 1000,
+          result: null
+        }
+      }),
+      pendingApply: async () => true
+    });
+
+    await expect(
+      harness.service.submit(
+        submission({
+          actionLog: { version: 2, actions: [{ type: "pulse", elapsedMs: 0 }] }
+        })
+      )
+    ).resolves.toEqual({ status: "expired", duplicate: true, reason: "submission" });
+    expect(harness.applyCloudOutcome).not.toHaveBeenCalled();
+  });
+
+  it("reports a rejection that matches an earlier rejected row as a duplicate", async () => {
+    const harness = service({
+      recordSubmission: async () => ({
+        state: /** @type {const} */ ("duplicate"),
+        recorded: {
+          idempotencyKey: "offline_submit_OTHERKEY001",
+          accepted: false,
+          outcome: /** @type {const} */ ("lost"),
+          score: 0,
+          moves: 0,
+          elapsedMs: 0,
+          result: null
+        }
+      })
+    });
+
+    await expect(
+      harness.service.submit(
+        submission({
+          actionLog: { version: 2, actions: [{ type: "pulse", elapsedMs: 0 }] }
+        })
+      )
+    ).resolves.toEqual({ status: "rejected", duplicate: true, reason: "replay" });
+  });
 });

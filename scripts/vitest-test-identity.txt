@@ -1695,6 +1695,8 @@ tests/offline-submission.test.js > B-120: the replay pack follows the revisions 
 tests/offline-submission.test.js > B-120: the replay pack follows the revisions the log names passes the action log to the pack loader
 tests/offline-submission.test.js > B-120: the replay pack follows the revisions the log names refuses a card published after terminalAt
 tests/offline-submission.test.js > B-120: the replay pack follows the revisions the log names refuses a named revision outside the receipt scope or published after issue
+tests/offline-submission.test.js > B-120: the replay pack follows the revisions the log names refuses to apply a race-winning accepted row that has no replay snapshot
+tests/offline-submission.test.js > B-120: the replay pack follows the revisions the log names reports a rejection that matches an earlier rejected row as a duplicate
 tests/offline-submission.test.js > B-120: the replay pack follows the revisions the log names returns the first recorded outcome when a rejected replay loses the race
 tests/offline-submission.test.js > B-120: the replay pack follows the revisions the log names serves the version live at issue after a rollback, not the newest published
 tests/offline-submission.test.js > Offline replay uses the receipt-bound ruleset passes the stored ruleset revision into the engine configuration
