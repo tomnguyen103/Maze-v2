@@ -197,6 +197,7 @@ function compactReplayResult(result, questId) {
  *   }>,
  *   completeSubmission: (idempotencyKey: string) => Promise<void>,
  *   pendingApply?: (idempotencyKey: string) => Promise<boolean>,
+ *   findRejectedRun?: (runId: string) => Promise<boolean>,
  *   findRecordedSubmission?: (idempotencyKey: string) => Promise<{
  *     runId: string,
  *     accepted: boolean,
@@ -242,6 +243,7 @@ export function createOfflineSubmissionService({
   completeSubmission,
   pendingApply = async () => false,
   findRecordedSubmission = async () => null,
+  findRejectedRun = async () => false,
   applyCloudOutcome,
   now = () => new Date()
 }) {
@@ -364,6 +366,13 @@ export function createOfflineSubmissionService({
         }
         // Recorded but not finished: the cloud write still has to complete,
         // so fall through to the resume path below, which owns that.
+      }
+
+      // A rejection belongs to the Run, not to the key. The idempotency key is
+      // client-chosen, so a retry under a fresh key must not buy another
+      // replay of a Run the ledger already rejected.
+      if (await findRejectedRun(stored.runId)) {
+        return { status: "rejected", duplicate: true, reason: "replay" };
       }
 
       // The pack comes from the stored receipt alone. The action log is the

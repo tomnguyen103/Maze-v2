@@ -242,6 +242,38 @@ describe("Offline submission authority", () => {
     );
   });
 
+  it("V2b: a rejected Run retried under a new key skips the replay", async () => {
+    const findRejectedRun = vi.fn(async () => true);
+    const contentPackFor = vi.fn(async () => null);
+    const harness = service({ findRejectedRun, contentPackFor });
+
+    await expect(
+      harness.service.submit(
+        submission({ idempotencyKey: "offline_submit_NEWKEY0002" })
+      )
+    ).resolves.toEqual({
+      status: "rejected",
+      duplicate: true,
+      reason: "replay"
+    });
+    expect(findRejectedRun).toHaveBeenCalledExactlyOnceWith(RUN_ID);
+    expect(contentPackFor).not.toHaveBeenCalled();
+    expect(harness.recordSubmission).not.toHaveBeenCalled();
+    expect(harness.applyCloudOutcome).not.toHaveBeenCalled();
+  });
+
+  it("V2b: a Run with no rejected row still replays under a new key", async () => {
+    const findRejectedRun = vi.fn(async () => false);
+    const harness = service({ findRejectedRun });
+
+    await expect(
+      harness.service.submit(
+        submission({ idempotencyKey: "offline_submit_NEWKEY0003" })
+      )
+    ).resolves.toMatchObject({ status: "accepted" });
+    expect(findRejectedRun).toHaveBeenCalledOnce();
+  });
+
   it("produces one effect however often one key is retried", async () => {
     const harness = service();
 

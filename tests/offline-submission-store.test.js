@@ -75,6 +75,31 @@ function createPool() {
   };
 }
 
+describe("findRejectedRun", () => {
+  it("reads the Run's rejected rows under the Explorer tenant", async () => {
+    /** @type {{ sql: string, params: unknown[] }[]} */
+    const calls = [];
+    const client = {
+      async query(/** @type {string} */ sql, /** @type {unknown[]} */ params) {
+        calls.push({ sql, params });
+        return { rows: sql.includes("accepted = FALSE") ? [{ found: 1 }] : [] };
+      }
+    };
+    const pool = {
+      async connect() {
+        return { query: client.query, release() {} };
+      }
+    };
+    const store = createOfflineSubmissionStore(
+      /** @type {never} */ (/** @type {unknown} */ (pool))
+    );
+
+    await expect(store.findRejectedRun("user_01MOSS", "run_1")).resolves.toBe(true);
+    const lookup = calls.find((call) => call.sql.includes("accepted = FALSE"));
+    expect(lookup?.params).toEqual(["run_1"]);
+  });
+});
+
 describe("Offline submission store", () => {
   it("uses tenant-scoped migration functions and never stores an action log", async () => {
     const pool = createPool();

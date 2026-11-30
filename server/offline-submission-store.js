@@ -175,6 +175,31 @@ export function createOfflineSubmissionStore(pool) {
       );
     },
 
+    /**
+     * True when the ledger holds a rejected submission for the Run under any
+     * key. Uses `offline_pending_submissions_run_idx`; RLS scopes the read to
+     * the Explorer.
+     *
+     * @param {string} userId
+     * @param {string} runId
+     */
+    async findRejectedRun(userId, runId) {
+      return withTenantContext(
+        pool,
+        { explorerId: userId, classroomId: null },
+        async (client) => {
+          const result = await client.query(
+            `SELECT 1 AS found
+             FROM offline_pending_submissions
+             WHERE run_id = $1 AND accepted = FALSE
+             LIMIT 1`,
+            [runId]
+          );
+          return (result.rows?.length ?? 0) > 0;
+        }
+      );
+    },
+
     /** @param {string} userId @param {string} idempotencyKey */
     async pendingApply(userId, idempotencyKey) {
       return withTenantContext(

@@ -563,6 +563,8 @@ export function createPlayerApi(env = process.env) {
               },
               pendingApply: (key) =>
                 offlineSubmissionStore.pendingApply(playerId, key),
+              findRejectedRun: (runId) =>
+                offlineSubmissionStore.findRejectedRun(playerId, runId),
               findRecordedSubmission: (key) =>
                 offlineSubmissionStore.findRecordedSubmission(playerId, key),
               applyCloudOutcome: offlineCloudOutcomeApplier
