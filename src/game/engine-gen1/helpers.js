@@ -104,6 +104,17 @@ export function normalizeSeed(seed) {
 }
 
 /**
+ * The seed of a shared link, in the stored seed form that each engine generation accepts.
+ * A cleaned value that is still outside the form, such as `A--B`, gives null.
+ *
+ * @param {string | null} raw
+ * @returns {string | null}
+ */
+export function linkSeed(raw) {
+  return /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.exec(normalizeSeed(raw ?? ""))?.[0] ?? null;
+}
+
+/**
  * @param {(EchoBridge | TideDoor)[]} shortcuts
  * @param {Position} position
  * @param {Position} wall

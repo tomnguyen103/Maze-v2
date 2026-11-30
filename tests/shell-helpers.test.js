@@ -67,6 +67,10 @@ describe("shell helpers", () => {
         "https://example.test/play?seed=ASH-HOLLOW-01&level=trail-scout&labyrinth=1&region=foundation"
       )
     ).toBe(true);
+    // A seed that boot would cut or replace is not the shared Labyrinth, so the link shows the adjusted notice.
+    for (const seed of [`${"A".repeat(23)}-B`, "A".repeat(30)]) {
+      expect(hasInvalidSharedParameters(`https://example.test/play?seed=${seed}&level=trail-scout&labyrinth=1`), seed).toBe(true);
+    }
     expect(rulesetFromLocation(1, validHref)?.revision).toBe(
       CLASSIC_RULESET_REVISION
     );

@@ -6,7 +6,7 @@ import { shouldOfferFirstLight } from "../first-light.js";
 import { createRun } from "../engine-handle.js";
 import { ensureEngineOrShowNotice } from "./engine-load.js";
 import { SUCCESSOR_BY_REVISION } from "../engine-gen2/successor-revisions.js";
-import { normalizeSeed } from "../engine-gen1/helpers.js";
+import { linkSeed } from "../engine-gen1/helpers.js";
 import { createLanternJournal } from "../../learning/lantern-journal.js";
 import { createQuestProgress, loadQuestProgress, saveQuestProgress } from "../quest-progress.js";
 import { runLocatorMatches } from "../run-access.js";
@@ -96,8 +96,7 @@ import { shellState } from "./state.js";
 async function boot(now = () => 0) {
   const locationSeed = seedFromLocation();
   const storedQuestProgress = loadQuestProgress();
-  const normalizedLocationSeed =
-    locationSeed === null ? null : normalizeSeed(locationSeed) || null;
+  const normalizedLocationSeed = linkSeed(locationSeed);
   /** @type {{ seed: string, levelId: string, labyrinthNumber: number, atlasRegionId?: string, rulesetRevision?: string }} */
   const sharedLocationFacts = {
     seed: normalizedLocationSeed ?? "",

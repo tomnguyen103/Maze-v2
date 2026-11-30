@@ -944,6 +944,43 @@ tests/echo-postcard.test.js > Echo Postcard contract ignores unrelated query dat
 tests/echo-postcard.test.js > Echo Postcard contract keeps only the invitation contract and never exposes personal or replay fields
 tests/echo-postcard.test.js > Echo Postcard contract rejects invalid values when creating a Postcard
 tests/echo-postcard.test.js > Echo Postcard contract returns null for missing or mismatched Postcard fields
+tests/engine-gen2-fallback.test.js > E0e plain fallback Labyrinth (N-19) builds a perfect maze with no Twist and keeps the counts that fit
+tests/engine-gen2-fallback.test.js > E0e plain fallback Labyrinth (N-19) keeps the mark and the Labyrinth through a restart
+tests/engine-gen2-fallback.test.js > E0e plain fallback Labyrinth (N-19) never throws on the fallback path, on the client or on the server replay
+tests/engine-gen2-fallback.test.js > E0e plain fallback Labyrinth (N-19) returns the first valid derived seed and marks the attempt
+tests/engine-gen2-fallback.test.js > E0e plain fallback Labyrinth (N-19) returns the same Labyrinth for the same seed and size
+tests/engine-gen2-fallback.test.js > E0e plain fallback Labyrinth (N-19) tries the seed once and 16 derived seeds, then returns the fallback
+tests/engine-gen2-seed.test.js > E0e seed rule (N-18, #297) N-18 10,000 random texts: each output matches the stored seed pattern or is a refusal, and is repeatable
+tests/engine-gen2-seed.test.js > E0e seed rule (N-18, #297) N-18 keeps a 24-character seed and a seed from the shell producer
+tests/engine-gen2-seed.test.js > E0e seed rule (N-18, #297) N-18 refuses a lowercase seed
+tests/engine-gen2-seed.test.js > E0e seed rule (N-18, #297) N-18 refuses a non-ASCII seed
+tests/engine-gen2-seed.test.js > E0e seed rule (N-18, #297) N-18 refuses a seed of dashes
+tests/engine-gen2-seed.test.js > E0e seed rule (N-18, #297) N-18 refuses a seed with a space
+tests/engine-gen2-seed.test.js > E0e seed rule (N-18, #297) N-18 refuses a seed with an edge dash
+tests/engine-gen2-seed.test.js > E0e seed rule (N-18, #297) N-18 refuses an empty seed
+tests/engine-gen2-seed.test.js > E0e seed rule (N-18, #297) N-18 refuses an over-length seed
+tests/engine-gen2-seed.test.js > E0e seed rule (N-18, #297) N-18 server replay maps a refused seed to ReplayInputError
+tests/engine-gen2-seed.test.js > E0e share link seed (#297) cleans a link seed into the form that each engine generation accepts
+tests/engine-gen2-seed.test.js > E0e share link seed (#297) gives null for a seed that cleans to nothing
+tests/engine-gen2-seed.test.js > E0e share link seed (#297) gives null for a seed whose 24-character cut ends in a dash
+tests/engine-gen2-seed.test.js > E0e share link seed (#297) gives null for a seed with a double dash
+tests/engine-gen2-seed.test.js > E0e share link seed (#297) gives null for no seed
+tests/engine-gen2-seed.test.js > E0e share link seed (#297) gives null or a seed that the generation 2 engine keeps, for 10,000 random texts
+tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) R-01: rejects an Echo that the Explorer cannot reach
+tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) R-02: rejects a Gate that the Explorer cannot reach
+tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) R-03: rejects a Windway that carries the Explorer into a closed pocket
+tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) R-21: names a failed Bridge or Tide Door Run by R-21
+tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) R-30 and B-127: rejects a short Echo list
+tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) R-30: holds no Gate Warden for a row with a Gate Warden and 0 Wardens
+tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) R-30: rejects a Twist list that misses its count
+tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) accepts a Run of classic-v2 on its first seed
+tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) accepts a Run of echo-bridges-v2 on its first seed
+tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) accepts a Run of echo-hush-v2 on its first seed
+tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) accepts a Run of tide-doors-v2 on its first seed
+tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) accepts a Run of warden-bells-v2 on its first seed
+tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) accepts a Run of windways-v3 on its first seed
+tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) creates a Run on the first attempt without a retry mark
+tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) keeps the retry rate low: 40 seeds of each revision pass on the first attempt
 tests/engine-gen2.test.js > E0d1 engine generation 2 E0d1 no generation 2 file imports a generation 1 file
 tests/engine-gen2.test.js > E0d1 engine generation 2 E0d2 generation 2 with the parity row replays each golden log to the equal state hash
 tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 R-32 huntDistance sets how near a Warden hunts
@@ -1138,6 +1175,29 @@ tests/game-session.test.js > GameSession unseals the Gate after the Gate Warden 
 tests/game-session.test.js > GameSession uses Pulse once and reveals a temporary wider area
 tests/game-session.test.js > GameSession uses open Echo Bridges for Warden movement
 tests/gate-legend.test.js > Gate legend names distinct non-color marks for locked, sealed, and open Gates
+tests/gen2-golden.test.js > E0e gen2 golden allowlist gate fails a changed id that the allowlist does not name
+tests/gen2-golden.test.js > E0e gen2 golden allowlist gate fails a removed id
+tests/gen2-golden.test.js > E0e gen2 golden allowlist gate fails every changed id when main is frozen
+tests/gen2-golden.test.js > E0e gen2 golden allowlist gate lets an entry that main already holds permit nothing
+tests/gen2-golden.test.js > E0e gen2 golden allowlist gate passes a changed id that this branch adds to the allowlist
+tests/gen2-golden.test.js > E0e gen2 golden allowlist gate passes when no hash changed, and when the branch adds an id
+tests/gen2-golden.test.js > E0e gen2 golden allowlist gate passes when the manifest is absent on main
+tests/gen2-golden.test.js > E0e gen2 golden gate base reader fails when no base ref exists
+tests/gen2-golden.test.js > E0e gen2 golden gate base reader prefers origin/main, then main
+tests/gen2-golden.test.js > E0e gen2 golden gate base reader reads the JSON of a path in the base tree
+tests/gen2-golden.test.js > E0e gen2 golden gate base reader returns null only when the path is not in the base tree
+tests/gen2-golden.test.js > E0e gen2 golden gate base reader throws on a git failure instead of reading null
+tests/gen2-golden.test.js > E0e gen2 golden gate base reader throws on malformed JSON on the base ref
+tests/gen2-golden.test.js > E0e gen2 golden gate base reader throws when no base ref exists
+tests/gen2-golden.test.js > E0e gen2 golden logs 'gen2-classic-v2': the stored log replays to the stored final state hash
+tests/gen2-golden.test.js > E0e gen2 golden logs 'gen2-echo-bridges-v2': the stored log replays to the stored final state hash
+tests/gen2-golden.test.js > E0e gen2 golden logs 'gen2-echo-hush-v2': the stored log replays to the stored final state hash
+tests/gen2-golden.test.js > E0e gen2 golden logs 'gen2-tide-doors-v2': the stored log replays to the stored final state hash
+tests/gen2-golden.test.js > E0e gen2 golden logs 'gen2-warden-bells-v2': the stored log replays to the stored final state hash
+tests/gen2-golden.test.js > E0e gen2 golden logs 'gen2-windways-v3': the stored log replays to the stored final state hash
+tests/gen2-golden.test.js > E0e gen2 golden logs holds an allowlist whose ids each name a manifest log
+tests/gen2-golden.test.js > E0e gen2 golden logs names one log per successor revision, and the manifest holds each hash
+tests/gen2-golden.test.js > E0e gen2 golden logs records the same log again from the engine
 tests/generation-2-start-check.integration.test.js > Generation 2 start check on PostgreSQL reads absent on a database at migration 0037 [skip]
 tests/generation-2-start-check.test.js > GENERATION_2_START_CHECK_SQL equals the sql block of ADR 0069
 tests/generation-2-start-check.test.js > createGeneration2StartCheck caches absent for 60 000 ms, then reads again and turns present
@@ -2733,6 +2793,24 @@ tests/stripe-lifetime.test.js > lifetime configuration loads Class Expedition te
 tests/stripe-lifetime.test.js > lifetime configuration rejects a live secret
 tests/stripe-lifetime.test.js > lifetime configuration rejects a non-TLS remote origin
 tests/stripe-lifetime.test.js > lifetime configuration rejects missing values
+tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) classic-v2 builds the expected row count for each Quest Level
+tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) classic-v2 keeps size and wardenCount of generation 1
+tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) echo-bridges-v2 builds the expected row count for each Quest Level
+tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) echo-bridges-v2 keeps size and wardenCount of generation 1
+tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) echo-hush-v2 builds the expected row count for each Quest Level
+tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) echo-hush-v2 keeps size and wardenCount of generation 1
+tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) gives no two bands of one Quest Level the same classic-v2 row
+tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) gives no two bands of one Quest Level the same row, on every revision
+tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) keeps a caller row as given
+tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) makes createRun fill the row of the revision from a generation 1 config
+tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) names the Atlas Regions as the Difficulty Bands do
+tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) reads the row of the revision on the server
+tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) tide-doors-v2 builds the expected row count for each Quest Level
+tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) tide-doors-v2 keeps size and wardenCount of generation 1
+tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) warden-bells-v2 builds the expected row count for each Quest Level
+tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) warden-bells-v2 keeps size and wardenCount of generation 1
+tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) windways-v3 builds the expected row count for each Quest Level
+tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) windways-v3 keeps size and wardenCount of generation 1
 tests/successor-engine-join.test.js > E0c (g) generation 2 entry rules row adds the label of the revision when the caller passes none, as Active Run Recovery does
 tests/successor-engine-join.test.js > E0c (g) generation 2 entry rules row adds the rules row of the revision when the caller passes none
 tests/successor-engine-join.test.js > E0c (g) generation 2 entry rules row keeps a rules row the caller passes
@@ -2744,6 +2822,7 @@ tests/successor-join-guards.test.js > successor join guards a level card Quest s
 tests/successor-join-guards.test.js > successor join guards a plain boot does not read or cache the Offer config
 tests/successor-join-guards.test.js > successor join guards boot guards the share link ruleset before the engine preload
 tests/successor-join-guards.test.js > successor join guards boot reads the Offer before it admits a share link on a device with no cached config
+tests/successor-join-guards.test.js > successor join guards boot replaces a share link seed that the successor engine refuses
 tests/successor-join-guards.test.js > successor join guards startRecordedLabyrinth shows no notice when the admission is refused
 tests/successor-join-guards.test.js > successor join guards startRecordedLabyrinth starts generation 1 and tells the player after the Run starts when Offer is off
 tests/successor-join-guards.test.js > successor join guards startRecordedLabyrinth starts no Run when the engine does not load

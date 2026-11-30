@@ -10,7 +10,7 @@ import {
 import * as engineModule from "../src/game/engine-gen1/game-session.js";
 import * as generationTwoModule from "../src/game/engine-gen2/entry.js";
 import { SUCCESSOR_REVISIONS } from "../src/game/engine-gen2/successor-revisions.js";
-import { successorRules } from "../src/game/engine-gen2/successor-rules.js";
+import { successorConfigRow } from "../src/game/engine-gen2/config-rows.js";
 import { getLabyrinthConfig } from "../src/questions/quest-levels.js";
 import { getClassicRunRuleset, getQuestRunRuleset } from "../src/game/run-ruleset.js";
 
@@ -53,9 +53,9 @@ describe("engine handle", () => {
       .mockResolvedValueOnce(loadedModule);
     const handle = createEngineHandle({ 1: importFirst }, GENERATION_ONE_MAP);
     await expect(handle.loadEngineForRevision("classic-v1")).rejects.toThrow("network");
-    expect(() => handle.createRun("seed")).toThrow(EngineNotLoadedError);
+    expect(() => handle.createRun("SEED")).toThrow(EngineNotLoadedError);
     expect(await handle.loadEngineForRevision("classic-v1")).toBe(loadedModule);
-    expect(handle.createRun("seed").ruleset.revision).toBe("classic-v1");
+    expect(handle.createRun("SEED").ruleset.revision).toBe("classic-v1");
     expect(importFirst).toHaveBeenCalledTimes(2);
   });
 
@@ -104,20 +104,22 @@ describe("engine handle", () => {
     };
     const handle = createEngineHandle({ 1: async () => genOne, 2: async () => genTwo });
     const config = { ...getLabyrinthConfig("bright-start", 1), ruleset: getClassicRunRuleset(1) };
-    expect(() => handle.createRun("dispatch-seed", config)).toThrow(EngineNotLoadedError);
+    expect(() => handle.createRun("DISPATCH-SEED", config)).toThrow(EngineNotLoadedError);
     await handle.loadEngineForRevision("classic-v2");
-    const successor = handle.createRun("dispatch-seed", {
+    const successor = handle.createRun("DISPATCH-SEED", {
       ...config,
       ruleset: { ...config.ruleset, revision: "classic-v2" }
     });
     expect(successor.ruleset.revision).toBe("classic-v2");
-    expect(/** @type {{ rules?: unknown }} */ (successor).rules).toEqual(successorRules("classic-v2"));
+    expect(/** @type {{ rules?: unknown }} */ (successor).rules).toEqual(
+      successorConfigRow("classic-v2", successor.ruleset.atlasRegionId, config).rules
+    );
     // Loading generation 1 afterwards must not change the engine of the successor Run.
     await handle.loadEngineForRevision("classic-v1");
     handle.applyAction(successor, { type: "pulse" });
     expect(genTwo.applyAction).toHaveBeenCalledTimes(1);
     expect(genOne.applyAction).not.toHaveBeenCalled();
-    const legacy = handle.createRun("dispatch-seed", config);
+    const legacy = handle.createRun("DISPATCH-SEED", config);
     expect(/** @type {{ rules?: unknown }} */ (legacy).rules).toBeUndefined();
     handle.applyAction(legacy, { type: "pulse" });
     expect(genOne.applyAction).toHaveBeenCalledTimes(1);
@@ -132,13 +134,13 @@ describe("engine handle", () => {
   it("E0c g1 throws EngineNotLoadedError for a Run whose generation is not loaded", async () => {
     const handle = createEngineHandle({ 1: async () => loadedModule, 2: async () => generationTwoModule });
     await handle.loadEngineForRevision("classic-v2");
-    const successor = handle.createRun("dispatch-seed", {
+    const successor = handle.createRun("DISPATCH-SEED", {
       ...getLabyrinthConfig("bright-start", 1),
       ruleset: { ...getClassicRunRuleset(1), revision: "classic-v2" }
     });
-    const legacyRun = engineModule.createRun("dispatch-seed");
+    const legacyRun = engineModule.createRun("DISPATCH-SEED");
     expect(() => handle.applyAction(legacyRun, { type: "pulse" })).toThrow(EngineNotLoadedError);
-    expect(() => handle.createRun("dispatch-seed")).toThrow(EngineNotLoadedError);
+    expect(() => handle.createRun("DISPATCH-SEED")).toThrow(EngineNotLoadedError);
     expect(() => handle.isCorrectAnswer({ answerId: "a" }, "a", legacyRun)).toThrow(EngineNotLoadedError);
     expect(() => handle.applyAction(successor, { type: "pulse" })).not.toThrow();
   });

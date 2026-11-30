@@ -21,6 +21,7 @@
     "build": "vite build",
     "check:bundle": "node scripts/check-bundle-budget.mjs && node scripts/sync-offline-assets.mjs",
     "check:moved": "node scripts/check-moved-lines.mjs",
+    "check:gen2-golden": "node scripts/check-gen2-golden-allowlist.mjs",
     "security:secrets": "gitleaks git --config .gitleaks.toml --redact --log-level info .",
     "verify:audit": "node scripts/verify-audit-chain.mjs",
     "audit:provision": "node scripts/provision-audit-runtime-role.mjs",
@@ -32,7 +33,7 @@
     "webhooks:prune": "node scripts/prune-webhook-inbox.mjs",
     "classify:lifetime-purchases": "node scripts/classify-lifetime-purchases.mjs",
     "preview": "vite preview --host 0.0.0.0",
-    "check": "npm run lint && npm run typecheck && npm run test && npm run build && npm run check:bundle",
+    "check": "npm run lint && npm run typecheck && npm run test && npm run check:gen2-golden && npm run build && npm run check:bundle",
     "check:full": "npm run check && npm run test:e2e && npm run test:e2e:xbrowser"
   },
   "engines": {

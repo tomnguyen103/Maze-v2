@@ -1,0 +1,303 @@
+{
+  "id": "gen2-echo-hush-v2",
+  "revision": "echo-hush-v2",
+  "levelId": "trail-scout",
+  "labyrinthNumber": 2,
+  "seed": "G2-ECHO-HUSH-V2",
+  "log": {
+    "version": 1,
+    "actions": [
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 250
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 500
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 750
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 1000
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 1250
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 1500
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 1750
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 2000
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 2250
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 2500
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 2750
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 3000
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 3250
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 3500
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 3750
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 4000
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 4250
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 4500
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 4750
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 5000
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 5250
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 5500
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 5750
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 6000
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 6250
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 6500
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 6750
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 7000
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 7250
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 7500
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 7750
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 8000
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 8250
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 8500
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 8750
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 9000
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 9250
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 9500
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 9750
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 10000
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 10250
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 10500
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 10750
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 11000
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 11250
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 11500
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 11750
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 12000
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 12250
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 12500
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 12750
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 13000
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 13250
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 13500
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 13750
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 14000
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 14250
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 14500
+      }
+    ]
+  },
+  "hash": "30d630a312d59a46629260288c54151f100ebd92347e496cd98c9518b9373ec4"
+}

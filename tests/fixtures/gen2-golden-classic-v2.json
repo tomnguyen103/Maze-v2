@@ -1,0 +1,253 @@
+{
+  "id": "gen2-classic-v2",
+  "revision": "classic-v2",
+  "levelId": "trail-scout",
+  "labyrinthNumber": 2,
+  "seed": "G2-CLASSIC-V2",
+  "log": {
+    "version": 1,
+    "actions": [
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 250
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 500
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 750
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 1000
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 1250
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 1500
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 1750
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 2000
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 2250
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 2500
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 2750
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 3000
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 3250
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 3500
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 3750
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 4000
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 4250
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 4500
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 4750
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 5000
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 5250
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 5500
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 5750
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 6000
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 6250
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 6500
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 6750
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 7000
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 7250
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 7500
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 7750
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 8000
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 8250
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 8500
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 8750
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 9000
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 9250
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 9500
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 9750
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 10000
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 10250
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 10500
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 10750
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 11000
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 11250
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 11500
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 11750
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 12000
+      }
+    ]
+  },
+  "hash": "47ef705b29c053cc9d038c1d9ae1b0a8dc08163b6675a487ef37a0a14959dcef"
+}

@@ -76,6 +76,8 @@ import {
  *   vitality?: number,
  *   pulses?: number,
  *   gateWarden?: boolean,
+ *   attempt?: number,
+ *   fallback?: boolean,
  *   ruleset: {
  *     atlasRegionId: string,
  *     revision: string,
@@ -118,6 +120,8 @@ import {
  *   tideDoors: TideDoor[],
  *   signalBells: SignalBell[],
  *   gateWarden?: { id: number, defeated: boolean },
+ *   attempt?: number,
+ *   fallback?: true,
  *   challenge: WardenChallenge | null,
  *   revealed: string[],
  *   pulseVisible: string[],
@@ -163,7 +167,7 @@ const DIRECTION_BY_NAME = new Map(
   DIRECTIONS.map((direction) => [direction.name, direction])
 );
 
-const DEFAULT_CONFIG = Object.freeze({
+export const DEFAULT_CONFIG = Object.freeze({
   size: 15,
   echoCount: 3,
   wardenCount: 2,
@@ -187,8 +191,12 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
     throw new Error("createRun needs a seed.");
   }
   const config = normalizeConfig(input);
-  const random = createRandom(seed);
-  const labyrinth = generateLabyrinth(config.size, random);
+  // The generator marks (ADR 0073): the retry number and the plain fallback.
+  const attempt = clampInteger(input.attempt, 0, 0, 16);
+  const fallback = input.fallback === true;
+  // A retry reads a derived stream, so the next try names a new Labyrinth.
+  const random = createRandom(attempt > 0 ? `${seed}:try:${attempt}` : seed);
+  const labyrinth = generateLabyrinth(config.size, random, fallback ? 0 : Math.floor(config.size / 4));
   const explorerPosition = { row: 1, col: 1 };
   const distances = distancesFrom(labyrinth, explorerPosition);
   const openTiles = getOpenTiles(labyrinth);
@@ -350,7 +358,7 @@ export function isCorrectAnswer(question, answerId) {
  */
 export function applyAction(run, action) {
   if (action.type === "restart") {
-    return createRun(run.seed, run.config);
+    return createRun(run.seed, { ...run.config, attempt: run.attempt, fallback: run.fallback });
   }
 
   if (action.type === "pause") {
@@ -1179,8 +1187,8 @@ function cloneRun(run) {
   };
 }
 
-const NUMERIC_RUN_OPTIONS = ["size", "echoCount", "wardenCount", "vitality", "pulses"];
-const RUN_OPTION_KEYS = new Set([...NUMERIC_RUN_OPTIONS, "gateWarden", "ruleset", "rules"]);
+const NUMERIC_RUN_OPTIONS = ["size", "echoCount", "wardenCount", "vitality", "pulses", "attempt"];
+const RUN_OPTION_KEYS = new Set([...NUMERIC_RUN_OPTIONS, "gateWarden", "ruleset", "rules", "fallback"]);
 
 /** @param {unknown} input */
 function validateRunOptions(input) {
@@ -1273,8 +1281,9 @@ function clampInteger(value, fallback, minimum, maximum) {
 /**
  * @param {number} size
  * @param {() => number} random
+ * @param {number} loops the count of extra passages; 0 gives a perfect maze
  */
-function generateLabyrinth(size, random) {
+function generateLabyrinth(size, random, loops) {
   const labyrinth = Array.from({ length: size }, () => Array(size).fill(0));
   const stack = [{ row: 1, col: 1 }];
   labyrinth[1][1] = 1;
@@ -1322,7 +1331,7 @@ function generateLabyrinth(size, random) {
     }
   }
   shuffle(loopCandidates, random);
-  for (const position of loopCandidates.slice(0, Math.floor(size / 4))) {
+  for (const position of loopCandidates.slice(0, loops)) {
     labyrinth[position.row][position.col] = 1;
   }
 
