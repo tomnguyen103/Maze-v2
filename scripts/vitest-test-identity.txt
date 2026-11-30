@@ -1114,6 +1114,21 @@ tests/game-session.test.js > GameSession unseals the Gate after the Gate Warden 
 tests/game-session.test.js > GameSession uses Pulse once and reveals a temporary wider area
 tests/game-session.test.js > GameSession uses open Echo Bridges for Warden movement
 tests/gate-legend.test.js > Gate legend names distinct non-color marks for locked, sealed, and open Gates
+tests/generation-2-start-check.integration.test.js > Generation 2 start check on PostgreSQL reads absent on a database at migration 0037 [skip]
+tests/generation-2-start-check.test.js > GENERATION_2_START_CHECK_SQL equals the sql block of ADR 0069
+tests/generation-2-start-check.test.js > createGeneration2StartCheck caches absent for 60 000 ms, then reads again and turns present
+tests/generation-2-start-check.test.js > createGeneration2StartCheck coalesces concurrent reads and keeps no unknown result
+tests/generation-2-start-check.test.js > createGeneration2StartCheck gives unknown on a throw, caches nothing, and queries again
+tests/generation-2-start-check.test.js > createGeneration2StartCheck never re-reads present
+tests/generation-2-start-check.test.js > createGeneration2StartCheck reads [false,false,true] as absent
+tests/generation-2-start-check.test.js > createGeneration2StartCheck reads [false,true,false] as absent
+tests/generation-2-start-check.test.js > createGeneration2StartCheck reads [true,"true",false] as absent
+tests/generation-2-start-check.test.js > createGeneration2StartCheck reads [true,false,false] as absent
+tests/generation-2-start-check.test.js > createGeneration2StartCheck reads [true,true,false] as present
+tests/generation-2-start-check.test.js > createGeneration2StartCheck reads [true,true,null] as absent
+tests/generation-2-start-check.test.js > createGeneration2StartCheck reads [true,true,null] as absent
+tests/generation-2-start-check.test.js > createGeneration2StartCheck reads [true,true,true] as absent
+tests/generation-2-start-check.test.js > createGeneration2StartCheck reads a missing row as absent
 tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.1: every Signal Bells log holds a ring-bell action
 tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.1: records at least three logs for every revision, legacy windways-v1 included
 tests/golden-run-logs.test.js > US-02 golden Run Action Logs US-02.2: stores a hash at each tenth action and at the end
@@ -2421,6 +2436,36 @@ tests/restriction-guards.test.js > createRun option validation rejects a wardenC
 tests/restriction-guards.test.js > createRun option validation rejects an unknown option
 tests/restriction-guards.test.js > createRun option validation rejects an unknown ruleset revision
 tests/reviewed-content-hash.test.js > Reviewed Question Revision content identity is stable across key order and changes when its Echo Lens changes
+tests/ruleset-generation-2.test.js > acceptsRevision accepts a non-successor revision without calling accept
+tests/ruleset-generation-2.test.js > acceptsRevision maps Accept off to refuse for a successor revision
+tests/ruleset-generation-2.test.js > acceptsRevision maps Accept on to accept for a successor revision
+tests/ruleset-generation-2.test.js > acceptsRevision maps Accept unknown to retry for a successor revision
+tests/ruleset-generation-2.test.js > acceptsRevision never reaches the database for a gen1 revision with FROM set and reached
+tests/ruleset-generation-2.test.js > acceptsRevision refuses a successor revision of another region without calling accept
+tests/ruleset-generation-2.test.js > createRulesetGeneration2Gate Offer is Accept and not off
+tests/ruleset-generation-2.test.js > createRulesetGeneration2Gate is off and never reads the start check before FROM
+tests/ruleset-generation-2.test.js > createRulesetGeneration2Gate is off and never reads the start check with FROM unset
+tests/ruleset-generation-2.test.js > createRulesetGeneration2Gate maps absent to off and a throw to unknown
+tests/ruleset-generation-2.test.js > createRulesetGeneration2Gate reads the start check on the FROM date
+tests/ruleset-generation-2.test.js > dailyVersion is 1 before, 2 on and after DAILY_FROM
+tests/ruleset-generation-2.test.js > dailyVersion is 1 for every date when DAILY_FROM is unset
+tests/ruleset-generation-2.test.js > dailyVersion throws on the invalid date ""
+tests/ruleset-generation-2.test.js > dailyVersion throws on the invalid date "2026-02-30"
+tests/ruleset-generation-2.test.js > dailyVersion throws on the invalid date "2026-1-05"
+tests/ruleset-generation-2.test.js > dailyVersion throws on the invalid date "2027-01-01T00:00"
+tests/ruleset-generation-2.test.js > loadRulesetGeneration2Config logs only at load: the gate and dailyVersion take the parsed config
+tests/ruleset-generation-2.test.js > loadRulesetGeneration2Config reads OFFER " off " as off without a warning
+tests/ruleset-generation-2.test.js > loadRulesetGeneration2Config reads OFFER "OFF" as off without a warning
+tests/ruleset-generation-2.test.js > loadRulesetGeneration2Config reads OFFER "Off" as off without a warning
+tests/ruleset-generation-2.test.js > loadRulesetGeneration2Config reads nothing as off without a warning
+tests/ruleset-generation-2.test.js > loadRulesetGeneration2Config reads valid dates and OFFER=off
+tests/ruleset-generation-2.test.js > loadRulesetGeneration2Config treats 2026-02-30 as off and warns once per variable
+tests/ruleset-generation-2.test.js > loadRulesetGeneration2Config treats 2026-1-05 as off and warns once per variable
+tests/ruleset-generation-2.test.js > loadRulesetGeneration2Config treats 2026-12-05T00:00:00Z as off and warns once per variable
+tests/ruleset-generation-2.test.js > loadRulesetGeneration2Config treats 2026-13-01 as off and warns once per variable
+tests/ruleset-generation-2.test.js > loadRulesetGeneration2Config treats 20261205 as off and warns once per variable
+tests/ruleset-generation-2.test.js > loadRulesetGeneration2Config treats an OFFER value other than off as unset and warns once
+tests/ruleset-generation-2.test.js > loadRulesetGeneration2Config treats tomorrow as off and warns once per variable
 tests/run-access.test.js > browser Run Access identity creates an opaque bounded admission id
 tests/run-access.test.js > browser Run Access identity matches a direct-link refresh only when every Run fact is identical
 tests/run-access.test.js > browser Run Access identity preserves Quest identity and does not admit a different content pack
