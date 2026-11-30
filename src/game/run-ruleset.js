@@ -156,9 +156,16 @@ export function admitNewRunRuleset(
     !runId &&
     !offerFacts().offer &&
     Object.values(successorTable ?? {}).includes(ruleset.revision);
-  return refused
-    ? { ruleset: getQuestRunRuleset(labyrinthNumber), adjusted: true }
-    : { ruleset, adjusted: false };
+  if (!refused) return { ruleset, adjusted: false };
+  // A refused successor keeps its Rules choice: Classic Rules stay Classic Rules.
+  const classic =
+    ruleset.revision === successorTable?.[CLASSIC_RULESET_REVISION];
+  return {
+    ruleset: classic
+      ? getClassicRunRuleset(labyrinthNumber)
+      : getQuestRunRuleset(labyrinthNumber),
+    adjusted: true
+  };
 }
 
 /**

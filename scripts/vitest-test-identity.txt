@@ -2539,6 +2539,7 @@ tests/run-ruleset-offer.test.js > admitNewRunRuleset keeps a successor that carr
 tests/run-ruleset-offer.test.js > admitNewRunRuleset keeps a successor while Offer is on
 tests/run-ruleset-offer.test.js > admitNewRunRuleset passes a generation 1 revision in both Offer states
 tests/run-ruleset-offer.test.js > admitNewRunRuleset passes everything without a table, and throws on an invalid identity
+tests/run-ruleset-offer.test.js > admitNewRunRuleset refuses a Classic Rules successor while Offer is off and keeps Classic Rules
 tests/run-ruleset-offer.test.js > admitNewRunRuleset refuses a successor while Offer is off and gives generation 1 plus the notice flag
 tests/run-ruleset-offer.test.js > currentRunRuleset keeps a successor ruleset unchanged for Retry and Restart
 tests/run-ruleset-offer.test.js > dailyVersionFor calls onStale only when a refresh can change the version
