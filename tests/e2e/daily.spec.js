@@ -624,6 +624,7 @@ test("tells a signed-in Explorer the first escape is final and labels the device
   );
   await expect(dialog).toContainText("Best on this device");
   await expect(dialog).not.toContainText("Personal Best");
+  await expect(dialog).not.toContainText("Stored only on this device");
   await dialog.getByRole("button", { name: "Start today’s Daily" }).click();
   await expect(page.locator("#best-run")).toContainText("Daily best on this device");
 });

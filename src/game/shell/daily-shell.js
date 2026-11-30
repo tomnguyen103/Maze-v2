@@ -266,12 +266,14 @@ export function createDailyShell(deps) {
     // device record gets its own label and a pre-Run notice.
     const signedIn = playerController.hasAuthenticatedUser();
     const recordLabel = signedIn ? "Best on this device" : "Personal Best";
+    // The signed-in label already names the device, so the suffix would repeat it.
+    const storedNote = signedIn ? "" : " Stored only on this device.";
     const finalNotice = signedIn
       ? " Your first escape today is final on the Verified Daily Board."
       : "";
     elements.dailyRecord.textContent = `${
       record?.completed
-        ? `${recordLabel} ${formatTime(record.bestElapsedMs ?? 0)} · ${record.bestMoves} moves. Stored only on this device.`
+        ? `${recordLabel} ${formatTime(record.bestElapsedMs ?? 0)} · ${record.bestMoves} moves.${storedNote}`
         : "No Daily escape recorded today. Results stay only on this device."
     }${finalNotice}`;
     const expiredRequest =
