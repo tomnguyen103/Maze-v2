@@ -57,7 +57,7 @@ class DailyInputError extends Error {
 /**
  * @param {{
  *   store: {
- *     getLeaderboard: (date: string, limit?: number) => Promise<Record<string, unknown>[]>,
+ *     getLeaderboard: (date: string, limit?: number, dailyVersion?: number) => Promise<Record<string, unknown>[]>,
  *     findSubmission?: (
  *       userId: string,
  *       entry: { idempotencyKey: string, date: string, username: string }
@@ -174,7 +174,9 @@ export function createDailyHandler({
           contractVersion: daily.version,
           verification: "verified-replay-v1",
           entries: boardOpen
-            ? (await store.getLeaderboard(daily.date, 10)).map(publicEntry)
+            ? (await store.getLeaderboard(daily.date, 10, daily.version)).map(
+                publicEntry
+              )
             : []
         });
         return;

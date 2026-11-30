@@ -767,15 +767,18 @@ describe("Verified Daily API on generation 2", () => {
     }
   );
 
-  it("serves the version 2 board once Accept is on", async () => {
+  it("serves the version 2 board once Accept is on, read for version 2 only", async () => {
+    const store = createStore();
+    const getLeaderboard = vi.spyOn(store, "getLeaderboard");
     await withServer(
-      handler(createStore(), { rulesetGeneration2: gen2("on") }),
+      handler(store, { rulesetGeneration2: gen2("on") }),
       async (origin) => {
         const body = await (await fetch(`${origin}/api/daily/leaderboard`)).json();
         expect(body.contractVersion).toBe(2);
         expect(body.entries).toHaveLength(1);
       }
     );
+    expect(getLeaderboard).toHaveBeenCalledWith("2026-07-26", 10, 2);
   });
 
   it("never calls the gate while the variables are unset", async () => {

@@ -788,7 +788,7 @@ tests/daily-route.test.js > Verified Daily API on generation 2 answers a retryab
 tests/daily-route.test.js > Verified Daily API on generation 2 answers an empty version 2 board when Accept is off
 tests/daily-route.test.js > Verified Daily API on generation 2 answers an empty version 2 board when Accept is unknown
 tests/daily-route.test.js > Verified Daily API on generation 2 never calls the gate while the variables are unset
-tests/daily-route.test.js > Verified Daily API on generation 2 serves the version 2 board once Accept is on
+tests/daily-route.test.js > Verified Daily API on generation 2 serves the version 2 board once Accept is on, read for version 2 only
 tests/daily-route.test.js > Verified Daily API refuses a contract of another UTC date with 400 (B-113)
 tests/daily-route.test.js > Verified Daily API rejects altered Echo count claim
 tests/daily-route.test.js > Verified Daily API rejects altered Labyrinth Number

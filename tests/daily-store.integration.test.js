@@ -122,6 +122,8 @@ describe.runIf(runIntegration)("Verified Daily store on PostgreSQL", () => {
     });
 
     const board = await daily.getLeaderboard(date, 10);
+    // Version 1 entries never appear on the version 2 board of the same date.
+    expect(await daily.getLeaderboard(date, 10, 2)).toEqual([]);
     expect(board.slice(0, 2)).toEqual([
       {
         rank: 1,
