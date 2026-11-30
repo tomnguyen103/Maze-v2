@@ -46,6 +46,15 @@ describe("E0c (g) generation 2 entry rules row", () => {
     }
   });
 
+  it("adds the label of the revision when the caller passes none, as Active Run Recovery does", () => {
+    const { atlasRegionId } = successorRuleset("tide-doors-v2", 1);
+    const run = createRun("seed-a", {
+      ...config,
+      ruleset: /** @type {any} */ ({ atlasRegionId, revision: "tide-doors-v2" })
+    });
+    expect(run.ruleset.label).toBe("Tide Doors");
+  });
+
   it("keeps a rules row the caller passes", () => {
     const rules = { ...successorRules("classic-v2"), huntDistance: 3 };
     const run = createRun("seed-a", {

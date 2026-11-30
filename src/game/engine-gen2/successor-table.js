@@ -1,19 +1,10 @@
 import { twistFamily } from "../twist-family.js";
 import { SUCCESSOR_BY_REVISION, SUCCESSOR_REVISIONS } from "./successor-revisions.js";
-import { successorRules } from "./successor-rules.js";
+import { LABEL_BY_FAMILY, successorRules } from "./successor-rules.js";
 import { getDifficultyBand, getLabyrinthConfig } from "../../questions/quest-levels.js";
 import { getQuestRunRuleset } from "../run-ruleset.js";
 
 export { SUCCESSOR_BY_REVISION, SUCCESSOR_REVISIONS, twistFamily };
-
-const LABEL_BY_FAMILY = Object.freeze({
-  none: "Classic Rules",
-  "echo-hush": "Echo Hush",
-  windways: "Windways",
-  "echo-bridges": "Echo Bridges",
-  "tide-doors": "Tide Doors",
-  "warden-bells": "Warden Bells"
-});
 
 /**
  * The Labyrinth config row of a successor revision. E0d2 keeps the counts of

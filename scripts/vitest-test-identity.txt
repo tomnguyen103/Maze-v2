@@ -2694,6 +2694,7 @@ tests/stripe-lifetime.test.js > lifetime configuration loads Class Expedition te
 tests/stripe-lifetime.test.js > lifetime configuration rejects a live secret
 tests/stripe-lifetime.test.js > lifetime configuration rejects a non-TLS remote origin
 tests/stripe-lifetime.test.js > lifetime configuration rejects missing values
+tests/successor-engine-join.test.js > E0c (g) generation 2 entry rules row adds the label of the revision when the caller passes none, as Active Run Recovery does
 tests/successor-engine-join.test.js > E0c (g) generation 2 entry rules row adds the rules row of the revision when the caller passes none
 tests/successor-engine-join.test.js > E0c (g) generation 2 entry rules row keeps a rules row the caller passes
 tests/successor-engine-join.test.js > E0c (g) generation 2 entry rules row names the same twist family as the twist family table for every successor

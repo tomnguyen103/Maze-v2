@@ -2,6 +2,16 @@ import { SUCCESSOR_REVISIONS } from "./successor-revisions.js";
 
 /** @typedef {import("../twist-family.js").TwistFamily} TwistFamily */
 
+/** The ruleset label of each successor family. */
+export const LABEL_BY_FAMILY = Object.freeze({
+  none: "Classic Rules",
+  "echo-hush": "Echo Hush",
+  windways: "Windways",
+  "echo-bridges": "Echo Bridges",
+  "tide-doors": "Tide Doors",
+  "warden-bells": "Warden Bells"
+});
+
 /**
  * The generation 2 rules row of a successor revision. E0d2 keeps the counts
  * of generation 1; E0e changes them.

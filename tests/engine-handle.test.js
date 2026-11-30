@@ -92,8 +92,16 @@ describe("engine handle", () => {
   });
 
   it("E0c g1 dispatches each wrapper by the ruleset revision of the Run", async () => {
-    const genOne = { ...loadedModule, applyAction: vi.fn(loadedModule.applyAction) };
-    const genTwo = { ...generationTwoModule, applyAction: vi.fn(generationTwoModule.applyAction) };
+    const genOne = {
+      ...loadedModule,
+      applyAction: vi.fn(loadedModule.applyAction),
+      isCorrectAnswer: vi.fn(loadedModule.isCorrectAnswer)
+    };
+    const genTwo = {
+      ...generationTwoModule,
+      applyAction: vi.fn(generationTwoModule.applyAction),
+      isCorrectAnswer: vi.fn(generationTwoModule.isCorrectAnswer)
+    };
     const handle = createEngineHandle({ 1: async () => genOne, 2: async () => genTwo });
     const config = { ...getLabyrinthConfig("bright-start", 1), ruleset: getClassicRunRuleset(1) };
     expect(() => handle.createRun("dispatch-seed", config)).toThrow(EngineNotLoadedError);
@@ -115,7 +123,10 @@ describe("engine handle", () => {
     expect(genOne.applyAction).toHaveBeenCalledTimes(1);
     expect(genTwo.applyAction).toHaveBeenCalledTimes(1);
     expect(handle.isCorrectAnswer({ answerId: "a" }, "a", successor)).toBe(true);
+    expect(genTwo.isCorrectAnswer).toHaveBeenCalledTimes(1);
+    expect(genOne.isCorrectAnswer).not.toHaveBeenCalled();
     expect(handle.isCorrectAnswer({ answerId: "a" }, "b", legacy)).toBe(false);
+    expect(genOne.isCorrectAnswer).toHaveBeenCalledTimes(1);
   });
 
   it("E0c g1 throws EngineNotLoadedError for a Run whose generation is not loaded", async () => {

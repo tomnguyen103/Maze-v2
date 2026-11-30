@@ -1,5 +1,5 @@
 import { createRun as createGenerationTwoRun } from "./game-session.js";
-import { successorRules } from "./successor-rules.js";
+import { LABEL_BY_FAMILY, successorRules } from "./successor-rules.js";
 
 export * from "./game-session.js";
 
@@ -7,8 +7,8 @@ export * from "./game-session.js";
 
 /**
  * The client loads this module as generation 2. A caller that knows only the
- * revision gets the rules row of that revision; a caller that passes a row
- * keeps it.
+ * revision gets the rules row and the label of that revision; a caller that
+ * passes a row or a label keeps it.
  *
  * @param {string} requestedSeed
  * @param {Omit<RunConfigInput, "rules" | "ruleset"> & {
@@ -17,10 +17,17 @@ export * from "./game-session.js";
  * }} [input]
  */
 export function createRun(requestedSeed, input = {}) {
-  const revision = input.ruleset?.revision;
+  const { ruleset } = input;
+  const revision = ruleset?.revision;
+  if (!revision) {
+    // The generation 2 normalizer refuses a config with no ruleset.
+    return createGenerationTwoRun(requestedSeed, /** @type {RunConfigInput} */ (input));
+  }
+  const rules = input.rules ?? successorRules(revision);
   // The generation 2 normalizer validates the ruleset and the row.
-  return createGenerationTwoRun(
-    requestedSeed,
-    /** @type {RunConfigInput} */ (input.rules || !revision ? input : { ...input, rules: successorRules(revision) })
-  );
+  return createGenerationTwoRun(requestedSeed, {
+    ...input,
+    ruleset: { ...ruleset, label: ruleset.label ?? LABEL_BY_FAMILY[rules.twist] },
+    rules
+  });
 }

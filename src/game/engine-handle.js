@@ -22,9 +22,7 @@ export const ENGINE_REVISIONS = Object.freeze([...GENERATION_ONE_REVISIONS, ...S
 
 /** The engine generation that runs each revision. */
 export const ENGINE_GENERATION_BY_REVISION = Object.freeze(
-  Object.fromEntries(
-    ENGINE_REVISIONS.map((revision) => [revision, SUCCESSOR_REVISIONS.includes(revision) ? 2 : 1])
-  )
+  Object.fromEntries(ENGINE_REVISIONS.map((revision, index) => [revision, index < GENERATION_ONE_REVISIONS.length ? 1 : 2]))
 );
 
 /**
