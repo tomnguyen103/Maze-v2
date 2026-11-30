@@ -16,9 +16,14 @@ const GEN1_DIR = resolve(fileURLToPath(new URL("../src/game/engine-gen1/", impor
 const GEN2_DIR = resolve(fileURLToPath(new URL("../src/game/engine-gen2/", import.meta.url)));
 const GENERATION_FILES = ["game-session.js", "helpers.js"];
 
-// Matches `import x from "…"`, `import "…"`, `import("…")`, and the JSDoc
-// `@typedef {import("…")}` form. Group 1 or group 2 holds the specifier.
-const IMPORT_SPECIFIER = /\bimport\s*\(?\s*["']([^"']+)["']|\bfrom\s+["']([^"']+)["']/g;
+// Matches `import x from "…"`, `import "…"`, `import("…")`, the re-export
+// `export … from "…"`, and the JSDoc `@typedef {import("…")}` form. A block
+// comment can come before the specifier. Group 1 or group 2 holds the specifier.
+const GAP = String.raw`(?:\s|/\*[\s\S]*?\*/)*`;
+const IMPORT_SPECIFIER = new RegExp(
+  String.raw`\bimport${GAP}\(?${GAP}["']([^"']+)["']|\bfrom${GAP}["']([^"']+)["']`,
+  "g"
+);
 
 /**
  * @param {string} source
@@ -109,8 +114,21 @@ describe("E0d1 engine generation 2", () => {
     }
     // The scanner must catch a fabricated import, or the check above passes by accident.
     expect(
-      generationOneSpecifiers('import { x } from "../engine-gen1/helpers.js";', GEN2_DIR)
-    ).toEqual(["../engine-gen1/helpers.js"]);
+      generationOneSpecifiers(
+        [
+          'import { x } from "../engine-gen1/helpers.js";',
+          'export { positionKey } from /* shared helper */ "../engine-gen1/helpers.js";',
+          'export * as engine from"../engine-gen1/game-session.js";',
+          'const lazy = import(/* chunk */ "../engine-gen1/game-session.js");'
+        ].join("\n"),
+        GEN2_DIR
+      )
+    ).toEqual([
+      "../engine-gen1/helpers.js",
+      "../engine-gen1/helpers.js",
+      "../engine-gen1/game-session.js",
+      "../engine-gen1/game-session.js"
+    ]);
   });
 
   it("E0d1 generation 2 replays each golden log to the equal state hash", () => {

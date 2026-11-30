@@ -42,6 +42,27 @@ describe("engine handle", () => {
     expect(handle.loadedEngine()).toBe(genOne);
   });
 
+  it("E0d1 keeps the latest call's engine when an older import settles last", async () => {
+    const genOne = /** @type {typeof engineModule} */ ({ ...loadedModule });
+    const genTwo = /** @type {typeof engineModule} */ ({ ...loadedModule });
+    /** @type {(module: typeof engineModule) => void} */
+    let resolveGenTwo = () => {};
+    /** @type {Promise<typeof engineModule>} */
+    const genTwoImport = new Promise((resolve) => {
+      resolveGenTwo = resolve;
+    });
+    const handle = createEngineHandle(
+      { 1: async () => genOne, 2: () => genTwoImport },
+      { ...ENGINE_GENERATION_BY_REVISION, "warden-bells-v1": 2 }
+    );
+    const older = handle.loadEngineForRevision("warden-bells-v1");
+    await handle.loadEngineForRevision("classic-v1");
+    expect(handle.loadedEngine()).toBe(genOne);
+    resolveGenTwo(genTwo);
+    await older;
+    expect(handle.loadedEngine()).toBe(genOne);
+  });
+
   it("E0d1 refuses a revision map that names a generation with no importer", () => {
     expect(() =>
       createEngineHandle({ 1: async () => loadedModule }, { ...ENGINE_GENERATION_BY_REVISION, "classic-v1": 2 })
