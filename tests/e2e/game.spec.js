@@ -6541,6 +6541,8 @@ test("recovers the exact reviewed Question revision and revealed Hint without an
     await page.keyboard.press(KEY_BY_DIRECTION[direction]);
   }
   await expect(page.locator("#challenge-dialog")).toBeVisible();
+  // The dialog opens before the Question request, so wait for the fixture.
+  await expect.poll(() => servedQuestion).not.toBeNull();
   if (!servedQuestion) {
     throw new Error("Expected a reviewed Question from the provider fixture.");
   }
