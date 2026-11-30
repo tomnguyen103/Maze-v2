@@ -2672,10 +2672,12 @@ tests/shell-successor-engine-load.test.js > boundary locator save saveNextBounda
 tests/shell-successor-engine-load.test.js > boundary locator save startFreshRun starts after a failed boundary save
 tests/shell-successor-engine-load.test.js > boundary locator save startFreshRun waits for a pending boundary save before it reads activeRunLocator
 tests/shell-successor-engine-load.test.js > legacy Windway restart startSharedRun resumes the saved legacy Run when the replacement is refused
+tests/shell-successor-engine-load.test.js > legacy Windway restart startSharedRun stops when a newer start supersedes the refused replacement
 tests/shell-successor-engine-load.test.js > older starts stop after each later await a Quest or Daily startRun supersedes a pending startFreshRun
 tests/shell-successor-engine-load.test.js > older starts stop after each later await startFreshRun drops an older start that resumes after authorizeRunLocator
 tests/shell-successor-engine-load.test.js > older starts stop after each later await startFreshRun drops an older start that resumes after beginActiveRunRecovery
 tests/shell-successor-engine-load.test.js > older starts stop after each later await startSharedRun drops an older start that resumes after authorizeRunLocator
+tests/shell-successor-engine-load.test.js > older starts stop after each later await startSharedRun drops an older start that resumes after beginActiveRunRecovery
 tests/shell-successor-engine-load.test.js > older starts stop after each later await startSharedRun drops an older start that resumes after loadRecoveredRun
 tests/shell-successor-engine-load.test.js > share link config read startSharedRun reads the Offer config unless boot just read it
 tests/shell-successor-engine-load.test.js > share link config read startSharedRun returns false and starts no Run when startRun refuses

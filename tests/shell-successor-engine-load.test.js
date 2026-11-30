@@ -340,6 +340,26 @@ describe("older starts stop after each later await", () => {
     expect(h.createSpy).toHaveBeenCalledTimes(1);
   });
 
+  it("startSharedRun drops an older start that resumes after beginActiveRunRecovery", async () => {
+    const h = await harness(2, true);
+    const identity = { atlasRegionId: "foundation", revision: GEN2 };
+    h.shellState.activeRunLocator = null;
+    const hold = gate();
+    h.beginRecovery.mockImplementationOnce(async () => {
+      await hold.promise;
+    });
+    const older = h.runLoop.startSharedRun(SEED, "bright-start", 1, false, undefined, identity);
+    await vi.waitFor(() => expect(h.beginRecovery).toHaveBeenCalledTimes(1));
+    expect(
+      await h.runLoop.startRun({ ...storedLocator(GEN2), questId: "quest_12345678", labyrinthNumber: 2 })
+    ).toBe(true);
+    const newerRun = h.shellState.run;
+    hold.release();
+    expect(await older).toBe(false);
+    expect(h.shellState.run).toBe(newerRun);
+    expect(h.shellState.currentLabyrinthNumber).toBe(2);
+  });
+
   it("a Quest or Daily startRun supersedes a pending startFreshRun", async () => {
     const h = await harness(2, true);
     h.shellState.activeRunLocator = null;
@@ -454,6 +474,41 @@ describe("legacy Windway restart", () => {
     expect(started).toBe(true);
     expect(h.shellState.run.ruleset.revision).toBe("windways-v1");
     expect(h.shellState.activeRunLocator).toMatchObject({ runId: legacy.runId, rulesetRevision: "windways-v1" });
+  });
+  it("startSharedRun stops when a newer start supersedes the refused replacement", async () => {
+    const h = await harness(2, true);
+    const legacy = {
+      ...storedLocator("windways-v1"),
+      labyrinthNumber: 5,
+      atlasRegionId: "developing",
+      questId: "quest_12345678"
+    };
+    h.shellState.activeRunLocator = /** @type {any} */ (legacy);
+    h.shellState.questProgress = createQuestProgress("bright-start", 5);
+    const hold = gate();
+    h.authorizeRunLocator
+      .mockImplementationOnce(async () => {
+        await hold.promise;
+        return false;
+      })
+      .mockResolvedValue(true);
+    const older = h.runLoop.startSharedRun(
+      SEED,
+      "bright-start",
+      5,
+      false,
+      legacy.runId,
+      { atlasRegionId: "developing", revision: "windways-v1" }
+    );
+    await vi.waitFor(() => expect(h.authorizeRunLocator).toHaveBeenCalledTimes(1));
+    expect(
+      await h.runLoop.startRun({ ...storedLocator(GEN2), questId: "quest_12345678", labyrinthNumber: 2 })
+    ).toBe(true);
+    const newerRun = h.shellState.run;
+    hold.release();
+    expect(await older).toBe(false);
+    expect(h.shellState.run).toBe(newerRun);
+    expect(h.shellState.currentLabyrinthNumber).toBe(2);
   });
 });
 

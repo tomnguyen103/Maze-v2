@@ -125,12 +125,18 @@ function questIIStoryletFor(labyrinthNumber) {
  * @param {import("./daily-shell.js").DailyContract | null} [daily]
  * @param {ReturnType<typeof createRun> | null} [recoveredRun]
  * @param {string[]} [extraAnnouncements]
+ * @param {number} [start] The token of the calling start. A direct call takes a new token.
  * @returns {Promise<boolean>} false when the engine did not load and no Run started
  */
-async function startRun(locator, daily = null, recoveredRun = null, extraAnnouncements = []) {
+async function startRun(
+  locator,
+  daily = null,
+  recoveredRun = null,
+  extraAnnouncements = [],
+  start = ++freshStartToken
+) {
   // Any Run start supersedes an older start that still waits on an await.
   // Quest picker and Daily starts reach this call, so a Cloud restore cannot overwrite them.
-  const start = ++freshStartToken;
   if (!daily) {
     await loadRegionTheme();
     if (start !== freshStartToken) {
@@ -268,12 +274,18 @@ async function startRun(locator, daily = null, recoveredRun = null, extraAnnounc
 
 let freshStartToken = 0;
 
-/** @param {boolean} [replaceRunIdentity] */
-async function startFreshRun(replaceRunIdentity = false) {
+/**
+ * @param {boolean} [replaceRunIdentity]
+ * @param {number} [start] The token of the calling start. A direct call takes a new token.
+ */
+async function startFreshRun(replaceRunIdentity = false, start) {
   await applyPendingDeferredCloudQuest();
   // A new Run reads the current Offer before it selects its revision.
   // A later start during the read supersedes this one.
-  const start = ++freshStartToken;
+  start ??= ++freshStartToken;
+  if (start !== freshStartToken) {
+    return false;
+  }
   await readRunAccessConfig();
   // A pending next-Run locator save writes activeRunLocator; the read below needs its result.
   await shellState.boundaryLocatorSave?.catch(() => {});
@@ -341,7 +353,7 @@ async function startFreshRun(replaceRunIdentity = false) {
   if (start !== freshStartToken) {
     return false;
   }
-  return startRun(locator);
+  return startRun(locator, null, null, [], start);
 }
 
 /**
@@ -364,7 +376,7 @@ async function startSharedRun(
 ) {
   // A new Run reads the current Offer before it admits its revision.
   // A later start during the read supersedes this one.
-  let start = ++freshStartToken;
+  const start = ++freshStartToken;
   if (!configAlreadyRead) {
     await readRunAccessConfig();
   }
@@ -422,7 +434,7 @@ async function startSharedRun(
   }
   if (legacyOwnRun && mustRestartOnCurrentRuleset(ruleset, recoveredRun)) {
     const savedLocator = shellState.activeRunLocator;
-    if (await startFreshRun(true)) {
+    if (await startFreshRun(true, start)) {
       // The v1 share URL would reject the v2 locator on the next reload.
       window.history.replaceState({}, "", "/play");
       const notice =
@@ -436,9 +448,8 @@ async function startSharedRun(
       return true;
     }
     // A refused replacement keeps the admitted legacy Run and its checkpoint.
-    // The refused startFreshRun bumped the token; this start stays current.
-    start = freshStartToken;
-    if (!savedLocator || !canRecover) return false;
+    // The replacement shares this token, so a changed token means a newer start.
+    if (start !== freshStartToken || !savedLocator || !canRecover) return false;
     shellState.activeRunLocator = saveActiveRunLocator(savedLocator);
   }
   if (
@@ -449,6 +460,9 @@ async function startSharedRun(
   }
   if (!canRecover) {
     await beginActiveRunRecovery(locator);
+    if (start !== freshStartToken) {
+      return false;
+    }
   }
   const notices = [];
   if (showAdjustedNotice) {
@@ -459,7 +473,7 @@ async function startSharedRun(
       "Echo Postcard opened. This is normal play from a seed-only invitation."
     );
   }
-  if (!(await startRun(locator, null, recoveredRun, recoveredRun ? [] : notices))) {
+  if (!(await startRun(locator, null, recoveredRun, recoveredRun ? [] : notices, start))) {
     return false;
   }
   if (recoveredRun) {
