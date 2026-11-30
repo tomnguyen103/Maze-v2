@@ -328,7 +328,12 @@ async function startSharedRun(
   rulesetIdentity
 ) {
   // A new Run reads the current Offer before it admits its revision.
+  // A later start during the read supersedes this one.
+  const start = ++freshStartToken;
   await readRunAccessConfig();
+  if (start !== freshStartToken) {
+    return false;
+  }
   const active = shellState.activeRunLocator;
   // Only the player's own stored Run ID marks a resume.
   const own = typeof runId === "string" && active?.runId === runId;

@@ -274,7 +274,12 @@ async function showPostAnswerEchoLens(rawQuestion, placement) {
   }
   const requestId = ++shellState.echoLensRequestId;
   const shell = await loadEchoLensShell();
-  if (!shell || requestId !== shellState.echoLensRequestId) {
+  if (requestId !== shellState.echoLensRequestId) {
+    return;
+  }
+  if (!shell) {
+    // With no Echo Lens, a deferred challenge goes on to its next question.
+    if (placement === "challenge") continueAfterEchoLens();
     return;
   }
   await shell.renderPostAnswerEchoLens(
@@ -283,6 +288,15 @@ async function showPostAnswerEchoLens(rawQuestion, placement) {
     placement,
     requestId
   );
+}
+
+function continueAfterEchoLens() {
+  shellState.deferChallengeQuestionForLens = false;
+  clearPostAnswerEchoLens();
+  elements.challengeQuestion.textContent = "Preparing your next question…";
+  elements.challengeSource.textContent =
+    "Opening the next reviewed question scroll…";
+  void loadChallengeQuestion();
 }
 
 function showSkipWarning() {
@@ -554,14 +568,7 @@ function initChallengeListeners() {
       );
     }
   });
-  elements.challengeEchoLensContinue.addEventListener("click", () => {
-    shellState.deferChallengeQuestionForLens = false;
-    clearPostAnswerEchoLens();
-    elements.challengeQuestion.textContent = "Preparing your next question…";
-    elements.challengeSource.textContent =
-      "Opening the next reviewed question scroll…";
-    void loadChallengeQuestion();
-  });
+  elements.challengeEchoLensContinue.addEventListener("click", continueAfterEchoLens);
   elements.hintButton.addEventListener("click", () => {
     if (shellState.run.challenge?.hintRevealed) {
       shellState.hintVisible = !shellState.hintVisible;
