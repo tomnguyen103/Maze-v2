@@ -18,8 +18,8 @@ const GENERATION_FILES = ["game-session.js", "helpers.js"];
 
 // Matches `import x from "…"`, `import "…"`, `import("…")`, the re-export
 // `export … from "…"`, and the JSDoc `@typedef {import("…")}` form. A block
-// comment can come before the specifier. Group 1 or group 2 holds the specifier.
-const GAP = String.raw`(?:\s|/\*[\s\S]*?\*/)*`;
+// comment or a line comment can come before the specifier. Group 1 or group 2 holds the specifier.
+const GAP = String.raw`(?:\s|/\*[\s\S]*?\*/|//[^\n]*)*`;
 const IMPORT_SPECIFIER = new RegExp(
   String.raw`\bimport${GAP}\(?${GAP}["']([^"']+)["']|\bfrom${GAP}["']([^"']+)["']`,
   "g"
@@ -119,7 +119,8 @@ describe("E0d1 engine generation 2", () => {
           'import { x } from "../engine-gen1/helpers.js";',
           'export { positionKey } from /* shared helper */ "../engine-gen1/helpers.js";',
           'export * as engine from"../engine-gen1/game-session.js";',
-          'const lazy = import(/* chunk */ "../engine-gen1/game-session.js");'
+          'const lazy = import(/* chunk */ "../engine-gen1/game-session.js");',
+          'export { samePosition } from // shared helper\n  "../engine-gen1/helpers.js";'
         ].join("\n"),
         GEN2_DIR
       )
@@ -127,7 +128,8 @@ describe("E0d1 engine generation 2", () => {
       "../engine-gen1/helpers.js",
       "../engine-gen1/helpers.js",
       "../engine-gen1/game-session.js",
-      "../engine-gen1/game-session.js"
+      "../engine-gen1/game-session.js",
+      "../engine-gen1/helpers.js"
     ]);
   });
 
