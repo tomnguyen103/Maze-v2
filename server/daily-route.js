@@ -264,12 +264,17 @@ export function createDailyHandler({
           questionFor: (index) => getDailyQuestion(daily, index),
           onStep: trail.observe
         });
-        if (result.status !== "won") {
+        // A heal replay that fails keeps the stored answer for the key: the
+        // retry stays idempotent, and only the contribution is skipped.
+        const healFailed =
+          stored !== null &&
+          (result.status !== "won" || !claimMatches(input.claimed, result));
+        if (!stored && result.status !== "won") {
           throw new DailyInputError(
             "Only an escaped Verified Run can enter the Daily Board."
           );
         }
-        assertClaimMatches(input.claimed, result);
+        if (!stored) assertClaimMatches(input.claimed, result);
         stored ??= await store.submitVerifiedEntry(userId, {
           idempotencyKey: input.idempotencyKey,
           date: daily.date,
@@ -281,7 +286,7 @@ export function createDailyHandler({
           moves: result.moves,
           elapsedMs: result.elapsedMs
         });
-        if (constellation) {
+        if (constellation && !healFailed) {
           try {
             await constellation.recordContribution(
               userId,
@@ -433,15 +438,23 @@ function validateSubmission(value, daily) {
  * @param {Record<string, unknown>} claimed
  * @param {ReturnType<typeof verifyRunReplay>} result
  */
+function claimMatches(claimed, result) {
+  return (
+    claimed.status === result.status &&
+    claimed.score === result.score &&
+    claimed.wardensDefeated === result.wardensDefeated &&
+    claimed.echoesCollected === result.echoesCollected &&
+    claimed.moves === result.moves &&
+    claimed.elapsedMs === result.elapsedMs
+  );
+}
+
+/**
+ * @param {Record<string, unknown>} claimed
+ * @param {ReturnType<typeof verifyRunReplay>} result
+ */
 function assertClaimMatches(claimed, result) {
-  if (
-    claimed.status !== result.status ||
-    claimed.score !== result.score ||
-    claimed.wardensDefeated !== result.wardensDefeated ||
-    claimed.echoesCollected !== result.echoesCollected ||
-    claimed.moves !== result.moves ||
-    claimed.elapsedMs !== result.elapsedMs
-  ) {
+  if (!claimMatches(claimed, result)) {
     throw new DailyInputError(
       "Daily result does not match the server replay."
     );

@@ -108,8 +108,9 @@ export function describeVerifiedDailyOutcome(result) {
     OUTCOME_TEXT[
       result.state !== "verified"
         ? result.state
-        : // Rows stored before N-08 can hold "improved"; they read as created.
-          result.bestResult === "created" || result.bestResult === "improved"
+        : // Rows stored before N-08 can hold "improved"; a stored row stays,
+          // so they read as kept.
+          result.bestResult === "created"
           ? "created"
           : "kept"
     ];

@@ -188,8 +188,8 @@ export function createDailyStore(pool) {
             ? entry.moves
             : Number(previousBest?.moves);
 
-          // The entries table is the source: RLS shows only the Explorer's own
-          // submissions, and each of those already implies an entry row.
+          // The entries table is the source: everyone can read it, so the
+          // version check sees the row of every Explorer for the date.
           const priorVersion = await database.query(
             `SELECT daily_version FROM verified_daily_entries
              WHERE daily_date = $1::date

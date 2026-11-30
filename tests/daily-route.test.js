@@ -397,6 +397,47 @@ describe("Verified Daily API", () => {
     expect(constellation.recordContribution).not.toHaveBeenCalled();
   });
 
+  it("keeps the stored answer when a heal replay fails", async () => {
+    const store = createStore();
+    store.stored = {
+      duplicate: true,
+      improved: false,
+      bestResult: "created",
+      entry: { username: "Moss Runner", score: 900, moves: 76 }
+    };
+    const submit = vi.spyOn(store, "submitVerifiedEntry");
+    const constellation = {
+      recordContribution: vi.fn(async () => ({ contributed: true })),
+      readOwnContributions: vi.fn(async () => [])
+    };
+    vi.mocked(runReplay.verifyRunReplay).mockClear();
+    vi.mocked(runReplay.verifyRunReplay).mockImplementationOnce(
+      () =>
+        /** @type {ReturnType<typeof runReplay.verifyRunReplay>} */ (
+          /** @type {unknown} */ ({ status: "lost" })
+        )
+    );
+
+    await withServer(handler(store, { constellation }), async (origin) => {
+      const response = await fetch(`${origin}/api/daily/scores`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-test-user": "user_123"
+        },
+        body: JSON.stringify(submission())
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        duplicate: true,
+        entry: { score: 900, moves: 76 }
+      });
+    });
+    expect(runReplay.verifyRunReplay).toHaveBeenCalledTimes(1);
+    expect(submit).not.toHaveBeenCalled();
+    expect(constellation.recordContribution).not.toHaveBeenCalled();
+  });
+
   it("meters the Verified Daily Board read (B-112)", async () => {
     const rateLimit = vi.fn(async () => ({
       allowed: false,
