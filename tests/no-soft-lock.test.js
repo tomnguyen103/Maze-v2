@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  applyAction,
-  createRun,
-  everyReachableTileReachesObjectives
-} from "../src/game/game-session.js";
+import { applyAction, createRun } from "../src/game/game-session.js";
+import { everyReachableTileReachesObjectives } from "../src/game/engine-gen1-helpers.js";
 import {
   getClassicRunRuleset,
   getQuestRunRuleset

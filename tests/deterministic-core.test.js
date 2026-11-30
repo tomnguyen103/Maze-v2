@@ -130,8 +130,9 @@ describe("the deterministic core", () => {
 
 describe("createRun", () => {
   it("refuses a seed that normalizes to nothing instead of inventing one", async () => {
-    const { createRun, normalizeSeed } = await import(
-      "../src/game/game-session.js"
+    const { createRun } = await import("../src/game/game-session.js");
+    const { normalizeSeed } = await import(
+      "../src/game/engine-gen1-helpers.js"
     );
     expect(normalizeSeed("---")).toBe("");
     expect(() => createRun("---")).toThrow("needs a seed");

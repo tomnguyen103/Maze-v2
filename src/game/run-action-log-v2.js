@@ -41,7 +41,7 @@
  * @typedef {{ version: 2, actions: RunActionV2Entry[] }} RunActionLogV2
  */
 
-import { actionAdvancedRun } from "./game-session.js";
+import { actionAdvancedRun } from "./engine-gen1-helpers.js";
 
 export const RUN_ACTION_LOG_V2_VERSION = 2;
 export const RUN_ACTION_LOG_V2_MAX_ACTIONS = 4096;

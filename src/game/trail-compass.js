@@ -10,7 +10,7 @@
  */
 
 import { summarizeWardenMode } from "./warden-mode.js";
-import { actionAdvancedRun, openShortcutAcrossWall } from "./game-session.js";
+import { actionAdvancedRun, openShortcutAcrossWall } from "./engine-gen1-helpers.js";
 
 const DIRECTIONS = Object.freeze([
   Object.freeze({ name: "north", row: -1, col: 0 }),

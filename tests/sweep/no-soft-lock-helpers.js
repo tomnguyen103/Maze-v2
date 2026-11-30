@@ -1,5 +1,6 @@
 import { expect } from "vitest";
-import { actionAdvancedRun, applyAction, createRun } from "../../src/game/game-session.js";
+import { applyAction, createRun } from "../../src/game/game-session.js";
+import { actionAdvancedRun } from "../../src/game/engine-gen1-helpers.js";
 import { normalizeKnownRunRuleset } from "../../src/game/run-ruleset.js";
 import {
   QUEST_LEVELS,
