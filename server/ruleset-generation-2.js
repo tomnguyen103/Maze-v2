@@ -40,7 +40,8 @@ export function loadRulesetGeneration2Config(env = process.env, { logger } = {})
   };
   const from = readDate("RULESET_GENERATION_2_FROM");
   const dailyFrom = readDate("RULESET_GENERATION_2_DAILY_FROM");
-  const offer = env.RULESET_GENERATION_2_OFFER;
+  // The rollback switch must not fail on case or stray spaces (`OFF`, ` off`).
+  const offer = env.RULESET_GENERATION_2_OFFER?.trim().toLowerCase();
   const offerOff = offer === "off";
   if (offer !== undefined && offer !== "" && !offerOff) {
     logger?.warn(
@@ -59,6 +60,9 @@ export function loadRulesetGeneration2Config(env = process.env, { logger } = {})
  * @returns {1 | 2}
  */
 export function dailyVersion(dateString, config) {
+  if (!isUtcDate(dateString)) {
+    throw new TypeError("Daily date must be a UTC date YYYY-MM-DD.");
+  }
   return config.dailyFrom !== null && dateString >= config.dailyFrom ? 2 : 1;
 }
 

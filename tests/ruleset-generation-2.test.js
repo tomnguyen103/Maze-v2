@@ -75,6 +75,13 @@ describe("loadRulesetGeneration2Config", () => {
     expect(logger.warn).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["OFF", " off ", "Off"])("reads OFFER %j as off without a warning", (value) => {
+    const logger = loggerDouble();
+    const config = loadRulesetGeneration2Config({ RULESET_GENERATION_2_OFFER: value }, { logger });
+    expect(config.offerOff).toBe(true);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
   it("logs only at load: the gate and dailyVersion take the parsed config", async () => {
     const logger = loggerDouble();
     const config = loadRulesetGeneration2Config({ RULESET_GENERATION_2_FROM: "bad" }, { logger });
@@ -94,6 +101,9 @@ describe("dailyVersion", () => {
   });
   it("is 1 for every date when DAILY_FROM is unset", () => {
     expect(dailyVersion("2099-01-01", { dailyFrom: null })).toBe(1);
+  });
+  it.each(["2026-1-05", "2026-02-30", "", "2027-01-01T00:00"])("throws on the invalid date %j", (value) => {
+    expect(() => dailyVersion(value, config)).toThrow(TypeError);
   });
 });
 

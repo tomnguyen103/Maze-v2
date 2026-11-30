@@ -2449,7 +2449,14 @@ tests/ruleset-generation-2.test.js > createRulesetGeneration2Gate maps absent to
 tests/ruleset-generation-2.test.js > createRulesetGeneration2Gate reads the start check on the FROM date
 tests/ruleset-generation-2.test.js > dailyVersion is 1 before, 2 on and after DAILY_FROM
 tests/ruleset-generation-2.test.js > dailyVersion is 1 for every date when DAILY_FROM is unset
+tests/ruleset-generation-2.test.js > dailyVersion throws on the invalid date ""
+tests/ruleset-generation-2.test.js > dailyVersion throws on the invalid date "2026-02-30"
+tests/ruleset-generation-2.test.js > dailyVersion throws on the invalid date "2026-1-05"
+tests/ruleset-generation-2.test.js > dailyVersion throws on the invalid date "2027-01-01T00:00"
 tests/ruleset-generation-2.test.js > loadRulesetGeneration2Config logs only at load: the gate and dailyVersion take the parsed config
+tests/ruleset-generation-2.test.js > loadRulesetGeneration2Config reads OFFER " off " as off without a warning
+tests/ruleset-generation-2.test.js > loadRulesetGeneration2Config reads OFFER "OFF" as off without a warning
+tests/ruleset-generation-2.test.js > loadRulesetGeneration2Config reads OFFER "Off" as off without a warning
 tests/ruleset-generation-2.test.js > loadRulesetGeneration2Config reads nothing as off without a warning
 tests/ruleset-generation-2.test.js > loadRulesetGeneration2Config reads valid dates and OFFER=off
 tests/ruleset-generation-2.test.js > loadRulesetGeneration2Config treats 2026-02-30 as off and warns once per variable
