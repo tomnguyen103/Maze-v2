@@ -94,9 +94,11 @@ describe("composed player API", () => {
     await withServer(handler, async (origin) => {
       const response = await fetch(`${origin}/api/access/config`);
       expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({
+      expect(await response.json()).toMatchObject({
         enforcementEnabled: false,
-        guestDemoEnforcementEnabled: true
+        guestDemoEnforcementEnabled: true,
+        rulesetGeneration: 1,
+        dailyVersion: 1
       });
     });
   });
@@ -109,7 +111,10 @@ describe("composed player API", () => {
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({
         enforcementEnabled: false,
-        guestDemoEnforcementEnabled: false
+        guestDemoEnforcementEnabled: false,
+        rulesetGeneration: 1,
+        dailyVersion: 1,
+        dailyDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)
       });
     });
   });

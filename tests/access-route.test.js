@@ -39,7 +39,8 @@ describe("Run Access API", () => {
         authorizeRun: vi.fn()
       },
       getUserId: () => null,
-      enforcementEnabled: false
+      enforcementEnabled: false,
+      now: () => new Date("2026-07-26T12:00:00.000Z")
     });
 
     await withServer(handler, async (origin) => {
@@ -47,7 +48,10 @@ describe("Run Access API", () => {
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({
         enforcementEnabled: false,
-        guestDemoEnforcementEnabled: false
+        guestDemoEnforcementEnabled: false,
+        rulesetGeneration: 1,
+        dailyVersion: 1,
+        dailyDate: "2026-07-26"
       });
     });
   });
@@ -419,5 +423,60 @@ describe("Run Access API", () => {
       });
       expect(response.status).toBe(409);
     });
+  });
+});
+
+describe("Run Access config on generation 2", () => {
+  const NOW = new Date("2026-07-26T12:00:00.000Z");
+
+  /** @param {Record<string, unknown>} rulesetGeneration2 */
+  async function readConfig(rulesetGeneration2) {
+    const handler = createRunAccessHandler({
+      store: { getAccess: vi.fn(), authorizeRun: vi.fn() },
+      getUserId: () => null,
+      now: () => NOW,
+      rulesetGeneration2: /** @type {any} */ (rulesetGeneration2)
+    });
+    let body;
+    await withServer(handler, async (origin) => {
+      const response = await fetch(`${origin}/api/access/config`);
+      expect(response.status).toBe(200);
+      body = await response.json();
+    });
+    return body;
+  }
+
+  it("answers generation 1 and Daily version 1 with the variables unset", async () => {
+    const offer = vi.fn(async () => "off");
+    expect(
+      await readConfig({
+        config: { from: null, offerOff: false, dailyFrom: null },
+        gate: { offer }
+      })
+    ).toEqual({
+      enforcementEnabled: false,
+      guestDemoEnforcementEnabled: false,
+      rulesetGeneration: 1,
+      dailyVersion: 1,
+      dailyDate: "2026-07-26"
+    });
+  });
+
+  it("answers generation 2 when Offer is on", async () => {
+    expect(
+      await readConfig({
+        config: { from: "2026-07-01", offerOff: false, dailyFrom: "2026-07-26" },
+        gate: { offer: async () => "on" }
+      })
+    ).toMatchObject({ rulesetGeneration: 2, dailyVersion: 2, dailyDate: "2026-07-26" });
+  });
+
+  it("answers generation 1, never 503, when Offer is unknown", async () => {
+    expect(
+      await readConfig({
+        config: { from: "2026-07-01", offerOff: false, dailyFrom: null },
+        gate: { offer: async () => "unknown" }
+      })
+    ).toMatchObject({ rulesetGeneration: 1, dailyVersion: 1 });
   });
 });

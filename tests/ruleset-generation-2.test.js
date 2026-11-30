@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  DAILY_RULESET_REVISIONS,
   acceptsRevision,
+  dailyRulesetRevision,
   createRulesetGeneration2Gate,
   dailyVersion,
   loadRulesetGeneration2Config
@@ -208,5 +210,14 @@ describe("acceptsRevision", () => {
     });
     expect(result).toBe("accept");
     expect(query).not.toHaveBeenCalled();
+  });
+});
+
+describe("dailyRulesetRevision", () => {
+  it("maps each Daily version to its one legal ruleset revision", () => {
+    expect(DAILY_RULESET_REVISIONS).toEqual({ 1: "classic-v1", 2: "classic-v2" });
+    expect(dailyRulesetRevision(1)).toBe("classic-v1");
+    expect(dailyRulesetRevision(2)).toBe("classic-v2");
+    expect(() => dailyRulesetRevision(3)).toThrow(TypeError);
   });
 });

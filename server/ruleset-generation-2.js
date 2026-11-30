@@ -115,3 +115,14 @@ export async function acceptsRevision(revision, regionId, { accept, successors }
   if (state === "on") return "accept";
   return state === "unknown" ? "retry" : "refuse";
 }
+
+/** The one legal ruleset revision per Daily version (N-20). */
+export const DAILY_RULESET_REVISIONS = Object.freeze({ 1: "classic-v1", 2: "classic-v2" });
+
+/** @param {number} version */
+export function dailyRulesetRevision(version) {
+  if (version !== 1 && version !== 2) {
+    throw new TypeError("Daily version must be 1 or 2.");
+  }
+  return DAILY_RULESET_REVISIONS[version];
+}

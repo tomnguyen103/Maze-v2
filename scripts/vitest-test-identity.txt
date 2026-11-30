@@ -14,6 +14,9 @@ tests/access-route.test.js > Run Access API returns canonical admission state an
 tests/access-route.test.js > Run Access API supports a production rollback flag without consuming a grant
 tests/access-route.test.js > Run Access API throttles guest Run bursts before opening a database transaction
 tests/access-route.test.js > Run Access API validates a stable client-created Run id
+tests/access-route.test.js > Run Access config on generation 2 answers generation 1 and Daily version 1 with the variables unset
+tests/access-route.test.js > Run Access config on generation 2 answers generation 1, never 503, when Offer is unknown
+tests/access-route.test.js > Run Access config on generation 2 answers generation 2 when Offer is on
 tests/access-settings-continuity.test.js > Explorer Access Settings continuity ignores a completed save after the signed-in account changes
 tests/access-settings-continuity.test.js > Explorer Access Settings continuity keeps guests device-local and performs no network request
 tests/access-settings-continuity.test.js > Explorer Access Settings continuity lets an existing cloud record win and refreshes the local cache
@@ -769,12 +772,23 @@ tests/daily-labyrinth.test.js > Daily Shared Labyrinth keeps one local Personal 
 tests/daily-labyrinth.test.js > Daily Shared Labyrinth recovers safely from malformed Daily storage
 tests/daily-labyrinth.test.js > Daily Shared Labyrinth reports when a Daily result could not be stored locally
 tests/daily-labyrinth.test.js > Daily Shared Labyrinth serves the same reviewed bundled Question sequence without a provider
+tests/daily-labyrinth.test.js > Daily contract version defaults to version 1 and gives version 2 the same contract
+tests/daily-labyrinth.test.js > Daily contract version refuses a result for a tampered version 2 contract
+tests/daily-labyrinth.test.js > Daily contract version saves a version 2 result as a loadable version 1 record
+tests/daily-labyrinth.test.js > Daily contract version throws on an illegal version
 tests/daily-route.test.js > Verified Daily API answers a retried idempotency key from the store without a replay (B-111)
 tests/daily-route.test.js > Verified Daily API decodes UTF-8 only after all request chunks are assembled
 tests/daily-route.test.js > Verified Daily API keeps reads public but requires identity and a Player Profile for writes
 tests/daily-route.test.js > Verified Daily API keeps the stored answer when a heal replay fails
 tests/daily-route.test.js > Verified Daily API keeps the stored answer when a heal replay throws
 tests/daily-route.test.js > Verified Daily API meters the Verified Daily Board read (B-112)
+tests/daily-route.test.js > Verified Daily API on generation 2 answers a retryable 503 for a version 2 submit when Accept is off, and stores nothing
+tests/daily-route.test.js > Verified Daily API on generation 2 answers a retryable 503 for a version 2 submit when Accept is on, and stores nothing
+tests/daily-route.test.js > Verified Daily API on generation 2 answers a retryable 503 for a version 2 submit when Accept is unknown, and stores nothing
+tests/daily-route.test.js > Verified Daily API on generation 2 answers an empty version 2 board when Accept is off
+tests/daily-route.test.js > Verified Daily API on generation 2 answers an empty version 2 board when Accept is unknown
+tests/daily-route.test.js > Verified Daily API on generation 2 never calls the gate while the variables are unset
+tests/daily-route.test.js > Verified Daily API on generation 2 serves the version 2 board once Accept is on, read for version 2 only
 tests/daily-route.test.js > Verified Daily API refuses a contract of another UTC date with 400 (B-113)
 tests/daily-route.test.js > Verified Daily API rejects altered Echo count claim
 tests/daily-route.test.js > Verified Daily API rejects altered Labyrinth Number
@@ -2447,6 +2461,7 @@ tests/ruleset-generation-2.test.js > createRulesetGeneration2Gate is off and nev
 tests/ruleset-generation-2.test.js > createRulesetGeneration2Gate is off and never reads the start check with FROM unset
 tests/ruleset-generation-2.test.js > createRulesetGeneration2Gate maps absent to off and a throw to unknown
 tests/ruleset-generation-2.test.js > createRulesetGeneration2Gate reads the start check on the FROM date
+tests/ruleset-generation-2.test.js > dailyRulesetRevision maps each Daily version to its one legal ruleset revision
 tests/ruleset-generation-2.test.js > dailyVersion is 1 before, 2 on and after DAILY_FROM
 tests/ruleset-generation-2.test.js > dailyVersion is 1 for every date when DAILY_FROM is unset
 tests/ruleset-generation-2.test.js > dailyVersion throws on the invalid date ""

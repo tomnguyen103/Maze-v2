@@ -711,3 +711,88 @@ describe("Verified Daily API", () => {
     });
   });
 });
+
+describe("Verified Daily API on generation 2", () => {
+  const reached = {
+    config: { from: "2026-07-01", offerOff: false, dailyFrom: "2026-07-26" },
+    gate: { accept: vi.fn(async () => /** @type {string} */ ("off")) }
+  };
+
+  /** @param {string} state */
+  function gen2(state) {
+    return {
+      ...reached,
+      gate: { accept: vi.fn(async () => state) }
+    };
+  }
+
+  // Slice (g) replays version 2 on classic-v2; until then "on" refuses too.
+  it.each(["off", "unknown", "on"])(
+    "answers a retryable 503 for a version 2 submit when Accept is %s, and stores nothing",
+    async (state) => {
+      const store = createStore();
+      const rulesetGeneration2 = gen2(state);
+      await withServer(
+        handler(store, { rulesetGeneration2 }),
+        async (origin) => {
+          const response = await fetch(`${origin}/api/daily/scores`, {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-test-user": "user_123" },
+            body: JSON.stringify(submission())
+          });
+          expect(response.status).toBe(503);
+          expect(response.headers.get("retry-after")).toBe("30");
+        }
+      );
+      expect(store.submitted).toBeNull();
+    }
+  );
+
+  it.each(["off", "unknown"])(
+    "answers an empty version 2 board when Accept is %s",
+    async (state) => {
+      await withServer(
+        handler(createStore(), { rulesetGeneration2: gen2(state) }),
+        async (origin) => {
+          const response = await fetch(`${origin}/api/daily/leaderboard`);
+          expect(response.status).toBe(200);
+          expect(await response.json()).toEqual({
+            date: "2026-07-26",
+            contractVersion: 2,
+            verification: "verified-replay-v1",
+            entries: []
+          });
+        }
+      );
+    }
+  );
+
+  it("serves the version 2 board once Accept is on, read for version 2 only", async () => {
+    const store = createStore();
+    const getLeaderboard = vi.spyOn(store, "getLeaderboard");
+    await withServer(
+      handler(store, { rulesetGeneration2: gen2("on") }),
+      async (origin) => {
+        const body = await (await fetch(`${origin}/api/daily/leaderboard`)).json();
+        expect(body.contractVersion).toBe(2);
+        expect(body.entries).toHaveLength(1);
+      }
+    );
+    expect(getLeaderboard).toHaveBeenCalledWith("2026-07-26", 10, 2);
+  });
+
+  it("never calls the gate while the variables are unset", async () => {
+    const rulesetGeneration2 = {
+      config: { from: null, offerOff: false, dailyFrom: null },
+      gate: { accept: vi.fn(async () => "on") }
+    };
+    await withServer(
+      handler(createStore(), { rulesetGeneration2 }),
+      async (origin) => {
+        const response = await fetch(`${origin}/api/daily/leaderboard`);
+        expect((await response.json()).contractVersion).toBe(1);
+      }
+    );
+    expect(rulesetGeneration2.gate.accept).not.toHaveBeenCalled();
+  });
+});

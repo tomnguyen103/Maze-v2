@@ -188,3 +188,53 @@ describe("Daily Shared Labyrinth", () => {
     expect(loadDailyRecord("2026-07-26", storage)).toBeNull();
   });
 });
+
+describe("Daily contract version", () => {
+  it("defaults to version 1 and gives version 2 the same contract", () => {
+    expect(createDailyContract("2026-07-26", 1)).toEqual(
+      createDailyContract("2026-07-26")
+    );
+    expect(createDailyContract("2026-07-26", 2)).toEqual({
+      ...createDailyContract("2026-07-26"),
+      version: 2
+    });
+  });
+
+  it("throws on an illegal version", () => {
+    for (const version of [0, 3, 1.5, "2", null]) {
+      expect(() =>
+        createDailyContract("2026-07-26", /** @type {any} */ (version))
+      ).toThrow();
+    }
+  });
+
+  it("saves a version 2 result as a loadable version 1 record", () => {
+    const storage = createStorage();
+    const daily = createDailyContract("2026-07-26", 2);
+    expect(
+      saveDailyResult(
+        daily,
+        { outcome: "escaped", elapsedMs: 8000, moves: 12 },
+        storage
+      ).persisted
+    ).toBe(true);
+    expect(loadDailyRecord(daily.date, storage)).toEqual({
+      version: 1,
+      date: "2026-07-26",
+      seed: "DAILY-20260726",
+      completed: true,
+      bestElapsedMs: 8000,
+      bestMoves: 12
+    });
+  });
+
+  it("refuses a result for a tampered version 2 contract", () => {
+    expect(() =>
+      saveDailyResult(
+        { ...createDailyContract("2026-07-26", 2), seed: "DAILY-20260727" },
+        { outcome: "escaped", elapsedMs: 1, moves: 1 },
+        createStorage()
+      )
+    ).toThrow("Cannot save an invalid Daily result.");
+  });
+});

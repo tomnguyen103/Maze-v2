@@ -69,7 +69,8 @@ describe("Verified Daily store", () => {
       }
     ]);
     const [sql, values] = pool.query.mock.calls[0];
-    expect(values).toEqual(["2026-07-26", 10]);
+    expect(values).toEqual(["2026-07-26", 10, 1]);
+    expect(sql).toContain("daily_version = $3");
     expect(sql).toContain("score DESC");
     expect(sql).toContain("moves ASC");
     expect(sql).toContain("achieved_at ASC");

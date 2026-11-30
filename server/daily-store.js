@@ -90,8 +90,8 @@ export function createDailyStore(pool) {
       );
     },
 
-    /** @param {string} date @param {number} [limit] */
-    async getLeaderboard(date, limit = 10) {
+    /** @param {string} date @param {number} [limit] @param {number} [dailyVersion] */
+    async getLeaderboard(date, limit = 10, dailyVersion = 1) {
       const result = await pool.query(
         `SELECT
            ROW_NUMBER() OVER (
@@ -107,13 +107,14 @@ export function createDailyStore(pool) {
          FROM verified_daily_entries AS entries
          JOIN players ON players.clerk_user_id = entries.player_id
          WHERE entries.daily_date = $1::date
+           AND entries.daily_version = $3
          ORDER BY
            entries.score DESC,
            entries.moves ASC,
            entries.achieved_at ASC,
            entries.player_id ASC
          LIMIT $2`,
-        [date, Math.min(10, Math.max(1, Math.trunc(limit)))]
+        [date, Math.min(10, Math.max(1, Math.trunc(limit))), dailyVersion]
       );
       return result.rows.map(mapEntry);
     },
