@@ -24,10 +24,18 @@ describe("successor config rows (rule 12, N-31)", () => {
     BAND_NUMBERS.flatMap((number) => {
       try {
         return [successorRulesRow(revision, levelId, number)];
-      } catch {
-        return [];
+      } catch (error) {
+        // Only the expected region refusal skips a band; any other error fails the test.
+        if (error instanceof Error && error.message.includes("does not fit Labyrinth")) return [];
+        throw error;
       }
     });
+
+  it.each(SUCCESSOR_REVISIONS)("%s builds the expected row count for each Quest Level", (revision) => {
+    for (const level of QUEST_LEVELS) {
+      expect(rowsOf(revision, level.id)).toHaveLength(revision === "classic-v2" ? BAND_NUMBERS.length : 1);
+    }
+  });
 
   it.each(SUCCESSOR_REVISIONS)("%s keeps size and wardenCount of generation 1", (revision) => {
     for (const level of QUEST_LEVELS) {

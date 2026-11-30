@@ -2793,8 +2793,11 @@ tests/stripe-lifetime.test.js > lifetime configuration loads Class Expedition te
 tests/stripe-lifetime.test.js > lifetime configuration rejects a live secret
 tests/stripe-lifetime.test.js > lifetime configuration rejects a non-TLS remote origin
 tests/stripe-lifetime.test.js > lifetime configuration rejects missing values
+tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) classic-v2 builds the expected row count for each Quest Level
 tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) classic-v2 keeps size and wardenCount of generation 1
+tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) echo-bridges-v2 builds the expected row count for each Quest Level
 tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) echo-bridges-v2 keeps size and wardenCount of generation 1
+tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) echo-hush-v2 builds the expected row count for each Quest Level
 tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) echo-hush-v2 keeps size and wardenCount of generation 1
 tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) gives no two bands of one Quest Level the same classic-v2 row
 tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) gives no two bands of one Quest Level the same row, on every revision
@@ -2802,8 +2805,11 @@ tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) keep
 tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) makes createRun fill the row of the revision from a generation 1 config
 tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) names the Atlas Regions as the Difficulty Bands do
 tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) reads the row of the revision on the server
+tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) tide-doors-v2 builds the expected row count for each Quest Level
 tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) tide-doors-v2 keeps size and wardenCount of generation 1
+tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) warden-bells-v2 builds the expected row count for each Quest Level
 tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) warden-bells-v2 keeps size and wardenCount of generation 1
+tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) windways-v3 builds the expected row count for each Quest Level
 tests/successor-config-rows.test.js > successor config rows (rule 12, N-31) windways-v3 keeps size and wardenCount of generation 1
 tests/successor-engine-join.test.js > E0c (g) generation 2 entry rules row adds the label of the revision when the caller passes none, as Active Run Recovery does
 tests/successor-engine-join.test.js > E0c (g) generation 2 entry rules row adds the rules row of the revision when the caller passes none
