@@ -9,6 +9,7 @@
  * @typedef {import("./engine-gen1/game-session.js").GameRun} GameRun
  */
 
+import { twistFamily } from "./twist-family.js";
 import { summarizeWardenMode } from "./warden-mode.js";
 import { actionAdvancedRun, openShortcutAcrossWall } from "./engine-gen1/helpers.js";
 
@@ -256,18 +257,18 @@ export function describeCompassState(run) {
     }
   }
 
-  const revision = run.ruleset.revision;
-  if (revision === "echo-hush-v1") {
+  const family = twistFamily(run.ruleset.revision);
+  if (family === "echo-hush") {
     sentences.push(
       "Echo Hush: collecting an Echo stills ordinary Wardens for one action."
     );
   }
-  if (revision === "tide-doors-v1" && run.tideDoors.length > 0) {
+  if (family === "tide-doors" && run.tideDoors.length > 0) {
     sentences.push(
       `Tide Doors are ${run.tideDoors[0].open ? "open" : "sealed"} this beat.`
     );
   }
-  if (revision === "echo-bridges-v1") {
+  if (family === "echo-bridges") {
     const open = run.echoBridges.filter((bridge) => bridge.open);
     const pairs = open.length
       ? ` (${open.map((bridge) => `Echo ${bridge.echoIndex + 1}`).join(", ")})`
@@ -276,7 +277,7 @@ export function describeCompassState(run) {
       `Echo Bridges opened: ${open.length} of ${run.echoBridges.length}${pairs}.`
     );
   }
-  if (revision === "warden-bells-v1") {
+  if (family === "warden-bells") {
     const adjacent = run.signalBells.some(
       (bell) =>
         !bell.spent &&

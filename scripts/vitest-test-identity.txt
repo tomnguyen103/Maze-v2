@@ -2609,6 +2609,33 @@ tests/stripe-lifetime.test.js > lifetime configuration loads Class Expedition te
 tests/stripe-lifetime.test.js > lifetime configuration rejects a live secret
 tests/stripe-lifetime.test.js > lifetime configuration rejects a non-TLS remote origin
 tests/stripe-lifetime.test.js > lifetime configuration rejects missing values
+tests/successor-table.test.js > successor table builds a row that generation 2 accepts for classic-v2
+tests/successor-table.test.js > successor table builds a row that generation 2 accepts for echo-bridges-v2
+tests/successor-table.test.js > successor table builds a row that generation 2 accepts for echo-hush-v2
+tests/successor-table.test.js > successor table builds a row that generation 2 accepts for tide-doors-v2
+tests/successor-table.test.js > successor table builds a row that generation 2 accepts for warden-bells-v2
+tests/successor-table.test.js > successor table builds a row that generation 2 accepts for windways-v3
+tests/successor-table.test.js > successor table gives the family of classic-v1
+tests/successor-table.test.js > successor table gives the family of classic-v2
+tests/successor-table.test.js > successor table gives the family of echo-bridges-v1
+tests/successor-table.test.js > successor table gives the family of echo-bridges-v2
+tests/successor-table.test.js > successor table gives the family of echo-hush-v1
+tests/successor-table.test.js > successor table gives the family of echo-hush-v2
+tests/successor-table.test.js > successor table gives the family of tide-doors-v1
+tests/successor-table.test.js > successor table gives the family of tide-doors-v2
+tests/successor-table.test.js > successor table gives the family of warden-bells-v1
+tests/successor-table.test.js > successor table gives the family of warden-bells-v2
+tests/successor-table.test.js > successor table gives the family of windways-v1
+tests/successor-table.test.js > successor table gives the family of windways-v2
+tests/successor-table.test.js > successor table gives the family of windways-v3
+tests/successor-table.test.js > successor table keeps the family across each successor pair
+tests/successor-table.test.js > successor table keeps the supplied Quest Level for a classic-v2 row
+tests/successor-table.test.js > successor table matches an import of the table and nothing else
+tests/successor-table.test.js > successor table refuses a twisted successor outside its Atlas Region
+tests/successor-table.test.js > successor table refuses a twisted successor with no level, but builds classic-v2 without one
+tests/successor-table.test.js > successor table rejects an unknown successor id
+tests/successor-table.test.js > successor table returns null for an unknown id
+tests/successor-table.test.js > successor table stays out of the normalizer modules
 tests/tactics-lab-view.test.js > Warden Tactics Lab view does not use network or browser persistence while a drill runs
 tests/tactics-lab-view.test.js > Warden Tactics Lab view ignores a second Pulse while a Pulse is active
 tests/tactics-lab-view.test.js > Warden Tactics Lab view offers all five accepted Trail Twist revisions
