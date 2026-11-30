@@ -82,6 +82,10 @@ function recordLearningOutcome(question, outcome) {
   !shellState.offlineContinuityActive && playerController.recordLearningOutcome(question, outcome);
 }
 
+// A failed config read keeps the last remembered Offer state.
+const readRunAccessConfig = () =>
+  playerController.getRunAccessConfig().catch(() => {});
+
 function recordCurrentSkip() {
   if (shellState.run.challenge?.question && !shellState.activeFirstLight) {
     recordLearningOutcome(shellState.run.challenge.question, "skip");
@@ -93,6 +97,7 @@ export {
   initPlayerController,
   learningDeckForNewQuest,
   playerController,
+  readRunAccessConfig,
   recordCurrentSkip,
   recordLearningOutcome
 };

@@ -234,10 +234,10 @@ export function createDailyShell(deps) {
   async function startDailyRun() {
     // A missing or stale Daily date fetches the config once; a failure keeps version 1.
     if (dailyDateIsStale(utcDateKey())) {
-      const start = dailyStartToken;
+      // A Close during the read cancels a start from the open dialog only.
+      const start = elements.dailyDialog.open ? dailyStartToken : -1;
       await playerController.getRunAccessConfig().catch(() => {});
-      // A Close during the read cancels the start.
-      if (start !== dailyStartToken) {
+      if (start >= 0 && start !== dailyStartToken) {
         return;
       }
     }

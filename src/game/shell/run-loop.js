@@ -62,7 +62,7 @@ import {
   openCampfireResume,
   reportActiveRunRecoveryUnavailable
 } from "./offline.js";
-import { playerController } from "./player.js";
+import { playerController, readRunAccessConfig } from "./player.js";
 import {
   applyPendingDeferredCloudQuest,
   loadQuestContinuityController,
@@ -251,54 +251,56 @@ async function startRun(locator, daily = null, recoveredRun = null, extraAnnounc
   scheduleTick();
 }
 
+let freshStartToken = 0;
+
 /** @param {boolean} [replaceRunIdentity] */
 async function startFreshRun(replaceRunIdentity = false) {
   await applyPendingDeferredCloudQuest();
-  const levelId = shellState.questProgress.levelId;
-  const labyrinthNumber = shellState.questProgress.labyrinthNumber;
+  // A new Run reads the current Offer before it selects its revision.
+  // A later start during the read supersedes this one.
+  const start = ++freshStartToken;
+  await readRunAccessConfig();
+  if (start !== freshStartToken) {
+    return false;
+  }
+  // One Quest snapshot after the read gives the branch and the locator.
+  const { levelId, labyrinthNumber, questId } = shellState.questProgress;
+  const active = shellState.activeRunLocator;
   let locator;
   if (
-    shellState.activeRunLocator?.levelId === levelId &&
-    shellState.activeRunLocator.labyrinthNumber === labyrinthNumber
+    active?.levelId === levelId &&
+    active.labyrinthNumber === labyrinthNumber
   ) {
     const storedRuleset = normalizeRunRuleset(
-      rulesetIdentityFromLocator(shellState.activeRunLocator),
+      rulesetIdentityFromLocator(active),
       labyrinthNumber
     );
     const ruleset = storedRuleset && currentRunRuleset(storedRuleset);
     // A legacy revision can trap the Explorer (ADR 0053), so Restart and
     // Retry rebuild the same seed on the current revision.
-    const upgrade = Boolean(
-      storedRuleset && ruleset && ruleset.revision !== storedRuleset.revision
-    );
+    const upgrade =
+      storedRuleset && ruleset?.revision !== storedRuleset.revision
+        ? ruleset
+        : null;
     locator = {
       ...withRunAccessId(
         replaceRunIdentity || upgrade
           ? {
-              ...shellState.activeRunLocator,
+              ...active,
               version: 3,
               runId: createRunAccessId(),
               pending: false,
-              ...(upgrade && ruleset
-                ? {
-                    atlasRegionId: ruleset.atlasRegionId,
-                    rulesetRevision: ruleset.revision
-                  }
-                : {})
+              ...(upgrade && {
+                atlasRegionId: upgrade.atlasRegionId,
+                rulesetRevision: upgrade.revision
+              })
             }
-          : shellState.activeRunLocator
+          : active
       ),
-      questId: readRequired("questProgress").questId
+      questId
     };
   } else {
-    // A new Run reads the current Offer before it selects its revision.
-    await playerController.getRunAccessConfig().catch(() => {});
-    // The Quest can change during the read, so one snapshot gives the locator.
-    const quest = readRequired("questProgress");
-    locator = {
-      ...createFreshLocator(quest.levelId, quest.labyrinthNumber),
-      questId: quest.questId
-    };
+    locator = { ...createFreshLocator(levelId, labyrinthNumber), questId };
   }
   if (!(await runLoopDeps.authorizeRunLocator(locator))) {
     return false;
