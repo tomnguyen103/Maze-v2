@@ -6832,6 +6832,9 @@ test("keeps Challenge history erased after terminal defeat and reload", async ({
   for (const direction of DEFEAT_PATH) {
     await page.keyboard.press(KEY_BY_DIRECTION[direction]);
   }
+  await expect(page.locator("#challenge-question")).not.toContainText(
+    "Preparing your question"
+  );
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const question = getCurrentQuestion();

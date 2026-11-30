@@ -708,6 +708,10 @@ describe("P2 shell storage, recovery, and access contracts", () => {
     challenge.initChallengeListeners();
     elements.challengeDialog.showModal();
     const loadingPromise = challenge.loadChallengeQuestion();
+    // The question loop loads as a lazy chunk, so the fetch starts one hop later.
+    await vi.waitFor(() => {
+      expect(resolveFetch).toBeDefined();
+    });
 
     // Explorer presses Escape while question is loading / missing.
     elements.challengeDialog.dispatchEvent(new Event("cancel", { cancelable: true }));

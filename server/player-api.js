@@ -69,6 +69,7 @@ import {
   dailyVersion,
   loadRulesetGeneration2Config
 } from "./ruleset-generation-2.js";
+import { SUCCESSOR_ROWS } from "./successor-rows.js";
 import { createGeneration2StartCheck } from "./generation-2-start-check.js";
 import { createRequestLogger } from "./request-log.js";
 import { createRequestRateLimiter } from "./rate-limit-request.js";
@@ -441,6 +442,11 @@ export function createPlayerApi(env = process.env) {
       })
     })
   };
+  // The Accept gate of rulesetGeneration2 serves the score route. A stored offline receipt is not checked again (plan line 81).
+  const revisionGate = {
+    accept: rulesetGeneration2.gate.accept,
+    successors: SUCCESSOR_ROWS
+  };
   const createAuditCheckpoint = checkpointRunner(
     loadAuditCheckpointConfig(env),
     queryAdapter
@@ -645,7 +651,8 @@ export function createPlayerApi(env = process.env) {
         actionLog,
         offlineContinuityConfig?.contentPackHash ?? "score-replay",
         { throwOnDatabaseError: true, scope }
-      )
+      ),
+    revisionGate
   });
   const dailyHandler = createDailyHandler({
     store: dailyStore,

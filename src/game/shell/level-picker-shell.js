@@ -8,7 +8,7 @@ import {
   getQuestContentPackId
 } from "../quest-content.js";
 import { applyAction } from "../engine-handle.js";
-import { newRunRuleset, normalizeRunRuleset } from "../run-ruleset.js";
+import { admitNewRunRuleset, newRunRuleset, normalizeRunRuleset } from "../run-ruleset.js";
 import { getQuestLevel } from "../../questions/quest-levels.js";
 
 const LEVEL_DIALOG_STEP_COUNT = 3;
@@ -346,11 +346,13 @@ export function createLevelPickerShell(deps) {
     recordQuestId
   ) {
     await applyDeferredCloudQuest();
+    // A new Run reads the current Offer before it admits its revision.
+    await readRunAccessConfig();
     const questProgress = getQuestProgress();
-    const ruleset = normalizeRunRuleset(rulesetIdentity, labyrinthNumber);
-    if (!ruleset) {
-      throw new Error("Run ruleset identity is invalid.");
-    }
+    const { ruleset } = admitNewRunRuleset(
+      normalizeRunRuleset(rulesetIdentity, labyrinthNumber),
+      labyrinthNumber
+    );
     const nextProgress = createQuestProgress(
       levelId,
       labyrinthNumber,

@@ -26,6 +26,7 @@ import {
   offlineReplayConfigFor,
   verifyOfflineRunReplay
 } from "./run-replay.js";
+import { acceptsRevision } from "./ruleset-generation-2.js";
 
 const MAX_BODY_BYTES = 16 * 1024;
 const GUEST_REPLAY_OWNER_ID = "guest-replay";
@@ -182,7 +183,8 @@ function isUniqueViolation(error) {
  *     scope: { levelId: string, difficultyBand: string }
  *   ) => Promise<{
  *     questionForRevision: (revisionId: string) => unknown
- *   }>
+ *   }>,
+ *   revisionGate?: Parameters<typeof acceptsRevision>[2]
  * }} dependencies
  */
 export function createPlayerApiHandler({
@@ -194,7 +196,9 @@ export function createPlayerApiHandler({
   enforcementEnabled = false,
   getRunGrant = async () => null,
   questionPackFor = async (_actionLog, scope) =>
-    createOfflineContentPack("score-replay", [], scope)
+    createOfflineContentPack("score-replay", [], scope),
+  // No successors by default, so every revision passes.
+  revisionGate = { accept: async () => "off", successors: [] }
 }) {
   /**
    * B-31 and V1b: with enforcement on, a Run needs the grant that admitted it.
@@ -410,6 +414,27 @@ export function createPlayerApiHandler({
         return;
       }
       const body = await readJsonBody(request, RUN_REPLAY_LIMITS.maxOfflineBytes);
+      // Accept runs before any normalizer or write: a successor must not reach the CHECK.
+      // A non-string field skips the gate; the validator answers it with 400.
+      const verdict =
+        typeof body?.rulesetRevision === "string" &&
+        typeof body.atlasRegionId === "string"
+          ? await acceptsRevision(body.rulesetRevision, body.atlasRegionId, revisionGate)
+          : "accept";
+      if (verdict === "refuse") {
+        throw new ScoreRefusal(
+          400,
+          "ruleset-not-open",
+          "This ruleset revision is not open for scores."
+        );
+      }
+      if (verdict === "retry") {
+        throw new ScoreRefusal(
+          503,
+          "ruleset-unavailable",
+          "Score verification is unavailable. Try again shortly."
+        );
+      }
       let submission;
       try {
         submission = validateScoreSubmission(body);

@@ -6,7 +6,13 @@ import { normalizeQuestion } from "../../questions/question-contract.js";
 import { activeRegionTheme } from "./audio.js";
 import { ensureDailyShell } from "./daily.js";
 import { canvas, elements } from "./elements.js";
-import { announce, openDialog, updateInterface, warnStorageSaveFailed } from "./hud.js";
+import {
+  announce,
+  lazyShellView,
+  openDialog,
+  updateInterface,
+  warnStorageSaveFailed
+} from "./hud.js";
 import {
   currentLearningDeckOption,
   recordCurrentSkip,
@@ -242,6 +248,16 @@ function clearPostAnswerEchoLens() {
   elements.challengeLensPanel.hidden = true;
 }
 
+const loadEchoLensShell = lazyShellView(
+  () => import("./challenge-echo-lens.js"),
+  () =>
+    import(
+      // @ts-expect-error Vite treats the query as a distinct retry chunk.
+      "./challenge-echo-lens.js?retry=1"
+    ),
+  "Echo Lens"
+);
+
 /**
  * @param {unknown} rawQuestion
  * @param {"trail" | "challenge"} placement
@@ -257,56 +273,30 @@ async function showPostAnswerEchoLens(rawQuestion, placement) {
     return;
   }
   const requestId = ++shellState.echoLensRequestId;
-  if (!shellState.echoLensViewPromise) {
-    shellState.echoLensViewPromise = import("../../learning/echo-lens-view.js").catch(() => null);
-  }
-  const view = await shellState.echoLensViewPromise;
+  const shell = await loadEchoLensShell();
   if (requestId !== shellState.echoLensRequestId) {
     return;
   }
-  const details =
-    placement === "challenge"
-      ? elements.challengeEchoLens
-      : elements.echoLens;
-  const content =
-    placement === "challenge"
-      ? elements.challengeEchoLensContent
-      : elements.echoLensContent;
-  delete content.dataset.presentation;
-  if (view) {
-    view.renderEchoLensContent(content, question.echoLens);
-  } else {
-    const title = document.createElement("h3");
-    title.className = "echo-lens__title";
-    title.textContent = question.echoLens.title;
-    const reasoning = document.createElement("p");
-    reasoning.className = "echo-lens__reasoning";
-    reasoning.textContent = question.echoLens.reasoning;
-    const steps = document.createElement("ol");
-    steps.className = "echo-lens__steps";
-    for (const step of question.echoLens.steps) {
-      const item = document.createElement("li");
-      item.textContent = step;
-      steps.append(item);
-    }
-    content.replaceChildren(title, reasoning, steps);
-    content.dataset.presentation = "text-only";
+  if (!shell) {
+    // With no Echo Lens, a deferred challenge goes on to its next question.
+    if (placement === "challenge") continueAfterEchoLens();
+    return;
   }
-  if (placement === "challenge") {
-    elements.challengeLensPanel.hidden = false;
-  }
-  details.hidden = false;
-  details.open = true;
-  announce(
-    view
-      ? "Echo Lens opened with a reviewed explanation."
-      : "Echo Lens opened in text-only mode."
+  await shell.renderPostAnswerEchoLens(
+    { elements, shellState, announce },
+    question,
+    placement,
+    requestId
   );
-  if (placement === "challenge") {
-    requestAnimationFrame(() =>
-      details.querySelector("summary")?.focus({ preventScroll: true })
-    );
-  }
+}
+
+function continueAfterEchoLens() {
+  shellState.deferChallengeQuestionForLens = false;
+  clearPostAnswerEchoLens();
+  elements.challengeQuestion.textContent = "Preparing your next question…";
+  elements.challengeSource.textContent =
+    "Opening the next reviewed question scroll…";
+  void loadChallengeQuestion();
 }
 
 function showSkipWarning() {
@@ -352,6 +342,16 @@ function isStaleChallengeRequest(
     shellState.offlineContinuityActive
   );
 }
+
+const loadQuestionLoop = lazyShellView(
+  () => import("./challenge-question-loop.js"),
+  () =>
+    import(
+      // @ts-expect-error Vite treats the query as a distinct retry chunk.
+      "./challenge-question-loop.js?retry=1"
+    ),
+  "Question service"
+);
 
 async function loadChallengeQuestion() {
   const openedBeforeAwait = elements.challengeDialog.open;
@@ -423,114 +423,39 @@ async function loadChallengeQuestion() {
     return;
   }
 
-  let acceptedQuestion = null;
-  let acceptedOrdinal = challengeSnapshot.questionOrdinal;
-  let acceptedSource = "bundled";
-  let acceptedDeckSource = "mixed";
-  let questionServiceFailed = false;
-  for (let offset = 0; offset < 20; offset += 1) {
-    const request = {
-      ...challengeSnapshot,
-      questionOrdinal: challengeSnapshot.questionOrdinal + offset,
-      challengeKind: /** @type {"warden" | "gate-warden"} */ (
-        offset === 0 &&
-          challengeSnapshot.attempt === 0 &&
-          challengeSnapshot.challengeKind === "gate-warden"
-          ? "gate-warden"
-          : "warden"
-      )
-    };
-    let question = null;
-    let source = "bundled";
-    let deckSource;
-    if (!questionServiceFailed) {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(
-        () => controller.abort(),
-        QUESTION_FETCH_TIMEOUT_MS
-      );
-      try {
-        // The Quest's used-Question ledger travels with the request: it is the
-        // only way the service knows which of a focused Region's finite
-        // reviewed pool this Quest has already spent. It carries Question
-        // identifiers only, never answers.
-        const response = await fetch("/api/question", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          signal: controller.signal,
-          body: JSON.stringify({
-            levelId: request.levelId,
-            seed: request.seed,
-            wardenId: request.wardenId,
-            attempt: request.attempt,
-            labyrinthNumber: request.labyrinthNumber,
-            questionOrdinal: request.questionOrdinal,
-            challengeKind: request.challengeKind,
-            questId: readRequired("questProgress").questId,
-            learningDeckId: shellState.questProgress.learningDeckId,
-            learningDeckRevision: shellState.questProgress.learningDeckRevision,
-            usedQuestionIds: shellState.questProgress.usedQuestionIds
-          })
-        });
-        if (!response.ok) {
-          throw new Error("Question service unavailable.");
-        }
-        const payload = await response.json();
-        question = normalizeQuestion(payload.question);
-        source = payload.source;
-        deckSource = payload.learningDeckSource ?? "mixed";
-      } catch {
-        questionServiceFailed = true;
-      } finally {
-        clearTimeout(timeoutId);
-      }
+  const loop = await loadQuestionLoop();
+  if (!loop) {
+    if (isStaleChallengeRequest(openedBeforeAwait, challengeSnapshot, key, requestSeq)) {
+      return;
     }
-    if (!question) {
-      question = getBundledQuestion(request);
-      // The service could not answer, so this card is ordinary Mixed content
-      // whatever Deck the Quest is on. Saying so keeps the Deck label honest.
-      deckSource =
-        shellState.questProgress.learningDeckId === getDefaultLearningDeckOption().deckId
-          ? "mixed"
-          : "mixed-fallback";
-    }
-
-    if (!shellState.questProgress.usedQuestionIds.includes(question.id)) {
-      acceptedQuestion = question;
-      acceptedOrdinal = request.questionOrdinal;
-      acceptedSource = source;
-      acceptedDeckSource = deckSource ?? "mixed";
-      break;
-    }
-  }
-
-  if (
-    isStaleChallengeRequest(openedBeforeAwait, challengeSnapshot, key, requestSeq)
-  ) {
-    return;
-  }
-  if (!acceptedQuestion) {
     elements.challengeSource.textContent =
-      "No fresh question card was available. Start a new Quest to reset the Question deck.";
+      "Question service is unavailable. Try again.";
     renderChallengeRecoveryControls();
     return;
   }
-
-  const questSave = saveQuestProgress(
-    rememberQuestion(shellState.questProgress, acceptedQuestion.id, acceptedOrdinal)
+  await loop.acceptNextQuestion(
+    {
+      elements,
+      shellState,
+      readRequired,
+      normalizeQuestion,
+      getBundledQuestion,
+      getDefaultLearningDeckOption,
+      saveQuestProgress,
+      rememberQuestion,
+      warnStorageSaveFailed,
+      transition,
+      isStaleChallengeRequest,
+      renderChallengeRecoveryControls,
+      renderMixedTrailNotice,
+      claimMixedTrailNotice,
+      QUESTION_FETCH_TIMEOUT_MS
+    },
+    challengeSnapshot,
+    key,
+    requestSeq,
+    openedBeforeAwait
   );
-  shellState.questProgress = questSave.progress;
-  if (!questSave.saved) {
-    warnStorageSaveFailed(questSave.reason, "Quest progress");
-  }
-
-  elements.challengeSource.textContent = {
-    bundled: "A trusty question card is ready."
-  }[acceptedSource] ?? "Your question is ready.";
-  renderMixedTrailNotice(
-    acceptedDeckSource === "mixed-fallback" ? claimMixedTrailNotice() : ""
-  );
-  transition({ type: "provide-question", question: acceptedQuestion });
 }
 
 /**
@@ -643,14 +568,7 @@ function initChallengeListeners() {
       );
     }
   });
-  elements.challengeEchoLensContinue.addEventListener("click", () => {
-    shellState.deferChallengeQuestionForLens = false;
-    clearPostAnswerEchoLens();
-    elements.challengeQuestion.textContent = "Preparing your next question…";
-    elements.challengeSource.textContent =
-      "Opening the next reviewed question scroll…";
-    void loadChallengeQuestion();
-  });
+  elements.challengeEchoLensContinue.addEventListener("click", continueAfterEchoLens);
   elements.hintButton.addEventListener("click", () => {
     if (shellState.run.challenge?.hintRevealed) {
       shellState.hintVisible = !shellState.hintVisible;

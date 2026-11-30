@@ -233,6 +233,20 @@ export const budgets = [
     suffix: ".js",
     maxKb: 3
   },
+  // Post-ready Warden pieces moved out of the game chunk; each loads at the first
+  // Warden contact or the first answer, never before data-game-ready.
+  {
+    label: "Challenge question loop JavaScript",
+    prefix: "challenge-question-loop-",
+    suffix: ".js",
+    maxKb: 2
+  },
+  {
+    label: "Challenge Echo Lens JavaScript",
+    prefix: "challenge-echo-lens-",
+    suffix: ".js",
+    maxKb: 1
+  },
   // Popup board art (six figures) measures 2.84 KB gzip; the limit is that plus 10%, rounded up.
   { label: "board art JavaScript", prefix: "board-art-", suffix: ".js", maxKb: 4 },
   // Popup motion (four one-shot motions) measures 0.81 KB gzip; the limit is 2 KB.

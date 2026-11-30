@@ -114,6 +114,36 @@ export function newRunRuleset(labyrinthNumber, successorTable = null) {
 }
 
 /**
+ * Admits the ruleset of a new Run. While Offer is off, a successor revision
+ * gives the generation 1 ruleset of the same Labyrinth and `adjusted` true.
+ * A Run with a Run ID (a resume) and a generation 1 revision pass. A null
+ * ruleset (an invalid identity) throws.
+ *
+ * @template {{ revision: string }} T
+ * @param {T | null} ruleset
+ * @param {number} labyrinthNumber
+ * @param {string} [runId] the Run ID of a resume; a new Run has none
+ * @param {Readonly<Record<string, string>> | null} [successorTable]
+ */
+export function admitNewRunRuleset(
+  ruleset,
+  labyrinthNumber,
+  runId,
+  successorTable = null
+) {
+  if (!ruleset) {
+    throw new Error("Run ruleset identity is invalid.");
+  }
+  const refused =
+    !runId &&
+    !offerFacts().offer &&
+    Object.values(successorTable ?? {}).includes(ruleset.revision);
+  return refused
+    ? { ruleset: getQuestRunRuleset(labyrinthNumber), adjusted: true }
+    : { ruleset, adjusted: false };
+}
+
+/**
  * The Daily contract version for `date`. The Daily does not follow Offer:
  * the remembered version applies to a fresh date with a mapped `classic-v1`.
  * A stale remembered date calls `onStale` only when a refresh can change the

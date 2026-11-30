@@ -27,6 +27,7 @@ import { advanceQuest, rememberMap, saveQuestProgress } from "../quest-progress.
 import { createRunAccessId, withRunAccessId } from "../run-access.js";
 import { createRunActionLog, tryAppendRunAction } from "../run-action-log.js";
 import {
+  admitNewRunRuleset,
   currentRunRuleset,
   getClassicRunRuleset,
   newRunRuleset,
@@ -326,15 +327,23 @@ async function startSharedRun(
   runId,
   rulesetIdentity
 ) {
-  const canRecover =
-    typeof runId === "string" &&
-    (shellState.activeRunLocator?.version === 2 || shellState.activeRunLocator?.version === 3) &&
-    shellState.activeRunLocator.pending === false &&
-    shellState.activeRunLocator.runId === runId;
-  const ruleset = normalizeRunRuleset(rulesetIdentity, labyrinthNumber);
-  if (!ruleset) {
-    throw new Error("Run ruleset identity is invalid.");
+  // A new Run reads the current Offer before it admits its revision.
+  // A later start during the read supersedes this one.
+  const start = ++freshStartToken;
+  await readRunAccessConfig();
+  if (start !== freshStartToken) {
+    return false;
   }
+  const active = shellState.activeRunLocator;
+  // Only the player's own stored Run ID marks a resume.
+  const own = typeof runId === "string" && active?.runId === runId;
+  const canRecover = own && active.version !== 1 && active.pending === false;
+  const { ruleset, adjusted } = admitNewRunRuleset(
+    normalizeRunRuleset(rulesetIdentity, labyrinthNumber),
+    labyrinthNumber,
+    own ? runId : undefined
+  );
+  showAdjustedNotice ||= adjusted;
   const locator = {
     ...withRunAccessId({
       version: 3,
@@ -350,11 +359,10 @@ async function startSharedRun(
   };
   // A share link without the player's own run ID keeps its legacy revision.
   const ownRun =
-    typeof runId === "string" &&
-    shellState.activeRunLocator?.runId === runId &&
-    shellState.activeRunLocator.seed === seed &&
-    shellState.activeRunLocator.levelId === levelId &&
-    shellState.activeRunLocator.labyrinthNumber === labyrinthNumber;
+    own &&
+    active.seed === seed &&
+    active.levelId === levelId &&
+    active.labyrinthNumber === labyrinthNumber;
   const legacyOwnRun =
     ownRun && currentRunRuleset(ruleset).revision !== ruleset.revision;
   // A legacy Run decides the restart before admission, so one restart
@@ -390,30 +398,19 @@ async function startSharedRun(
   if (!canRecover) {
     await beginActiveRunRecovery(locator);
   }
-  const extraAnnouncements = [];
-  if (!recoveredRun && showAdjustedNotice) {
-    extraAnnouncements.push("This share link was adjusted to a safe Labyrinth.");
+  const notices = [];
+  if (showAdjustedNotice) {
+    notices.push("This share link was adjusted to a safe Labyrinth.");
   }
-  if (!recoveredRun && shellState.echoPostcardRequest) {
-    extraAnnouncements.push(
+  if (shellState.echoPostcardRequest) {
+    notices.push(
       "Echo Postcard opened. This is normal play from a seed-only invitation."
     );
   }
-  await startRun(locator, null, recoveredRun, extraAnnouncements);
+  await startRun(locator, null, recoveredRun, recoveredRun ? [] : notices);
   if (recoveredRun) {
     await openCampfireResume();
-    const recoveredAnnouncements = [];
-    if (showAdjustedNotice) {
-      recoveredAnnouncements.push(
-        "This share link was adjusted to a safe Labyrinth."
-      );
-    }
-    if (shellState.echoPostcardRequest) {
-      recoveredAnnouncements.push(
-        "Echo Postcard opened. This is normal play from a seed-only invitation."
-      );
-    }
-    const combinedRecovered = recoveredAnnouncements.join(" ");
+    const combinedRecovered = notices.join(" ");
     if (shellState.activeRunRecoveryUnavailableReported) {
       reportActiveRunRecoveryUnavailable(true, combinedRecovered);
     } else if (combinedRecovered) {
