@@ -369,8 +369,10 @@ function initFirstLightAndRecordsListeners() {
       return;
     }
     if (shellState.activeDaily) {
-      const dailyShell = await ensureDailyShell(elements.freshRun);
-      await dailyShell?.startDailyRun();
+      // The Daily start awaits a config read, so the result card buttons stay locked until it ends.
+      await runResultCardStart(async () =>
+        (await ensureDailyShell(elements.freshRun))?.startDailyRun()
+      );
       return;
     }
     if (shellState.activeFirstLight) {

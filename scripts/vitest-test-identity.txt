@@ -1,8 +1,9 @@
 tests/access-config-cache.test.js > Daily start guard flags a missing or different remembered date as stale
 tests/access-config-cache.test.js > Daily start guard gives version 1 for a still-different date and the remembered version for a match
-tests/access-config-cache.test.js > access config device storage does not store a malformed value, and null clears the device
+tests/access-config-cache.test.js > access config device storage does not store a malformed value, and forget clears the device
 tests/access-config-cache.test.js > access config device storage gives null for bad JSON and for a storage error
 tests/access-config-cache.test.js > access config device storage gives null on a device with no stored state
+tests/access-config-cache.test.js > access config device storage keeps the last valid Offer state after a null or malformed answer
 tests/access-config-cache.test.js > access config device storage returns the stored config after page memory is lost
 tests/access-config-cache.test.js > access config device storage selects the successor from the stored Offer state with empty page memory
 tests/access-preview-band.test.js > Access preview band US-02.1 keeps coastline ink to a thin edge, never a fill band

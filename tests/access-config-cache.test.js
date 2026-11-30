@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  forgetRunAccessConfig,
   lastRunAccessConfig,
   rememberRunAccessConfig
 } from "../src/game/access-config-cache.js";
@@ -25,7 +26,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
-  rememberRunAccessConfig(null);
+  forgetRunAccessConfig();
   vi.unstubAllGlobals();
 });
 
@@ -59,17 +60,25 @@ describe("access config device storage", () => {
     });
     expect(() => rememberRunAccessConfig(config)).not.toThrow();
     expect(lastRunAccessConfig()).toEqual(config);
-    rememberRunAccessConfig(null);
+    forgetRunAccessConfig();
     expect(lastRunAccessConfig()).toBeNull();
   });
 
-  it("does not store a malformed value, and null clears the device", () => {
+  it("does not store a malformed value, and forget clears the device", () => {
     rememberRunAccessConfig({ rulesetGeneration: 9 });
     expect(store.has(KEY)).toBe(false);
     rememberRunAccessConfig(config);
     expect(store.has(KEY)).toBe(true);
-    rememberRunAccessConfig(null);
+    forgetRunAccessConfig();
     expect(store.has(KEY)).toBe(false);
+  });
+
+  it("keeps the last valid Offer state after a null or malformed answer", () => {
+    rememberRunAccessConfig(config);
+    rememberRunAccessConfig(null);
+    rememberRunAccessConfig({ rulesetGeneration: 9 });
+    expect(lastRunAccessConfig()).toEqual(config);
+    expect(JSON.parse(store.get(KEY) ?? "null")).toEqual(config);
   });
 
   it("selects the successor from the stored Offer state with empty page memory", async () => {

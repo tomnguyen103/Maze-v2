@@ -35,7 +35,7 @@ function withStorage(use) {
  * page memory falls back to the config that the device stored last.
  */
 export function lastRunAccessConfig() {
-  if (lastAccessConfig !== null) return lastAccessConfig;
+  if (isRunAccessConfig(lastAccessConfig)) return lastAccessConfig;
   const stored = withStorage((s) => {
     const parsed = JSON.parse(s.getItem(STORAGE_KEY) ?? "null");
     return isRunAccessConfig(parsed) ? parsed : null;
@@ -44,17 +44,21 @@ export function lastRunAccessConfig() {
 }
 
 /**
- * Stores the config in page memory and, when valid, on the device. A null
- * config clears both. Returns the config unchanged.
+ * Stores a valid config in page memory and on the device. An invalid answer
+ * changes nothing, so the last valid Offer state stays. Returns the config.
  *
  * @template T
  * @param {T} config
  */
 export function rememberRunAccessConfig(config) {
+  if (!isRunAccessConfig(config)) return config;
   lastAccessConfig = config;
-  withStorage((s) => {
-    if (config === null) s.removeItem(STORAGE_KEY);
-    else if (isRunAccessConfig(config)) s.setItem(STORAGE_KEY, JSON.stringify(config));
-  });
+  withStorage((s) => s.setItem(STORAGE_KEY, JSON.stringify(config)));
   return config;
+}
+
+/** Clears page memory and the device copy. Tests use it to reset state. */
+export function forgetRunAccessConfig() {
+  lastAccessConfig = null;
+  withStorage((s) => s.removeItem(STORAGE_KEY));
 }

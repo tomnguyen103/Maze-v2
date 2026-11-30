@@ -5,7 +5,10 @@ import {
   currentRunRuleset,
   newRunRuleset
 } from "../src/game/run-ruleset.js";
-import { rememberRunAccessConfig } from "../src/game/access-config-cache.js";
+import {
+  forgetRunAccessConfig,
+  rememberRunAccessConfig
+} from "../src/game/access-config-cache.js";
 import { SUCCESSOR_BY_REVISION } from "../src/game/engine-gen2/successor-table.js";
 
 const LABYRINTHS = [1, 5, 9, 13, 17];
@@ -15,7 +18,7 @@ const offer = (/** @type {1 | 2} */ gen) => ({
   dailyDate: "2026-12-01"
 });
 
-afterEach(() => rememberRunAccessConfig(null));
+afterEach(() => forgetRunAccessConfig());
 
 describe("newRunRuleset", () => {
   it("stays on generation 1 when Offer is off", () => {
@@ -63,7 +66,7 @@ describe("dailyVersionFor", () => {
     rememberRunAccessConfig(offer(2));
     expect(dailyVersionFor("2026-12-02", SUCCESSOR_BY_REVISION)).toBe(1);
     expect(dailyVersionFor("2026-12-01")).toBe(1);
-    rememberRunAccessConfig(null);
+    forgetRunAccessConfig();
     expect(dailyVersionFor("2026-12-01", SUCCESSOR_BY_REVISION)).toBe(1);
   });
 

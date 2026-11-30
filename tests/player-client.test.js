@@ -4,6 +4,7 @@ import {
 } from "../src/player/player-client.js";
 import {
   lastRunAccessConfig,
+  forgetRunAccessConfig,
   rememberRunAccessConfig
 } from "../src/game/access-config-cache.js";
 import { validateScoreSubmission } from "../server/player-validation.js";
@@ -14,7 +15,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 describe("player client", () => {
-  afterEach(() => rememberRunAccessConfig(null));
+  afterEach(() => forgetRunAccessConfig());
 
   it("unwraps the verified Classroom Domain response for the workspace", async () => {
     const responses = [
@@ -692,17 +693,18 @@ describe("player client", () => {
       enforcementEnabled: false
     });
     expect(getToken).not.toHaveBeenCalled();
-    expect(lastRunAccessConfig()).toEqual({ enforcementEnabled: false });
+    expect(lastRunAccessConfig()).toBeNull();
   });
 
   it("keeps the last access config when a config read fails", async () => {
-    rememberRunAccessConfig({ rulesetGeneration: 2 });
+    const offer = { rulesetGeneration: 2, dailyVersion: 2, dailyDate: "2026-12-01" };
+    rememberRunAccessConfig(offer);
     const client = createPlayerApiClient({
       fetchImpl: async () => new Response("{}", { status: 503 })
     });
 
     await expect(client.getRunAccessConfig()).rejects.toThrow();
-    expect(lastRunAccessConfig()).toEqual({ rulesetGeneration: 2 });
+    expect(lastRunAccessConfig()).toEqual(offer);
   });
 
   it("opens the fixed lifetime Checkout without browser commercial fields", async () => {
