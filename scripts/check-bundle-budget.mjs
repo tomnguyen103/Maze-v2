@@ -41,7 +41,7 @@ export const budgets = [
     label: "Run start shared JavaScript",
     prefixes: [
       "index-", "main-", "theme-", "learning-objectives-", "classroom-selection-",
-      "quest-rules-", "rolldown-runtime-", "engine-handle-", "quest-identity-",
+      "quest-rules-", "rolldown-runtime-", "engine-handle-", "engine-helpers-", "quest-identity-",
       "storage-", "run-replay-contract-", "offline-local-scrub-",
       "local-recovery-scrub-", "question-bank-", "canvas-renderer-",
       "reduced-motion-", "warden-mode-", "lantern-journal-", "access-settings-",

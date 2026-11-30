@@ -54,6 +54,11 @@ export default defineConfig(({ mode }) => {
                 test: /src[/\\]game[/\\](run-ruleset|quest-constants|quest-progress|quest-content|compare-keys|unique-id)[.]js$/
               },
               {
+                // The app shell and Run Replay import these pure helpers statically. A separate chunk keeps them out of the lazy engine body.
+                name: "engine-helpers",
+                test: /src[/\\]game[/\\]engine-gen1[/\\]helpers[.]js$/
+              },
+              {
                 // The gen1 engine body loads at Run start, never from landing.
                 name: "game-session",
                 test: /src[/\\]game[/\\]engine-gen1[/\\]game-session[.]js$/
