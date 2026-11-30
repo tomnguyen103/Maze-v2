@@ -49,10 +49,19 @@ tests/access-settings.test.js > Explorer Access Settings v2 exposes Trail Compas
 tests/access-settings.test.js > Explorer Access Settings v2 round-trips the six-field record and rejects unknown paces
 tests/access-settings.test.js > Explorer Access Settings v2 upgrades a stored four-field record to Trail Compass Off and Standard pace
 tests/access-store.integration.test.js > Run Access store on PostgreSQL returns the row created for a first-time active user [skip]
+tests/access-store.test.js > Run Access start rate limit (B-116, B-119) answers 429 and grants nothing over the limit (enforcement false)
+tests/access-store.test.js > Run Access start rate limit (B-116, B-119) answers 429 and grants nothing over the limit (enforcement true)
+tests/access-store.test.js > Run Access start rate limit (B-116, B-119) answers 503 and grants nothing when the limiter store is down (enforcement false)
+tests/access-store.test.js > Run Access start rate limit (B-116, B-119) answers 503 and grants nothing when the limiter store is down (enforcement true)
+tests/access-store.test.js > Run Access start rate limit (B-116, B-119) fails the run.start budget closed and every other budget open
+tests/access-store.test.js > Run Access start rate limit (B-116, B-119) meters each start once (enforcement false)
+tests/access-store.test.js > Run Access start rate limit (B-116, B-119) meters each start once (enforcement true)
 tests/access-store.test.js > Run Access store admits a Lifetime Member without consuming an allowance
+tests/access-store.test.js > Run Access store admits a new Run for a disputed membership while free Runs remain (B-118)
+tests/access-store.test.js > Run Access store admits a new Run for a refunded membership while free Runs remain (B-118)
 tests/access-store.test.js > Run Access store admits exactly three sequential starts and keeps the retry free
-tests/access-store.test.js > Run Access store blocks a new Run for a disputed membership
-tests/access-store.test.js > Run Access store blocks a new Run for a refunded membership
+tests/access-store.test.js > Run Access store blocks a new Run for a disputed membership once the free Runs are spent
+tests/access-store.test.js > Run Access store blocks a new Run for a refunded membership once the free Runs are spent
 tests/access-store.test.js > Run Access store blocks the fourth unique start
 tests/access-store.test.js > Run Access store guards the access read before it can create an account row
 tests/access-store.test.js > Run Access store locks one player's allowance and consumes one of three starts
@@ -755,8 +764,13 @@ tests/daily-labyrinth.test.js > Daily Shared Labyrinth keeps one local Personal 
 tests/daily-labyrinth.test.js > Daily Shared Labyrinth recovers safely from malformed Daily storage
 tests/daily-labyrinth.test.js > Daily Shared Labyrinth reports when a Daily result could not be stored locally
 tests/daily-labyrinth.test.js > Daily Shared Labyrinth serves the same reviewed bundled Question sequence without a provider
+tests/daily-route.test.js > Verified Daily API answers a retried idempotency key from the store without a replay (B-111)
 tests/daily-route.test.js > Verified Daily API decodes UTF-8 only after all request chunks are assembled
 tests/daily-route.test.js > Verified Daily API keeps reads public but requires identity and a Player Profile for writes
+tests/daily-route.test.js > Verified Daily API keeps the stored answer when a heal replay fails
+tests/daily-route.test.js > Verified Daily API keeps the stored answer when a heal replay throws
+tests/daily-route.test.js > Verified Daily API meters the Verified Daily Board read (B-112)
+tests/daily-route.test.js > Verified Daily API refuses a contract of another UTC date with 400 (B-113)
 tests/daily-route.test.js > Verified Daily API rejects altered Echo count claim
 tests/daily-route.test.js > Verified Daily API rejects altered Labyrinth Number
 tests/daily-route.test.js > Verified Daily API rejects altered Moves claim
@@ -770,12 +784,20 @@ tests/daily-route.test.js > Verified Daily API rejects an oversized body before 
 tests/daily-route.test.js > Verified Daily API rejects expired date
 tests/daily-route.test.js > Verified Daily API rejects forged encounter answer
 tests/daily-route.test.js > Verified Daily API rejects incomplete replay
+tests/daily-route.test.js > Verified Daily API replays a stored key whose Constellation contribution is missing
 tests/daily-route.test.js > Verified Daily API replays and persists only the server-derived escaped result
 tests/daily-route.test.js > Verified Daily API returns 200 for a stable duplicate whose original result was created
+tests/daily-route.test.js > Verified Daily API returns 200 with bestResult unchanged for a later escape (N-08)
 tests/daily-route.test.js > Verified Daily API returns the current public Top-10 without private identity data
+tests/daily-route.test.js > Verified Daily API skips the replay for a stored key whose contribution exists
+tests/daily-route.test.js > Verified Daily API treats a failed contribution lookup as present and skips the replay
 tests/daily-store.integration.test.js > Verified Daily store on PostgreSQL keeps one idempotent best result and ranks public facts deterministically [skip]
-tests/daily-store.test.js > Verified Daily store distinguishes an improved best from a newly created entry
-tests/daily-store.test.js > Verified Daily store records an idempotency key and promotes a new best entry atomically
+tests/daily-store.integration.test.js > Verified Daily store on PostgreSQL orders a version race on a fresh date through the date lock (V3b) [skip]
+tests/daily-store.integration.test.js > Verified Daily store on PostgreSQL refuses a second daily_version for a date under the date lock (V3b) [skip]
+tests/daily-store.test.js > Verified Daily store keeps the first escape final and reports a later better escape as unchanged (N-08)
+tests/daily-store.test.js > Verified Daily store looks up a stored submission by key without a lock or a write (B-111)
+tests/daily-store.test.js > Verified Daily store records an idempotency key and creates the first entry atomically
+tests/daily-store.test.js > Verified Daily store refuses a Daily version that differs from the date's prior version before any insert (V3b)
 tests/daily-store.test.js > Verified Daily store returns a private-key-stable bounded public ranking
 tests/daily-store.test.js > Verified Daily store returns the current best without rewriting a worse new submission
 tests/daily-store.test.js > Verified Daily store returns the original response for a duplicate after later improvements
@@ -892,6 +914,8 @@ tests/echo-postcard.test.js > Echo Postcard contract ignores unrelated query dat
 tests/echo-postcard.test.js > Echo Postcard contract keeps only the invitation contract and never exposes personal or replay fields
 tests/echo-postcard.test.js > Echo Postcard contract rejects invalid values when creating a Postcard
 tests/echo-postcard.test.js > Echo Postcard contract returns null for missing or mismatched Postcard fields
+tests/entitlement-pin.test.js > B-118 refunded or disputed Explorer keeps the free Runs that remain admits a disputed Explorer with free Runs left and blocks at the limit
+tests/entitlement-pin.test.js > B-118 refunded or disputed Explorer keeps the free Runs that remain admits a refunded Explorer with free Runs left and blocks at the limit
 tests/entitlement-pin.test.js > H6 / N-09 entitlement pin (§2.6) admits 3 free Personal Runs and blocks the 4th when enforcement is on
 tests/entitlement-pin.test.js > H6 / N-09 entitlement pin (§2.6) admits a Lifetime Member in good standing unlimited times without consuming free Runs
 tests/entitlement-pin.test.js > H6 / N-09 entitlement pin (§2.6) admits the 4th Personal Run when enforcement is off without consuming a grant

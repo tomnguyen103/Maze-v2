@@ -262,9 +262,20 @@ export function createDailyShell(deps) {
     const record = loadDailyRecord(currentDaily.date);
     elements.dailyDate.textContent = `${currentDaily.date} UTC`;
     elements.dailyBoardDate.textContent = currentDaily.date;
-    elements.dailyRecord.textContent = record?.completed
-      ? `Personal Best ${formatTime(record.bestElapsedMs ?? 0)} · ${record.bestMoves} moves. Stored only on this device.`
-      : "No Daily escape recorded today. Results stay only on this device.";
+    // N-08: a signed-in Explorer's first escape is final on the board, so the
+    // device record gets its own label and a pre-Run notice.
+    const signedIn = playerController.hasAuthenticatedUser();
+    const recordLabel = signedIn ? "Best on this device" : "Personal Best";
+    // The signed-in label already names the device, so the suffix would repeat it.
+    const storedNote = signedIn ? "" : " Stored only on this device.";
+    const finalNotice = signedIn
+      ? " Your first escape today is final on the Verified Daily Board."
+      : "";
+    elements.dailyRecord.textContent = `${
+      record?.completed
+        ? `${recordLabel} ${formatTime(record.bestElapsedMs ?? 0)} · ${record.bestMoves} moves.${storedNote}`
+        : "No Daily escape recorded today. Results stay only on this device."
+    }${finalNotice}`;
     const expiredRequest =
       dailyRequest.status === "expired" && activeDaily === null;
     const expiredActive =
@@ -503,7 +514,9 @@ export function createDailyShell(deps) {
       ? "Not saved"
       : won
         ? newBest
-          ? "Personal Best"
+          ? playerController.hasAuthenticatedUser()
+            ? "Best on this device"
+            : "Personal Best"
           : `Best ${formatTime(record.bestElapsedMs ?? 0)}`
         : "Not complete";
     updateInterface();

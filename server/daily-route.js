@@ -6,6 +6,7 @@ import {
 import { answerDeletedUser } from "./deleted-user-guard.js";
 import { setRetryAfter } from "./http-retry.js";
 import { getLabyrinthConfig } from "../src/questions/quest-levels.js";
+import { DailyVersionMismatchError } from "./daily-store.js";
 import { collectTrailMarkers } from "./constellation-markers.js";
 import { ReplayInputError, verifyRunReplay } from "./run-replay.js";
 import { safeErrorName } from "./safe-error-log.js";
@@ -53,6 +54,15 @@ class DailyInputError extends Error {
  * @param {{
  *   store: {
  *     getLeaderboard: (date: string, limit?: number) => Promise<Record<string, unknown>[]>,
+ *     findSubmission?: (
+ *       userId: string,
+ *       entry: { idempotencyKey: string, date: string, username: string }
+ *     ) => Promise<{
+ *       duplicate: boolean,
+ *       improved: boolean,
+ *       bestResult: "created" | "improved" | "unchanged",
+ *       entry: Record<string, unknown>
+ *     } | null>,
  *     submitVerifiedEntry: (
  *       userId: string,
  *       entry: {
@@ -83,6 +93,9 @@ class DailyInputError extends Error {
  *       date: string,
  *       markers: import("./constellation-markers.js").TrailMarker[]
  *     ) => Promise<{ contributed: boolean }>,
+ *     readOwnContributions?: (
+ *       userId: string
+ *     ) => Promise<{ dailyDate: string }[]>,
  *     readProjection?: (date: string) => Promise<{
  *       published: boolean,
  *       markers: import("../shared/constellation.js").ConstellationMarker[]
@@ -122,6 +135,17 @@ export function createDailyHandler({
           sendJson(response, 405, {
             error: "Use GET for the Verified Daily Board."
           });
+          return;
+        }
+        // Anonymous and address-bound, like the Global Scoreboard read: each
+        // call runs a ranking query whose cost grows with the day's entries.
+        const boardDecision = await rateLimit("leaderboard.read", request, null);
+        if (!boardDecision.allowed) {
+          sendRateLimited(
+            response,
+            boardDecision,
+            "Too many Verified Daily Board requests. Try again shortly."
+          );
           return;
         }
         sendJson(response, 200, {
@@ -204,52 +228,94 @@ export function createDailyHandler({
       }
 
       const input = validateSubmission(await readJsonBody(request), daily);
-      // The Constellation's markers are derived from the same pass that
-      // verifies the Run, so the submitted log is read once, in request
-      // memory, and nothing derived from it outlives this request beyond the
-      // position set the aggregate is allowed to hold.
-      const trail = collectTrailMarkers();
-      const result = verifyRunReplay(input.actionLog, {
-        seed: daily.seed,
-        config: getLabyrinthConfig(daily.levelId, daily.labyrinthNumber),
-        questionFor: (index) => getDailyQuestion(daily, index),
-        onStep: trail.observe
-      });
-      if (result.status !== "won") {
-        throw new DailyInputError(
-          "Only an escaped Verified Run can enter the Daily Board."
-        );
-      }
-      assertClaimMatches(input.claimed, result);
-      const stored = await store.submitVerifiedEntry(userId, {
+      const username = String(profile.username);
+      // A retried key costs one lookup, never a second replay (B-111).
+      let stored = (await store.findSubmission?.(userId, {
         idempotencyKey: input.idempotencyKey,
         date: daily.date,
-        dailyVersion: daily.version,
-        username: String(profile.username),
-        score: result.score,
-        wardensDefeated: result.wardensDefeated,
-        echoesCollected: result.echoesCollected,
-        moves: result.moves,
-        elapsedMs: result.elapsedMs
-      });
-      if (constellation) {
+        username
+      })) ?? null;
+      // A stored key whose Constellation contribution is missing replays once
+      // more, so an aggregation failure after commit heals on retry. A failed
+      // lookup counts as present: an outage never forces a replay.
+      let contributionMissing = false;
+      if (stored && constellation?.readOwnContributions) {
         try {
-          await constellation.recordContribution(
-            userId,
-            daily.date,
-            trail.collected()
+          const own = await constellation.readOwnContributions(userId);
+          contributionMissing = !own.some(
+            (contribution) => contribution.dailyDate === daily.date
           );
         } catch (error) {
-          // A Constellation that cannot aggregate must never cost an Explorer
-          // the verified result they already earned. The PostgreSQL SQLSTATE
-          // is logged beside the safe name because a systematic outage — a
-          // missing migration, a constraint violation, a lock timeout — is
-          // otherwise indistinguishable from a one-off, and the code itself
-          // carries no Explorer data.
-          console.error("[daily] Constellation aggregation failed", {
+          console.error("[daily] Constellation contribution lookup failed", {
             name: safeErrorName(error),
             code: sqlStateOf(error)
           });
+        }
+      }
+      if (!stored || contributionMissing) {
+        // The Constellation's markers are derived from the same pass that
+        // verifies the Run, so the submitted log is read once, in request
+        // memory, and nothing derived from it outlives this request beyond the
+        // position set the aggregate is allowed to hold.
+        const trail = collectTrailMarkers();
+        let result = null;
+        try {
+          result = verifyRunReplay(input.actionLog, {
+            seed: daily.seed,
+            config: getLabyrinthConfig(daily.levelId, daily.labyrinthNumber),
+            questionFor: (index) => getDailyQuestion(daily, index),
+            onStep: trail.observe
+          });
+        } catch (error) {
+          // A new key keeps the rejection; a stored key keeps its answer.
+          if (!stored) throw error;
+        }
+        // A heal replay that fails or throws keeps the stored answer for the
+        // key: the retry stays idempotent, and only the contribution is skipped.
+        const healFailed =
+          stored !== null &&
+          (result === null ||
+            result.status !== "won" ||
+            !claimMatches(input.claimed, result));
+        if (!stored) {
+          // A new key always has a replay result: a throw above is rethrown.
+          if (result === null || result.status !== "won") {
+            throw new DailyInputError(
+              "Only an escaped Verified Run can enter the Daily Board."
+            );
+          }
+          assertClaimMatches(input.claimed, result);
+          stored = await store.submitVerifiedEntry(userId, {
+            idempotencyKey: input.idempotencyKey,
+            date: daily.date,
+            dailyVersion: daily.version,
+            username,
+            score: result.score,
+            wardensDefeated: result.wardensDefeated,
+            echoesCollected: result.echoesCollected,
+            moves: result.moves,
+            elapsedMs: result.elapsedMs
+          });
+        }
+        if (constellation && !healFailed) {
+          try {
+            await constellation.recordContribution(
+              userId,
+              daily.date,
+              trail.collected()
+            );
+          } catch (error) {
+            // A Constellation that cannot aggregate must never cost an Explorer
+            // the verified result they already earned. The PostgreSQL SQLSTATE
+            // is logged beside the safe name because a systematic outage — a
+            // missing migration, a constraint violation, a lock timeout — is
+            // otherwise indistinguishable from a one-off, and the code itself
+            // carries no Explorer data.
+            console.error("[daily] Constellation aggregation failed", {
+              name: safeErrorName(error),
+              code: sqlStateOf(error)
+            });
+          }
         }
       }
       await recordAudit(request, {
@@ -261,8 +327,8 @@ export function createDailyHandler({
           improved: stored.improved,
           bestResult: stored.bestResult,
           date: daily.date,
-          score: result.score,
-          moves: result.moves
+          score: stored.entry.score,
+          moves: stored.entry.moves
         }
       });
       sendJson(
@@ -279,6 +345,10 @@ export function createDailyHandler({
       );
     } catch (error) {
       if (answerDeletedUser(error, response)) {
+        return;
+      }
+      if (error instanceof DailyVersionMismatchError) {
+        sendJson(response, 409, { error: error.message });
         return;
       }
       if (error instanceof DailyInputError || error instanceof ReplayInputError) {
@@ -340,6 +410,13 @@ function validateSubmission(value, daily) {
     throw new DailyInputError("Daily submission is not valid.");
   }
   const contract = record(input.contract, "Daily contract must be an object.");
+  // The route date comes from the server clock once per request. A Run of
+  // another UTC date is a plain mismatch, not a contract the server can serve (B-113).
+  if (contract.date !== daily.date) {
+    throw new DailyInputError(
+      "Daily result is for another UTC date than today’s Daily."
+    );
+  }
   if (
     !hasOnlyKeys(contract, CONTRACT_KEYS) ||
     CONTRACT_KEYS.some(
@@ -372,15 +449,23 @@ function validateSubmission(value, daily) {
  * @param {Record<string, unknown>} claimed
  * @param {ReturnType<typeof verifyRunReplay>} result
  */
+function claimMatches(claimed, result) {
+  return (
+    claimed.status === result.status &&
+    claimed.score === result.score &&
+    claimed.wardensDefeated === result.wardensDefeated &&
+    claimed.echoesCollected === result.echoesCollected &&
+    claimed.moves === result.moves &&
+    claimed.elapsedMs === result.elapsedMs
+  );
+}
+
+/**
+ * @param {Record<string, unknown>} claimed
+ * @param {ReturnType<typeof verifyRunReplay>} result
+ */
 function assertClaimMatches(claimed, result) {
-  if (
-    claimed.status !== result.status ||
-    claimed.score !== result.score ||
-    claimed.wardensDefeated !== result.wardensDefeated ||
-    claimed.echoesCollected !== result.echoesCollected ||
-    claimed.moves !== result.moves ||
-    claimed.elapsedMs !== result.elapsedMs
-  ) {
+  if (!claimMatches(claimed, result)) {
     throw new DailyInputError(
       "Daily result does not match the server replay."
     );

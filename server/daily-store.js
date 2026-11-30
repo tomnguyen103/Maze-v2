@@ -1,5 +1,13 @@
 import { withTenantContext } from "./tenant-context.js";
 
+/** One Daily date holds one `daily_version` (V3b). */
+export class DailyVersionMismatchError extends Error {
+  constructor() {
+    super("This Daily version does not match the Verified Daily Board for that date.");
+    this.name = "DailyVersionMismatchError";
+  }
+}
+
 /** @param {Record<string, unknown>} row */
 function mapEntry(row) {
   return {
@@ -7,6 +15,39 @@ function mapEntry(row) {
     username: String(row.username),
     score: Number(row.score),
     moves: Number(row.moves)
+  };
+}
+
+/**
+ * The stored response of one submission, or null when the key is new.
+ *
+ * @param {{ query: (sql: string, values?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> }} database
+ * @param {string} userId
+ * @param {{ idempotencyKey: string, date: string, username: string }} entry
+ */
+async function readStoredSubmission(database, userId, entry) {
+  const existing = await database.query(
+    `SELECT
+       submissions.response_score AS score,
+       submissions.response_moves AS moves,
+       submissions.best_result
+     FROM verified_daily_submissions AS submissions
+     WHERE submissions.player_id = $1
+       AND submissions.daily_date = $2::date
+       AND submissions.idempotency_key = $3
+     LIMIT 1`,
+    [userId, entry.date, entry.idempotencyKey]
+  );
+  if (!existing.rows[0]) return null;
+  return {
+    duplicate: true,
+    improved: false,
+    // Rows stored before N-08 can hold "improved", so the read keeps it.
+    bestResult:
+      /** @type {"created" | "improved" | "unchanged"} */ (
+        existing.rows[0].best_result
+      ),
+    entry: mapEntry({ ...existing.rows[0], username: entry.username })
   };
 }
 
@@ -27,6 +68,28 @@ function mapEntry(row) {
  */
 export function createDailyStore(pool) {
   return {
+    /**
+     * Read-only retry check, so the route can skip the replay of a key it
+     * already answered (B-111).
+     *
+     * @param {string} userId
+     * @param {{ idempotencyKey: string, date: string, username: string }} entry
+     */
+    async findSubmission(userId, entry) {
+      if (!pool.connect) {
+        throw new Error("Verified Daily storage requires a transactional pool.");
+      }
+      const transactionalPool =
+        /** @type {typeof pool & { connect: NonNullable<typeof pool.connect> }} */ (
+          pool
+        );
+      return withTenantContext(
+        transactionalPool,
+        { explorerId: userId, classroomId: null },
+        (database) => readStoredSubmission(database, userId, entry)
+      );
+    },
+
     /** @param {string} date @param {number} [limit] */
     async getLeaderboard(date, limit = 10) {
       const result = await pool.query(
@@ -92,38 +155,16 @@ export function createDailyStore(pool) {
             entry.moves,
             entry.elapsedMs
           ];
+          // V3b: serialise every submission of one date, so the version check
+          // below cannot race a concurrent first entry of another Explorer.
           await database.query(
             `SELECT pg_advisory_xact_lock(
-               hashtextextended($1 || ':' || $2::text, 0)
+               hashtextextended('daily-date:' || $1::text, 0)
              )`,
-            [userId, entry.date]
+            [entry.date]
           );
-          const existing = await database.query(
-            `SELECT
-               submissions.response_score AS score,
-               submissions.response_moves AS moves,
-               submissions.best_result
-             FROM verified_daily_submissions AS submissions
-             WHERE submissions.player_id = $1
-               AND submissions.daily_date = $2::date
-               AND submissions.idempotency_key = $3
-             LIMIT 1`,
-            [userId, entry.date, entry.idempotencyKey]
-          );
-          if (existing.rows[0]) {
-            return {
-              duplicate: true,
-              improved: false,
-              bestResult:
-                /** @type {"created" | "improved" | "unchanged"} */ (
-                 existing.rows[0].best_result
-                ),
-              entry: mapEntry({
-                ...existing.rows[0],
-                username: entry.username
-              })
-            };
-          }
+          const duplicate = await readStoredSubmission(database, userId, entry);
+          if (duplicate) return duplicate;
 
           const previous = await database.query(
             `SELECT
@@ -136,26 +177,31 @@ export function createDailyStore(pool) {
             [userId, entry.date]
           );
           const previousBest = previous.rows[0] ?? null;
-          const candidateImproves =
-            previousBest === null ||
-            entry.score > Number(previousBest.score) ||
-            (
-              entry.score === Number(previousBest.score) &&
-              entry.moves < Number(previousBest.moves)
-            );
-          /** @type {"created" | "improved" | "unchanged"} */
-          const bestResult =
-            previousBest === null
-              ? "created"
-              : candidateImproves
-                ? "improved"
-                : "unchanged";
+          // N-08: the first escaped Verified Run of a date is final.
+          const candidateImproves = previousBest === null;
+          /** @type {"created" | "unchanged"} */
+          const bestResult = candidateImproves ? "created" : "unchanged";
           const responseScore = candidateImproves
             ? entry.score
             : Number(previousBest?.score);
           const responseMoves = candidateImproves
             ? entry.moves
             : Number(previousBest?.moves);
+
+          // The entries table is the source: everyone can read it, so the
+          // version check sees the row of every Explorer for the date.
+          const priorVersion = await database.query(
+            `SELECT daily_version FROM verified_daily_entries
+             WHERE daily_date = $1::date
+             LIMIT 1`,
+            [entry.date]
+          );
+          if (
+            priorVersion.rows[0] &&
+            Number(priorVersion.rows[0].daily_version) !== entry.dailyVersion
+          ) {
+            throw new DailyVersionMismatchError();
+          }
 
           await database.query(
             `INSERT INTO verified_daily_submissions (
@@ -196,21 +242,7 @@ export function createDailyStore(pool) {
                    elapsed_ms
                  )
                  VALUES ($1, $2::date, $4, $3, $5, $6, $7, $8, $9)
-                 ON CONFLICT (player_id, daily_date) DO UPDATE SET
-                   daily_version = EXCLUDED.daily_version,
-                   source_idempotency_key = EXCLUDED.source_idempotency_key,
-                   score = EXCLUDED.score,
-                   wardens_defeated = EXCLUDED.wardens_defeated,
-                   echoes_collected = EXCLUDED.echoes_collected,
-                   moves = EXCLUDED.moves,
-                   elapsed_ms = EXCLUDED.elapsed_ms,
-                   achieved_at = NOW()
-                 WHERE
-                   EXCLUDED.score > verified_daily_entries.score
-                   OR (
-                     EXCLUDED.score = verified_daily_entries.score
-                     AND EXCLUDED.moves < verified_daily_entries.moves
-                   )
+                 ON CONFLICT (player_id, daily_date) DO NOTHING
                   RETURNING score, moves
                 )
                 SELECT score, moves

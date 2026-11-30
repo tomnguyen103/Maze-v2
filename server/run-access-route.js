@@ -409,6 +409,24 @@ export function createRunAccessHandler({
         sendJson(response, 405, { error: "Use POST to start a Run." });
         return;
       }
+      // One meter for every entry path, enforced or not (B-116). A decision
+      // that is both refused and degraded means the counter store is down: the
+      // start fails closed with no grant written (B-119).
+      const limitDecision = await rateLimit("run.start", request, userId);
+      if (!limitDecision.allowed) {
+        if (limitDecision.degraded) {
+          sendJson(response, 503, {
+            error: "Run access could not be checked. Try again."
+          });
+        } else {
+          sendRateLimited(
+            response,
+            limitDecision,
+            "Too many Runs were started. Try again shortly."
+          );
+        }
+        return;
+      }
       const runRequest = await readRunRequest(request);
       const result = enforcementEnabled
         ? await store.authorizeRun(userId, runRequest)

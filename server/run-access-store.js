@@ -19,13 +19,14 @@ function accessState(row) {
   const membershipState = String(row.membership_state ?? "none");
   return {
     freeRunsRemaining: Math.max(0, FREE_RUN_LIMIT - used),
+    // A refund or dispute removes the membership, not the free Runs left (B-118).
     state: membershipState === "active"
       ? "member"
-      : membershipState === "refunded" || membershipState === "disputed"
-        ? "membership-blocked"
-        : used >= FREE_RUN_LIMIT
-          ? "blocked"
-          : "free"
+      : used < FREE_RUN_LIMIT
+        ? "free"
+        : membershipState === "refunded" || membershipState === "disputed"
+          ? "membership-blocked"
+          : "blocked"
   };
 }
 

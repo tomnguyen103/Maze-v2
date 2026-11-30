@@ -634,8 +634,8 @@ browser.
 _Avoid_: trusted client score, anti-cheat score, server-hosted Run
 
 **Verified Daily Entry**:
-One authenticated Explorer's best escaped Verified Run for one canonical UTC
-Daily Shared Labyrinth date.
+One authenticated Explorer's first escaped Verified Run for one canonical UTC
+Daily Shared Labyrinth date. A later escape never replaces it.
 _Avoid_: Daily Personal Best, Score Entry, streak
 
 **Verified Daily Board**:
