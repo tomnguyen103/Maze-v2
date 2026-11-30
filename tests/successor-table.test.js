@@ -80,4 +80,9 @@ describe("successor table", () => {
   it("rejects an unknown successor id", () => {
     expect(() => successorRulesRow("echo-hush-v1", "bright-start", 1)).toThrow();
   });
+
+  it("refuses a twisted successor with no level, but builds classic-v2 without one", () => {
+    expect(() => successorRulesRow("tide-doors-v2", undefined, 5)).toThrow("needs a level");
+    expect(successorRulesRow("classic-v2", undefined, 5).ruleset.revision).toBe("classic-v2");
+  });
 });

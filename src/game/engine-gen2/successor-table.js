@@ -48,6 +48,9 @@ export function successorRulesRow(revision, levelId, labyrinthNumber) {
     throw new Error(`Unknown successor revision "${revision}".`);
   }
   const twist = /** @type {TwistFamily} */ (twistFamily(revision));
+  if (twist !== "none" && !levelId) {
+    throw new Error(`Successor revision "${revision}" needs a level.`);
+  }
   return {
     ruleset: {
       atlasRegionId: getDifficultyBand(labyrinthNumber).id,
@@ -60,6 +63,6 @@ export function successorRulesRow(revision, levelId, labyrinthNumber) {
       twistCounts: { windways: 2, tideDoors: 2, signalBells: 2 },
       huntDistance: 7
     },
-    ...getLabyrinthConfig(twist === "none" ? "bright-start" : levelId ?? "bright-start", labyrinthNumber)
+    ...getLabyrinthConfig(twist === "none" ? "bright-start" : /** @type {string} */ (levelId), labyrinthNumber)
   };
 }

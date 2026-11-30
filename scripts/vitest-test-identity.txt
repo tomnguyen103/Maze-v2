@@ -2630,6 +2630,7 @@ tests/successor-table.test.js > successor table gives the family of windways-v2
 tests/successor-table.test.js > successor table gives the family of windways-v3
 tests/successor-table.test.js > successor table keeps the family across each successor pair
 tests/successor-table.test.js > successor table matches an import of the table and nothing else
+tests/successor-table.test.js > successor table refuses a twisted successor with no level, but builds classic-v2 without one
 tests/successor-table.test.js > successor table rejects an unknown successor id
 tests/successor-table.test.js > successor table returns null for an unknown id
 tests/successor-table.test.js > successor table stays out of the normalizer modules
