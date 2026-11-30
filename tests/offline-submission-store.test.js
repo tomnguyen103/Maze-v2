@@ -206,7 +206,8 @@ describe("recordSubmission: one outcome per Run", () => {
       score: 900,
       moves: 12,
       elapsed_ms: 30000,
-      replay_result: { status: "won" }
+      replay_result: { status: "won" },
+      receipt_live: true
     });
 
     await expect(
@@ -242,7 +243,8 @@ describe("recordSubmission: one outcome per Run", () => {
       score: 0,
       moves: 0,
       elapsed_ms: 0,
-      replay_result: null
+      replay_result: null,
+      receipt_live: true
     });
 
     await expect(
@@ -255,6 +257,29 @@ describe("recordSubmission: one outcome per Run", () => {
       state: "duplicate",
       recorded: { accepted: false, idempotencyKey: "offline_submit_KEYA000001" }
     });
+  });
+
+  it("reports no live receipt instead of another key's outcome once the window closes", async () => {
+    const { calls, store } = harness({
+      idempotency_key: "offline_submit_KEYA000001",
+      accepted: true,
+      outcome: "won",
+      score: 900,
+      moves: 12,
+      elapsed_ms: 30000,
+      replay_result: { status: "won" },
+      receipt_live: false
+    });
+
+    await expect(
+      store.recordSubmission("user_01MOSS", submission)
+    ).resolves.toEqual({ state: "no-live-receipt" });
+    expect(
+      calls.some((call) => call.sql.includes("submission_expires_at > NOW()"))
+    ).toBe(true);
+    expect(
+      calls.some((call) => call.sql.includes("record_offline_submission"))
+    ).toBe(false);
   });
 
   it("falls through to the ledger function when the Run has no other row", async () => {

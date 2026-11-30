@@ -1682,6 +1682,7 @@ tests/offline-submission-store.test.js > Offline submission store uses tenant-sc
 tests/offline-submission-store.test.js > findRejectedRun reads the Run's rejected rows under the Explorer tenant
 tests/offline-submission-store.test.js > recordSubmission: one outcome per Run falls through to the ledger function when the Run has no other row
 tests/offline-submission-store.test.js > recordSubmission: one outcome per Run locks the Run, finds the other key's accepted row, and inserts nothing
+tests/offline-submission-store.test.js > recordSubmission: one outcome per Run reports no live receipt instead of another key's outcome once the window closes
 tests/offline-submission-store.test.js > recordSubmission: one outcome per Run returns a rejected first outcome too
 tests/offline-submission.integration.test.js > V2b rejected-Run ledger lookup on PostgreSQL finds a rejected Run under any key, only for its own Explorer [skip]
 tests/offline-submission.integration.test.js > V2b rejected-Run ledger lookup on PostgreSQL keeps the first outcome for a Run recorded under two keys [skip]

@@ -79,7 +79,17 @@ export function createOfflineSubmissionStore(pool) {
           );
           const first = await client.query(
             `SELECT idempotency_key, accepted, outcome, score, moves,
-                    elapsed_ms, replay_result
+                    elapsed_ms, replay_result,
+                    EXISTS (
+                      SELECT 1
+                      FROM offline_run_receipts AS receipt
+                      WHERE receipt.run_id = $1
+                        AND receipt.player_id IS NOT DISTINCT FROM NULLIF(
+                          current_setting('echo_maze.explorer_id', true),
+                          ''
+                        )
+                        AND receipt.submission_expires_at > NOW()
+                    ) AS receipt_live
              FROM offline_pending_submissions
              WHERE run_id = $1 AND idempotency_key <> $2
              ORDER BY accepted DESC, submitted_at
@@ -87,7 +97,11 @@ export function createOfflineSubmissionStore(pool) {
             [submission.runId, submission.idempotencyKey]
           );
           const other = first.rows?.[0];
-          const result = other
+          // The same live-receipt rule as record_offline_submission: a closed
+          // window never resumes another key's outcome.
+          const result = other && other.receipt_live !== true
+            ? { rows: [{ state: "no-live-receipt" }] }
+            : other
             ? {
                 rows: [
                   {
