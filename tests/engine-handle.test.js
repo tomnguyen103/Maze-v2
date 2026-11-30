@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.unmock("../src/game/engine-handle.js");
 import {
+  ENGINE_GENERATION_BY_REVISION,
   ENGINE_REVISIONS,
   EngineNotLoadedError,
   createEngineHandle
@@ -14,7 +15,7 @@ const loadedModule = /** @type {typeof engineModule} */ (engineModule);
 describe("engine handle", () => {
   it("US-01.4 caches one import per revision", async () => {
     const importFirst = vi.fn(async () => loadedModule);
-    const handle = createEngineHandle(importFirst);
+    const handle = createEngineHandle({ 1: importFirst });
     const first = handle.loadEngineForRevision("classic-v1");
     const second = handle.loadEngineForRevision("classic-v1");
     expect(second).toBe(first);
@@ -27,7 +28,7 @@ describe("engine handle", () => {
       .fn()
       .mockRejectedValueOnce(new Error("network"))
       .mockResolvedValueOnce(loadedModule);
-    const handle = createEngineHandle(importFirst);
+    const handle = createEngineHandle({ 1: importFirst });
     await expect(handle.loadEngineForRevision("classic-v1")).rejects.toThrow("network");
     expect(() => handle.loadedEngine()).toThrow(EngineNotLoadedError);
     expect(await handle.loadEngineForRevision("classic-v1")).toBe(loadedModule);
@@ -37,11 +38,23 @@ describe("engine handle", () => {
 
   it("US-01.4 rejects an unknown revision without importing", async () => {
     const importFirst = vi.fn(async () => loadedModule);
-    const handle = createEngineHandle(importFirst);
+    const handle = createEngineHandle({ 1: importFirst });
     await expect(handle.loadEngineForRevision("nope-v9")).rejects.toThrow(
       'No engine is registered for Run ruleset revision "nope-v9".'
     );
     expect(importFirst).not.toHaveBeenCalled();
+  });
+
+  it("E0d1 calls the generation 2 importer when the map gives 2 for a revision", async () => {
+    const importGenOne = vi.fn(async () => loadedModule);
+    const importGenTwo = vi.fn(async () => loadedModule);
+    const handle = createEngineHandle(
+      { 1: importGenOne, 2: importGenTwo },
+      { ...ENGINE_GENERATION_BY_REVISION, "classic-v1": 2 }
+    );
+    expect(await handle.loadEngineForRevision("classic-v1")).toBe(loadedModule);
+    expect(importGenTwo).toHaveBeenCalledTimes(1);
+    expect(importGenOne).not.toHaveBeenCalled();
   });
 
   it("US-01.4 maps every revision a new Run can start on", () => {
