@@ -10,7 +10,6 @@ vi.mock("../src/game/engine-handle.js", async (importOriginal) => {
   return {
     ...actual,
     loadEngineForRevision: async () => engine,
-    loadedEngine: () => engine,
     createRun: engine.createRun,
     applyAction: engine.applyAction,
     isCorrectAnswer: engine.isCorrectAnswer

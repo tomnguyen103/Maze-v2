@@ -1,4 +1,6 @@
-import { applyAction, createRun } from "../src/game/engine-gen1/game-session.js";
+import * as generationOne from "../src/game/engine-gen1/game-session.js";
+import * as generationTwo from "../src/game/engine-gen2/entry.js";
+import { SUCCESSOR_REVISIONS } from "../src/game/engine-gen2/successor-revisions.js";
 import {
   actionAdvancedRun,
   normalizeSeed
@@ -31,6 +33,21 @@ const ANSWER_ID_PATTERN = /^[a-z0-9_-]{1,32}$/i;
 const REVISION_ID_PATTERN = /^[a-z0-9:_-]{1,120}$/i;
 
 export class ReplayInputError extends Error {}
+
+/**
+ * The engine of a trusted ruleset revision. A successor revision runs on
+ * generation 2; any other revision runs on generation 1, which refuses an
+ * unknown one as it always did.
+ *
+ * @param {{ ruleset?: { revision?: unknown } } | undefined} config
+ * @returns {import("../src/game/engine-handle.js").EngineModule}
+ */
+function engineForConfig(config) {
+  const revision = config?.ruleset?.revision;
+  return typeof revision === "string" && SUCCESSOR_REVISIONS.includes(revision)
+    ? generationTwo
+    : generationOne;
+}
 
 /**
  * A failure in something the server supplies to a replay — the reviewed
@@ -87,15 +104,15 @@ function assertReplayableSeed(seed) {
  * @param {unknown} value
  * @param {{
  *   seed: string,
- *   config: Parameters<typeof createRun>[1],
+ *   config: Parameters<typeof generationOne.createRun>[1],
  *   questionFor?: (
  *     index: number,
- *     context: { run: ReturnType<typeof createRun> }
+ *     context: { run: ReturnType<typeof generationOne.createRun> }
  *   ) => ReturnType<
  *     (typeof import("../src/questions/question-bank.js"))["getBundledQuestion"]
  *   >,
  *   onStep?: (
- *     run: ReturnType<typeof createRun>,
+ *     run: ReturnType<typeof generationOne.createRun>,
  *     action: { type: string } | null
  *   ) => void
  * }} trusted
@@ -103,6 +120,7 @@ function assertReplayableSeed(seed) {
 export function verifyRunReplay(value, trusted) {
   const log = validateLog(value);
   assertReplayableSeed(trusted.seed);
+  const { createRun, applyAction } = engineForConfig(trusted.config);
   let run = createRun(trusted.seed, trusted.config);
   let elapsedMs = 0;
   let questionIndex = 0;
@@ -181,19 +199,19 @@ export function verifyRunReplay(value, trusted) {
  * @param {unknown} value
  * @param {{
  *   seed: string,
- *   config: Parameters<typeof createRun>[1],
+ *   config: Parameters<typeof generationOne.createRun>[1],
  *   questionForRevision: (
  *     revisionId: string,
- *     context?: { run: ReturnType<typeof createRun> }
+ *     context?: { run: ReturnType<typeof generationOne.createRun> }
  *   ) => ReturnType<
  *     (typeof import("../src/questions/question-bank.js"))["getBundledQuestion"]
  *   > | null,
  *   onAction?: (
- *     run: ReturnType<typeof createRun>,
+ *     run: ReturnType<typeof generationOne.createRun>,
  *     action: { type: string, answerId?: string }
  *   ) => void,
  *   onStep?: (
- *     run: ReturnType<typeof createRun>,
+ *     run: ReturnType<typeof generationOne.createRun>,
  *     action: { type: string } | null
  *   ) => void
  * }} trusted
@@ -201,6 +219,7 @@ export function verifyRunReplay(value, trusted) {
 export function verifyOfflineRunReplay(value, trusted) {
   const log = validateLogV2(value);
   assertReplayableSeed(trusted.seed);
+  const { createRun, applyAction } = engineForConfig(trusted.config);
   let run = createRun(trusted.seed, trusted.config);
   let elapsedMs = 0;
   trusted.onStep?.(run, null);
@@ -385,8 +404,8 @@ function revisionIdOf(entry) {
 
 /**
  * @param {ReturnType<typeof validateEntryV2>} entry
- * @param {ReturnType<typeof createRun>} run
- * @returns {Parameters<typeof applyAction>[1]}
+ * @param {ReturnType<typeof generationOne.createRun>} run
+ * @returns {Parameters<typeof generationOne.applyAction>[1]}
  */
 function replayActionV2(entry, run) {
   if (entry.type === "move") {
@@ -511,8 +530,8 @@ function validateEntry(value, previousElapsedMs) {
 
 /**
  * @param {ReturnType<typeof validateEntry>} entry
- * @param {ReturnType<typeof createRun>} run
- * @returns {Parameters<typeof applyAction>[1]}
+ * @param {ReturnType<typeof generationOne.createRun>} run
+ * @returns {Parameters<typeof generationOne.applyAction>[1]}
  */
 function replayAction(entry, run) {
   if (entry.type === "move") {
