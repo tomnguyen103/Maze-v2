@@ -17,7 +17,8 @@ export async function ensureEngineOrShowNotice(revision, reload = () => globalTh
   try {
     await loadEngineForRevision(revision);
     return true;
-  } catch {
+  } catch (error) {
+    console.error("Echo Maze engine failed to load.", error);
     const { engineNotice, engineRetryButton } = elements;
     engineNotice.hidden = false;
     announce(ENGINE_UNAVAILABLE);

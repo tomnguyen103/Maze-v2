@@ -37,6 +37,8 @@ const OFFLINE_ENTRY_KEYS = [
   "src/game/shell/daily-shell.js",
   "src/game/shell/level-picker-shell.js",
   "src/game/shell/records-shell.js",
+  "src/game/shell/run-records-view.js",
+  "src/game/shell/run-records-view.js?retry=1",
   "src/game/shell/run-finish-shell.js",
   "src/player/deck-picker.js",
   // Quest sync imports the controller under one query per reason, and each query builds its own chunk.

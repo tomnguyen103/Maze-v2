@@ -263,7 +263,10 @@ describe("Offline asset pinning service worker", () => {
     await worker.send({
       type: "pin",
       version: "v1",
-      assets: [{ url: "https://echo.test/play", scope: "public" }]
+      assets: [
+        { url: "https://echo.test/play", scope: "public" },
+        { url: "https://echo.test/shell.js", scope: "public" }
+      ]
     });
 
     await expect(
