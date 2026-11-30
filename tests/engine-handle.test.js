@@ -13,14 +13,44 @@ import { getClassicRunRuleset, getQuestRunRuleset } from "../src/game/run-rulese
 const loadedModule = /** @type {typeof engineModule} */ (engineModule);
 
 describe("engine handle", () => {
-  it("US-01.4 caches one import per revision", async () => {
+  it("US-01.4 caches one import per generation", async () => {
     const importFirst = vi.fn(async () => loadedModule);
     const handle = createEngineHandle({ 1: importFirst });
     const first = handle.loadEngineForRevision("classic-v1");
-    const second = handle.loadEngineForRevision("classic-v1");
-    expect(second).toBe(first);
+    const second = handle.loadEngineForRevision("windways-v1");
     expect(await first).toBe(loadedModule);
+    expect(await second).toBe(loadedModule);
     expect(importFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it("E0d1 loads the engine of the latest call when a Run switches generation and back", async () => {
+    const genOne = /** @type {typeof engineModule} */ ({ ...loadedModule });
+    const genTwo = /** @type {typeof engineModule} */ ({ ...loadedModule });
+    const handle = createEngineHandle(
+      { 1: async () => genOne, 2: async () => genTwo },
+      { ...ENGINE_GENERATION_BY_REVISION, "warden-bells-v1": 2 }
+    );
+    await handle.loadEngineForRevision("classic-v1");
+    expect(handle.loadedEngine()).toBe(genOne);
+    await handle.loadEngineForRevision("warden-bells-v1");
+    expect(handle.loadedEngine()).toBe(genTwo);
+    await handle.loadEngineForRevision("classic-v1");
+    expect(handle.loadedEngine()).toBe(genOne);
+    const concurrentTwo = handle.loadEngineForRevision("warden-bells-v1");
+    const concurrentOne = handle.loadEngineForRevision("classic-v1");
+    await Promise.all([concurrentOne, concurrentTwo]);
+    expect(handle.loadedEngine()).toBe(genOne);
+  });
+
+  it("E0d1 refuses a revision map that names a generation with no importer", () => {
+    expect(() =>
+      createEngineHandle({ 1: async () => loadedModule }, { ...ENGINE_GENERATION_BY_REVISION, "classic-v1": 2 })
+    ).toThrow('Run ruleset revision "classic-v1" maps to engine generation 2, which has no importer.');
+  });
+
+  it("E0d1 maps no revision to generation 2 yet", () => {
+    expect(Object.values(ENGINE_GENERATION_BY_REVISION).every((generation) => generation === 1)).toBe(true);
+    expect(Object.keys(ENGINE_GENERATION_BY_REVISION).sort()).toEqual([...ENGINE_REVISIONS].sort());
   });
 
   it("US-01.4 drops a rejected entry so the next load imports again", async () => {

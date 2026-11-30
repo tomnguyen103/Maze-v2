@@ -45,10 +45,19 @@ export class EngineNotLoadedError extends Error {
  * @param {Record<string, number>} [generationByRevision] Defaults to ENGINE_GENERATION_BY_REVISION.
  */
 export function createEngineHandle(importers, generationByRevision = ENGINE_GENERATION_BY_REVISION) {
-  /** @type {Map<string, Promise<EngineModule>>} */
+  for (const revision of ENGINE_REVISIONS) {
+    const generation = generationByRevision[revision];
+    if (typeof importers[generation] !== "function") {
+      throw new Error(`Run ruleset revision "${revision}" maps to engine generation ${generation}, which has no importer.`);
+    }
+  }
+  /** One import per generation; a failed import is dropped so a later call can try again. */
+  /** @type {Map<number, Promise<EngineModule>>} */
   const pending = new Map();
   /** @type {EngineModule | null} */
   let engine = null;
+  /** The latest load call wins the engine slot, so a Run never runs on a stale generation. */
+  let latestCall = 0;
 
   return {
     /** @param {string} revision */
@@ -58,19 +67,24 @@ export function createEngineHandle(importers, generationByRevision = ENGINE_GENE
           new Error(`No engine is registered for Run ruleset revision "${revision}".`)
         );
       }
-      let promise = pending.get(revision);
+      const generation = generationByRevision[revision];
+      let promise = pending.get(generation);
       if (!promise) {
-        const generation = generationByRevision[revision];
         promise = Promise.resolve()
           .then(() => importers[generation]())
-          .then((module) => (engine = module))
           .catch((error) => {
-            pending.delete(revision);
+            pending.delete(generation);
             throw error;
           });
-        pending.set(revision, promise);
+        pending.set(generation, promise);
       }
-      return promise;
+      const call = ++latestCall;
+      return promise.then((module) => {
+        if (call === latestCall) {
+          engine = module;
+        }
+        return module;
+      });
     },
     /** @returns {EngineModule} */
     loadedEngine() {

@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync } from "node:fs";
-import { join, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { applyAction, createRun } from "../src/game/engine-gen2/game-session.js";
@@ -105,7 +105,7 @@ describe("E0d1 engine generation 2", () => {
   it("E0d1 no generation 2 file imports a generation 1 file", () => {
     for (const file of generationTwoSources()) {
       const source = readFileSync(file, "utf8");
-      expect(generationOneSpecifiers(source, GEN2_DIR), file).toEqual([]);
+      expect(generationOneSpecifiers(source, dirname(file)), file).toEqual([]);
     }
     // The scanner must catch a fabricated import, or the check above passes by accident.
     expect(
