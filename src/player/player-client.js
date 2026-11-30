@@ -1,3 +1,5 @@
+import { rememberRunAccessConfig } from "../game/access-config-cache.js";
+
 export class PlayerApiError extends Error {
   /** @param {string} message @param {number} status @param {Record<string, unknown>} [body] */
   constructor(message, status, body = {}) {
@@ -324,7 +326,7 @@ export function createPlayerApiClient({
       return request("/api/admin/webhooks/dead");
     },
     async getRunAccessConfig() {
-      return request("/api/access/config", {}, false);
+      return rememberRunAccessConfig(await request("/api/access/config", {}, false));
     },
     async getRunAccess() {
       return request("/api/access");

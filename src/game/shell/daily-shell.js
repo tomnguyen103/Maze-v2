@@ -8,6 +8,7 @@ import {
   utcDateKey
 } from "../daily-labyrinth.js";
 import { getLabyrinthConfig } from "../../questions/quest-levels.js";
+import { dailyVersionFor } from "../run-ruleset.js";
 
 const DAILY_COPY_MESSAGES = {
   copied: "Today’s Daily link copied.",
@@ -20,6 +21,7 @@ const DAILY_COPY_MESSAGES = {
  *   elements: Record<string, any>,
  *   playerController: {
  *     hasAuthenticatedUser: () => boolean,
+ *     getRunAccessConfig: () => Promise<unknown>,
  *     getDailyConstellation: () => Promise<any>,
  *     getVerifiedDailyLeaderboard: () => Promise<any>,
  *     submitVerifiedDaily: (submission: Record<string, unknown>) => Promise<any>
@@ -114,8 +116,19 @@ export function createDailyShell(deps) {
     "The Verified Daily Board"
   );
 
+  /** @type {Promise<unknown> | null} At most one stale-date refresh runs. */
+  let staleRefresh = null;
+
   function currentDailyContract() {
-    return createDailyContract(utcDateKey());
+    const date = utcDateKey();
+    // A stale Daily date starts one background refresh; this call uses version 1.
+    const version = dailyVersionFor(date, null, () => {
+      staleRefresh ??= playerController
+        .getRunAccessConfig()
+        .catch(() => {})
+        .finally(() => (staleRefresh = null));
+    });
+    return createDailyContract(date, version);
   }
 
   /** @param {DailyContract} daily */

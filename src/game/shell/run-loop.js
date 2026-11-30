@@ -29,7 +29,7 @@ import { createRunActionLog, tryAppendRunAction } from "../run-action-log.js";
 import {
   currentRunRuleset,
   getClassicRunRuleset,
-  getQuestRunRuleset,
+  newRunRuleset,
   normalizeRunRuleset
 } from "../run-ruleset.js";
 import { GUEST_REPLAY_OWNER_ID, saveRunRecord } from "../storage.js";
@@ -431,7 +431,7 @@ async function startSharedRun(
 /** @param {string} levelId @param {number} labyrinthNumber */
 function createFreshLocator(levelId, labyrinthNumber) {
   const level = getQuestLevel(levelId);
-  const ruleset = getQuestRunRuleset(labyrinthNumber);
+  const ruleset = newRunRuleset(labyrinthNumber);
   const config = {
     ...getLabyrinthConfig(levelId, labyrinthNumber),
     ruleset

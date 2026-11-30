@@ -1,4 +1,5 @@
 import { getDifficultyBand } from "../questions/quest-levels.js";
+import { lastRunAccessConfig } from "./access-config-cache.js";
 
 export const CLASSIC_RULESET_REVISION = "classic-v1";
 
@@ -78,6 +79,65 @@ export function getQuestRunRuleset(labyrinthNumber) {
     throw new Error("Atlas Region ruleset is unavailable.");
   }
   return { ...ruleset };
+}
+
+/**
+ * The Offer facts of the last access config read. Offer is on only when the
+ * server reports ruleset generation 2 (ADR 0069). A malformed config gives
+ * Offer off and no Daily facts.
+ *
+ * @returns {{ offer: boolean, dailyDate: string | null, dailyVersion: 1 | 2 }}
+ */
+function offerFacts() {
+  const c = /** @type {Record<string, unknown> | null} */ (lastRunAccessConfig());
+  const valid =
+    c !== null &&
+    typeof c === "object" &&
+    (c.rulesetGeneration === 1 || c.rulesetGeneration === 2) &&
+    (c.dailyVersion === 1 || c.dailyVersion === 2) &&
+    typeof c.dailyDate === "string";
+  return valid
+    ? {
+        offer: c.rulesetGeneration === 2,
+        dailyDate: /** @type {string} */ (c.dailyDate),
+        dailyVersion: /** @type {1 | 2} */ (c.dailyVersion)
+      }
+    : { offer: false, dailyDate: null, dailyVersion: 1 };
+}
+
+/**
+ * The ruleset of a new Run. Offer on and a mapped successor revision select
+ * generation 2; every other case stays on generation 1.
+ *
+ * @param {number} labyrinthNumber
+ * @param {Readonly<Record<string, string>> | null} [successorTable]
+ */
+export function newRunRuleset(labyrinthNumber, successorTable = null) {
+  // shortcut: live callers pass no successor table, so new Runs stay on generation 1; part (g) joins SUCCESSOR_BY_REVISION.
+  const ruleset = getQuestRunRuleset(labyrinthNumber);
+  const successor = offerFacts().offer ? successorTable?.[ruleset.revision] : null;
+  return successor ? { ...ruleset, revision: successor } : ruleset;
+}
+
+/**
+ * The Daily contract version for `date`. The remembered version applies only
+ * to a fresh date with Offer on and a mapped `classic-v1`. A remembered date
+ * that differs from `date` calls `onStale` once per call.
+ *
+ * @param {string} date
+ * @param {Readonly<Record<string, string>> | null} [successorTable]
+ * @param {() => void} [onStale]
+ */
+export function dailyVersionFor(date, successorTable = null, onStale) {
+  const facts = offerFacts();
+  if (facts.dailyDate !== null && facts.dailyDate !== date) {
+    onStale?.();
+  }
+  return facts.offer &&
+    facts.dailyDate === date &&
+    successorTable?.[CLASSIC_RULESET_REVISION]
+    ? facts.dailyVersion
+    : 1;
 }
 
 /**

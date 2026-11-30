@@ -2,6 +2,10 @@ import {
   createPlayerApiClient,
   createRunIdempotencyKey
 } from "../src/player/player-client.js";
+import {
+  lastRunAccessConfig,
+  rememberRunAccessConfig
+} from "../src/game/access-config-cache.js";
 import { validateScoreSubmission } from "../server/player-validation.js";
 import {
   applyPlayerPalettes,
@@ -686,6 +690,18 @@ describe("player client", () => {
       enforcementEnabled: false
     });
     expect(getToken).not.toHaveBeenCalled();
+    expect(lastRunAccessConfig()).toEqual({ enforcementEnabled: false });
+  });
+
+  it("keeps the last access config when a config read fails", async () => {
+    rememberRunAccessConfig({ rulesetGeneration: 2 });
+    const client = createPlayerApiClient({
+      fetchImpl: async () => new Response("{}", { status: 503 })
+    });
+
+    await expect(client.getRunAccessConfig()).rejects.toThrow();
+    expect(lastRunAccessConfig()).toEqual({ rulesetGeneration: 2 });
+    rememberRunAccessConfig(null);
   });
 
   it("opens the fixed lifetime Checkout without browser commercial fields", async () => {
