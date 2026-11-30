@@ -361,7 +361,7 @@ async function startSharedRun(
 ) {
   // A new Run reads the current Offer before it admits its revision.
   // A later start during the read supersedes this one.
-  const start = ++freshStartToken;
+  let start = ++freshStartToken;
   if (!configAlreadyRead) {
     await readRunAccessConfig();
   }
@@ -433,6 +433,8 @@ async function startSharedRun(
       return true;
     }
     // A refused replacement keeps the admitted legacy Run and its checkpoint.
+    // The refused startFreshRun bumped the token; this start stays current.
+    start = freshStartToken;
     if (!savedLocator || !canRecover) return false;
     shellState.activeRunLocator = saveActiveRunLocator(savedLocator);
   }

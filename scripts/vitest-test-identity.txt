@@ -2669,6 +2669,7 @@ tests/shell-successor-engine-load.test.js > Restart and Retry admission (N-07) m
 tests/shell-successor-engine-load.test.js > boundary locator save saveNextBoundaryLocator keeps its pending promise in state until it settles
 tests/shell-successor-engine-load.test.js > boundary locator save startFreshRun starts after a failed boundary save
 tests/shell-successor-engine-load.test.js > boundary locator save startFreshRun waits for a pending boundary save before it reads activeRunLocator
+tests/shell-successor-engine-load.test.js > legacy Windway restart startSharedRun resumes the saved legacy Run when the replacement is refused
 tests/shell-successor-engine-load.test.js > older starts stop after each later await a Quest or Daily startRun supersedes a pending startFreshRun
 tests/shell-successor-engine-load.test.js > older starts stop after each later await startFreshRun drops an older start that resumes after authorizeRunLocator
 tests/shell-successor-engine-load.test.js > older starts stop after each later await startFreshRun drops an older start that resumes after beginActiveRunRecovery

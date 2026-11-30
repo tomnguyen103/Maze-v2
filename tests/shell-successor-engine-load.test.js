@@ -5,6 +5,7 @@ import {
   forgetRunAccessConfig,
   rememberRunAccessConfig
 } from "../src/game/access-config-cache.js";
+import { createQuestProgress } from "../src/game/quest-progress.js";
 
 // With Offer on, each new-Run path loads the engine of the successor revision
 // before `createRun` builds a Run. The setup mock of the engine handle returns
@@ -376,8 +377,19 @@ describe("boundary locator save", () => {
   it("startFreshRun starts after a failed boundary save", async () => {
     const h = await harness(2, true);
     h.shellState.activeRunLocator = null;
-    h.shellState.boundaryLocatorSave = Promise.reject(new Error("save failed"));
-    expect(await h.runLoop.startFreshRun()).toBe(true);
+    // The save fails after it sets the next Run locator; the start must read it only then.
+    const hold = gate();
+    h.shellState.boundaryLocatorSave = hold.promise.then(() => {
+      h.shellState.activeRunLocator = /** @type {any} */ ({ ...storedLocator(GEN2), seed: "AFTER-FAIL-1" });
+      throw new Error("save failed");
+    });
+    const starting = h.runLoop.startFreshRun();
+    await vi.waitFor(() => expect(h.readConfig).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(h.authorizeRunLocator).not.toHaveBeenCalled();
+    hold.release();
+    expect(await starting).toBe(true);
+    expect(h.shellState.run.seed).toBe("AFTER-FAIL-1");
   });
 
   it("saveNextBoundaryLocator keeps its pending promise in state until it settles", async () => {
@@ -415,6 +427,33 @@ describe("share link config read", () => {
     });
     expect(started).toBe(false);
     expect(h.createSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("legacy Windway restart", () => {
+  it("startSharedRun resumes the saved legacy Run when the replacement is refused", async () => {
+    const h = await harness(2);
+    const legacy = {
+      ...storedLocator("windways-v1"),
+      labyrinthNumber: 5,
+      atlasRegionId: "developing",
+      questId: "quest_12345678"
+    };
+    h.shellState.activeRunLocator = /** @type {any} */ (legacy);
+    h.shellState.questProgress = createQuestProgress("bright-start", 5);
+    // The replacement from startFreshRun is refused; the saved Run is then admitted.
+    h.authorizeRunLocator.mockResolvedValueOnce(false).mockResolvedValue(true);
+    const started = await h.runLoop.startSharedRun(
+      SEED,
+      "bright-start",
+      5,
+      false,
+      legacy.runId,
+      { atlasRegionId: "developing", revision: "windways-v1" }
+    );
+    expect(started).toBe(true);
+    expect(h.shellState.run.ruleset.revision).toBe("windways-v1");
+    expect(h.shellState.activeRunLocator).toMatchObject({ runId: legacy.runId, rulesetRevision: "windways-v1" });
   });
 });
 
