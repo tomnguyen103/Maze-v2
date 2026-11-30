@@ -21,6 +21,7 @@ import {
   GOLDEN_QUESTION,
   goldenRuleset
 } from "../scripts/generate-golden-run-logs.mjs";
+import { ENGINES } from "./helpers/engine-bindings.js";
 
 // One test per restriction row of the rebuild plan section 4. Each test pins a
 // guard: remove the guard and the test goes red.
@@ -79,8 +80,8 @@ function distancesFromStart(run) {
 }
 
 /** @param {Record<string, unknown>} [config] */
-function quietRun(config = {}) {
-  return createRun("RESTRICTION-GUARDS", { size: 15, echoCount: 3, wardenCount: 0, ...config });
+function quietRun(config = {}, create = createRun) {
+  return create("RESTRICTION-GUARDS", { size: 15, echoCount: 3, wardenCount: 0, ...config });
 }
 
 /** A Run in a Warden Challenge over `question`. @param {Record<string, unknown>} question */
@@ -158,64 +159,72 @@ describe("R-17 generation 1 Warden spawn minimum (B-124)", () => {
   });
 });
 
-describe("R-19 start Vitality clamp (B-125)", () => {
-  it.each([
-    [0, 1],
-    [1, 1],
-    [9, 9],
-    [10, 9]
-  ])("starts a Run with Vitality %i at %i", (requested, expected) => {
-    const run = createRun("VITALITY", { vitality: requested });
-    expect(run.explorer.vitality).toBe(expected);
-    expect(run.explorer.maxVitality).toBe(expected);
+describe.each(ENGINES)("$name", ({ createRun }) => {
+  describe("R-19 start Vitality clamp (B-125)", () => {
+    it.each([
+      [0, 1],
+      [1, 1],
+      [9, 9],
+      [10, 9]
+    ])("starts a Run with Vitality %i at %i", (requested, expected) => {
+      const run = createRun("VITALITY", { vitality: requested });
+      expect(run.explorer.vitality).toBe(expected);
+      expect(run.explorer.maxVitality).toBe(expected);
+    });
   });
 });
 
-describe("R-25 the Gate stays closed until every Echo is collected (B-36)", () => {
-  it("opens the Gate only on the Move that collects the last Echo", () => {
-    let run = quietRun();
-    let sawPartial = false;
-    while (run.status === "active" && run.echoes.some((echo) => !echo.collected)) {
-      const target = /** @type {{ row: number, col: number }} */ (run.echoes.find((echo) => !echo.collected));
-      const route = pathTo(run, target);
-      expect(route.length, "the route to the next Echo makes progress").toBeGreaterThan(0);
-      for (const direction of route) {
-        run = applyAction(run, { type: "move", direction });
-        const collected = run.echoes.filter((echo) => echo.collected).length;
-        sawPartial ||= collected > 0 && collected < run.echoes.length;
-        expect(run.gate.open).toBe(collected === run.echoes.length);
+describe.each(ENGINES)("$name", ({ createRun, applyAction }) => {
+  describe("R-25 the Gate stays closed until every Echo is collected (B-36)", () => {
+    it("opens the Gate only on the Move that collects the last Echo", () => {
+      let run = quietRun({}, createRun);
+      let sawPartial = false;
+      while (run.status === "active" && run.echoes.some((echo) => !echo.collected)) {
+        const target = /** @type {{ row: number, col: number }} */ (run.echoes.find((echo) => !echo.collected));
+        const route = pathTo(run, target);
+        expect(route.length, "the route to the next Echo makes progress").toBeGreaterThan(0);
+        for (const direction of route) {
+          run = applyAction(run, { type: "move", direction });
+          const collected = run.echoes.filter((echo) => echo.collected).length;
+          sawPartial ||= collected > 0 && collected < run.echoes.length;
+          expect(run.gate.open).toBe(collected === run.echoes.length);
+        }
+        expect(run.echoes.find((echo) => key(echo) === key(target))?.collected, "the route collects its target Echo").toBe(true);
       }
-      expect(run.echoes.find((echo) => key(echo) === key(target))?.collected, "the route collects its target Echo").toBe(true);
-    }
-    expect(sawPartial).toBe(true);
-    expect(run.gate.open).toBe(true);
+      expect(sawPartial).toBe(true);
+      expect(run.gate.open).toBe(true);
+    });
   });
 });
 
-describe("R-28 a terminal Run accepts no Move (B-38)", () => {
-  it.each(["won", "lost"])("returns the same %s Run for every Move", (status) => {
-    const run = /** @type {Run} */ ({ ...quietRun(), status });
-    for (const direction of /** @type {const} */ (["up", "right", "down", "left"])) {
-      expect(applyAction(run, { type: "move", direction })).toBe(run);
-    }
+describe.each(ENGINES)("$name", ({ createRun, applyAction }) => {
+  describe("R-28 a terminal Run accepts no Move (B-38)", () => {
+    it.each(["won", "lost"])("returns the same %s Run for every Move", (status) => {
+      const run = /** @type {Run} */ ({ ...quietRun({}, createRun), status });
+      for (const direction of /** @type {const} */ (["up", "right", "down", "left"])) {
+        expect(applyAction(run, { type: "move", direction })).toBe(run);
+      }
+    });
   });
 });
 
-describe("R-31 a tick with a non-finite deltaMs is a no-op (B-130)", () => {
-  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
-    "ignores a tick of %s",
-    (deltaMs) => {
-      const run = quietRun();
-      const next = applyAction(run, { type: "tick", deltaMs });
-      expect(next.elapsedMs).toBe(0);
-      expect(next).toBe(run);
-    }
-  );
+describe.each(ENGINES)("$name", ({ createRun, applyAction }) => {
+  describe("R-31 a tick with a non-finite deltaMs is a no-op (B-130)", () => {
+    it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+      "ignores a tick of %s",
+      (deltaMs) => {
+        const run = quietRun({}, createRun);
+        const next = applyAction(run, { type: "tick", deltaMs });
+        expect(next.elapsedMs).toBe(0);
+        expect(next).toBe(run);
+      }
+    );
 
-  it("adds a finite tick and floors a negative tick at zero", () => {
-    const run = quietRun();
-    expect(applyAction(run, { type: "tick", deltaMs: 250 }).elapsedMs).toBe(250);
-    expect(applyAction(run, { type: "tick", deltaMs: -5 }).elapsedMs).toBe(0);
+    it("adds a finite tick and floors a negative tick at zero", () => {
+      const run = quietRun({}, createRun);
+      expect(applyAction(run, { type: "tick", deltaMs: 250 }).elapsedMs).toBe(250);
+      expect(applyAction(run, { type: "tick", deltaMs: -5 }).elapsedMs).toBe(0);
+    });
   });
 });
 

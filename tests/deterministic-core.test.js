@@ -1,6 +1,7 @@
 import { globSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { ENGINES } from "./helpers/engine-bindings.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
@@ -46,6 +47,7 @@ function read(relative) {
 describe("the deterministic core", () => {
   it("covers the modules a Run is reproduced from", () => {
     expect(CORE).toContain("src/game/engine-gen1/game-session.js");
+    expect(CORE).toContain("src/game/engine-gen2/game-session.js");
     expect(CORE).toContain("shared/offline-receipt.js");
     // R-04: the server replay belongs to the core, so a clock or entropy read there fails too.
     expect(CORE).toContain("server/run-replay.js");
@@ -139,8 +141,7 @@ describe("createRun", () => {
     expect(() => createRun("")).toThrow("needs a seed");
   });
 
-  it("still builds the same Labyrinth twice from one seed", async () => {
-    const { createRun } = await import("../src/game/engine-gen1/game-session.js");
+  it.each(ENGINES)("still builds the same Labyrinth twice from one seed ($name)", ({ createRun }) => {
     expect(createRun("ECHO-DETERMINISM").labyrinth).toEqual(
       createRun("ECHO-DETERMINISM").labyrinth
     );

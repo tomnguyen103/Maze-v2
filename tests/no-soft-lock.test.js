@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, createRun } from "../src/game/engine-gen1/game-session.js";
+import { createRun } from "../src/game/engine-gen1/game-session.js";
 import { everyReachableTileReachesObjectives } from "../src/game/engine-gen1/helpers.js";
 import {
   getClassicRunRuleset,
@@ -19,6 +19,7 @@ import {
   shippedConfigsBySize,
   sweep
 } from "./sweep/no-soft-lock-helpers.js";
+import { ENGINES } from "./helpers/engine-bindings.js";
 
 /** @typedef {ReturnType<typeof createRun>} TestRun */
 /** @typedef {[row: number, col: number, mask: number, phase: number]} OracleState */
@@ -27,7 +28,7 @@ import {
 // takes the first configuration per size up to 15 cells and one Gate Warden
 // milestone per revision, and plays 1 seed of each.
 // `npm run sweep` runs 300 seeds, every configuration and every size
-// (tests/sweep/no-soft-lock.sweep.test.js). The whole file stays under 30 s.
+// (tests/sweep/no-soft-lock.sweep.test.js). The whole file runs both engines and stays under 60 s.
 const SEEDS_PER_SIZE = 20;
 // The real engine search keeps the Wardens and plays this many seeds per configuration.
 const ENGINE_SEEDS_PER_CONFIG = 1;
@@ -36,16 +37,18 @@ describe("US-01 no trapped Labyrinth", () => {
   const questGroups = shippedConfigsBySize(getQuestRunRuleset);
   const questRevisions = [...new Set(questGroups.map((group) => group.ruleset.revision))];
 
-  it.each(questRevisions)(
-    "US-01.1/US-01.2: every reachable state of %s reaches the Gate with every Echo",
-    (revision) => {
-      const groups = questGroups.filter((group) => group.ruleset.revision === revision);
-      const { traps, runs } = sweep(groups, SEEDS_PER_SIZE);
-      expect(runs).toBe(groups.length * SEEDS_PER_SIZE);
-      expect(traps).toEqual([]);
-    },
-    30_000
-  );
+  describe.each(ENGINES)("$name", (engine) => {
+    it.each(questRevisions)(
+      "US-01.1/US-01.2: every reachable state of %s reaches the Gate with every Echo",
+      (revision) => {
+        const groups = questGroups.filter((group) => group.ruleset.revision === revision);
+        const { traps, runs } = sweep(groups, SEEDS_PER_SIZE, engine);
+        expect(runs).toBe(groups.length * SEEDS_PER_SIZE);
+        expect(traps).toEqual([]);
+      },
+      30_000
+    );
+  });
 
   it(
     "US-01.1/US-01.2: every reachable state of classic-v1 reaches the Gate with every Echo",
@@ -67,30 +70,32 @@ describe("US-01 no trapped Labyrinth", () => {
     expect(questRevisions).toHaveLength(5);
   });
 
-  it("US-01.3: the pinned seed traps under windways-v1 and not under the current ruleset", () => {
-    const seed = "WINDWAY-TRAP-7";
-    const config = getLabyrinthConfig("bright-start", 5);
-    expect(WINDWAYS_V1).not.toBeNull();
-    if (!WINDWAYS_V1) throw new Error("windways-v1 must stay known");
+  describe.each(ENGINES)("$name", ({ createRun, applyAction }) => {
+    it("US-01.3: the pinned seed traps under windways-v1 and not under the current ruleset", () => {
+      const seed = "WINDWAY-TRAP-7";
+      const config = getLabyrinthConfig("bright-start", 5);
+      expect(WINDWAYS_V1).not.toBeNull();
+      if (!WINDWAYS_V1) throw new Error("windways-v1 must stay known");
 
-    const legacy = createRun(seed, { ...config, ruleset: WINDWAYS_V1 });
-    const legacyResult = exploreStates(legacy);
-    expect(legacyResult.trap).toEqual([1, 3, 2, 0]);
+      const legacy = createRun(seed, { ...config, ruleset: WINDWAYS_V1 });
+      const legacyResult = exploreStates(legacy);
+      expect(legacyResult.trap).toEqual([1, 3, 2, 0]);
 
-    // Wardens never change which tiles a Move reaches, so the walk removes them.
-    /** @type {TestRun} */
-    let walked = { ...legacy, wardens: [] };
-    for (const direction of legacyResult.path) {
-      walked = applyAction(walked, {
-        type: "move",
-        direction: /** @type {import("../src/game/engine-gen1/game-session.js").Direction} */ (direction)
-      });
-    }
-    expect(walked.status).toBe("active");
-    expect({ row: walked.explorer.row, col: walked.explorer.col }).toEqual({ row: 1, col: 3 });
+      // Wardens never change which tiles a Move reaches, so the walk removes them.
+      /** @type {TestRun} */
+      let walked = { ...legacy, wardens: [] };
+      for (const direction of legacyResult.path) {
+        walked = applyAction(walked, {
+          type: "move",
+          direction: /** @type {import("../src/game/engine-gen1/game-session.js").Direction} */ (direction)
+        });
+      }
+      expect(walked.status).toBe("active");
+      expect({ row: walked.explorer.row, col: walked.explorer.col }).toEqual({ row: 1, col: 3 });
 
-    const current = createRun(seed, { ...config, ruleset: getQuestRunRuleset(5) });
-    expect(exploreStates(current).trap).toBeNull();
+      const current = createRun(seed, { ...config, ruleset: getQuestRunRuleset(5) });
+      expect(exploreStates(current).trap).toBeNull();
+    });
   });
 });
 
@@ -124,26 +129,30 @@ describe("US-01 sampled engine cross-check", () => {
     ...shippedConfigsBySize(getClassicRunRuleset)
   ];
 
-  it.each([...new Set(revisions.map((group) => group.ruleset.revision))])(
-    "US-01.1: the sampled engine cross-check finds no trapped state in %s",
-    (revision) => {
-      const results = engineSampleConfigs(
-        revisions.filter((item) => item.ruleset.revision === revision)
-      ).map(({ group, configs }) => engineCrossCheck(group, configs, ENGINE_SEEDS_PER_CONFIG));
-      expect(results.flatMap((result) => result.traps)).toEqual([]);
-      // Each revision ships Gate Warden milestones, so the sample reaches the Challenge branch.
-      expect(results.reduce((sum, result) => sum + result.challenges, 0)).toBeGreaterThan(0);
-    },
-    30_000
-  );
+  describe.each(ENGINES)("$name", (engine) => {
+    it.each([...new Set(revisions.map((group) => group.ruleset.revision))])(
+      "US-01.1: the sampled engine cross-check finds no trapped state in %s",
+      (revision) => {
+        const results = engineSampleConfigs(
+          revisions.filter((item) => item.ruleset.revision === revision)
+        ).map(({ group, configs }) => engineCrossCheck(group, configs, ENGINE_SEEDS_PER_CONFIG, engine));
+        expect(results.flatMap((result) => result.traps)).toEqual([]);
+        // Each revision ships Gate Warden milestones, so the sample reaches the Challenge branch.
+        expect(results.reduce((sum, result) => sum + result.challenges, 0)).toBeGreaterThan(0);
+      },
+      30_000
+    );
+  });
 
-  it("US-01.3: applyAction traps the pinned seed under windways-v1", () => {
-    if (!WINDWAYS_V1) throw new Error("windways-v1 must stay known");
-    const run = createRun("WINDWAY-TRAP-7", {
-      ...getLabyrinthConfig("bright-start", 5),
-      ruleset: WINDWAYS_V1
+  describe.each(ENGINES)("$name", (engine) => {
+    it("US-01.3: applyAction traps the pinned seed under windways-v1", () => {
+      if (!WINDWAYS_V1) throw new Error("windways-v1 must stay known");
+      const run = engine.createRun("WINDWAY-TRAP-7", {
+        ...getLabyrinthConfig("bright-start", 5),
+        ruleset: WINDWAYS_V1
+      });
+      expect(engineTrap({ ...run, wardens: [] }, engine).trap).not.toBeNull();
     });
-    expect(engineTrap({ ...run, wardens: [] }).trap).not.toBeNull();
   });
 
   it("US-01.2: windways-v2 places two Windways on every shipped Developing Labyrinth", () => {

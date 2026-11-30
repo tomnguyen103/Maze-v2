@@ -881,7 +881,8 @@ tests/design-tokens.test.js > shared base styles keeps every header opaque with 
 tests/design-tokens.test.js > shared base styles sets body text to 16px (I6)
 tests/deterministic-core.test.js > compareKeys is a total order that does not depend on the runtime's locale
 tests/deterministic-core.test.js > createRun refuses a seed that normalizes to nothing instead of inventing one
-tests/deterministic-core.test.js > createRun still builds the same Labyrinth twice from one seed
+tests/deterministic-core.test.js > createRun still builds the same Labyrinth twice from one seed ('generation 1')
+tests/deterministic-core.test.js > createRun still builds the same Labyrinth twice from one seed ('generation 2')
 tests/deterministic-core.test.js > replay boundaries rejects an unusable seed on the device-local replay too
 tests/deterministic-core.test.js > replay boundaries rejects an unusable seed through the replay error class, not a bare Error
 tests/deterministic-core.test.js > the deterministic core covers the modules a Run is reproduced from
@@ -919,9 +920,29 @@ tests/echo-postcard.test.js > Echo Postcard contract ignores unrelated query dat
 tests/echo-postcard.test.js > Echo Postcard contract keeps only the invitation contract and never exposes personal or replay fields
 tests/echo-postcard.test.js > Echo Postcard contract rejects invalid values when creating a Postcard
 tests/echo-postcard.test.js > Echo Postcard contract returns null for missing or mismatched Postcard fields
-tests/engine-gen2.test.js > E0d1 engine generation 2 E0d1 generation 2 is a byte-equal copy of generation 1
-tests/engine-gen2.test.js > E0d1 engine generation 2 E0d1 generation 2 replays each golden log to the equal state hash
 tests/engine-gen2.test.js > E0d1 engine generation 2 E0d1 no generation 2 file imports a generation 1 file
+tests/engine-gen2.test.js > E0d1 engine generation 2 E0d2 generation 2 with the parity row replays each golden log to the equal state hash
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 R-32 huntDistance sets how near a Warden hunts
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 keeps only the known rules fields
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 no generation 2 engine file branches on a revision
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 places the twist the row names, not the twist the revision implies
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a Windway acceptor inside an array
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a fractional count
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a fractional hunt distance
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a hunt distance as a boolean
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a hunt distance as a string
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a missing or malformed ruleset identity
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a missing row
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a missing twistCounts
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a negative count
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a non-object row
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a twist inside an array
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a zero Tide Door count
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a zero Windway count
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a zero hunt distance
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses an unknown Windway acceptor
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses an unknown twist
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 stores the rules row on the Run and keeps it through Restart
 tests/engine-handle.test.js > engine handle E0d1 calls the generation 2 importer when the map gives 2 for a revision
 tests/engine-handle.test.js > engine handle E0d1 keeps the latest call's engine when an older import settles last
 tests/engine-handle.test.js > engine handle E0d1 loads the engine of the latest call when a Run switches generation and back
@@ -1033,6 +1054,14 @@ tests/funnel-triggers.test.js > Funnel Count migration 0033 US-08.3 turns a coun
 tests/funnel-triggers.test.js > Funnel Count migration 0033 US-09.1 lets the runtime read the counts and call only the visit counter
 tests/funnel-triggers.test.js > Funnel Count migration 0033 US-09.2 accepts every Campaign Code and rejects a free-text value
 tests/funnel-triggers.test.js > Funnel Count migration 0033 US-09.2 stores only a day, a step, a Campaign Code, a Billing Mode and a count
+tests/game-session.test.js > GameSession 'generation 1' creates the same run from the same seed
+tests/game-session.test.js > GameSession 'generation 1' ends the Run after a one-vitality Explorer answers incorrectly
+tests/game-session.test.js > GameSession 'generation 1' ends the Run with the milestone Gate still sealed after final Vitality
+tests/game-session.test.js > GameSession 'generation 1' keeps every protected objective mutually reachable through Windways
+tests/game-session.test.js > GameSession 'generation 2' creates the same run from the same seed
+tests/game-session.test.js > GameSession 'generation 2' ends the Run after a one-vitality Explorer answers incorrectly
+tests/game-session.test.js > GameSession 'generation 2' ends the Run with the milestone Gate still sealed after final Vitality
+tests/game-session.test.js > GameSession 'generation 2' keeps every protected objective mutually reachable through Windways
 tests/game-session.test.js > GameSession announces that the milestone Gate is open but sealed after the final Echo
 tests/game-session.test.js > GameSession applies Echo Hush only to the Echo-collecting action
 tests/game-session.test.js > GameSession charges Vitality for later Question Skips
@@ -1040,20 +1069,16 @@ tests/game-session.test.js > GameSession creates both Signal Bells across a 48-s
 tests/game-session.test.js > GameSession creates both Tide Doors across a 48-seed Region 4 sample
 tests/game-session.test.js > GameSession creates different labyrinths from distinct known seeds
 tests/game-session.test.js > GameSession creates one Echo Bridge per Echo across a 48-seed Region 3 sample
-tests/game-session.test.js > GameSession creates the same run from the same seed
 tests/game-session.test.js > GameSession creates two deterministic visible Tide Doors without changing the sealed base maze
 tests/game-session.test.js > GameSession crosses an open Echo Bridge in one Move and blocks its sealed form
 tests/game-session.test.js > GameSession crosses an open Tide Door, resolves Wardens in that phase, then seals every Door
 tests/game-session.test.js > GameSession defeats the encountered Warden after a correct answer
-tests/game-session.test.js > GameSession ends the Run after a one-vitality Explorer answers incorrectly
-tests/game-session.test.js > GameSession ends the Run with the milestone Gate still sealed after final Vitality
 tests/game-session.test.js > GameSession freezes elapsed time while paused
 tests/game-session.test.js > GameSession grants one free Question Skip per Labyrinth
 tests/game-session.test.js > GameSession keeps Tide Door phase fixed throughout a Question exchange
 tests/game-session.test.js > GameSession keeps a Patrol Warden off a reserved Echo tile
 tests/game-session.test.js > GameSession keeps a Patrol Warden off the reserved Gate tile
 tests/game-session.test.js > GameSession keeps a blocked revealed Warden stationary instead of moving it away from the Bell
-tests/game-session.test.js > GameSession keeps every protected objective mutually reachable through Windways
 tests/game-session.test.js > GameSession keeps one immutable ruleset identity through Run restart
 tests/game-session.test.js > GameSession keeps previously revealed Fog visible after normal movement
 tests/game-session.test.js > GameSession keeps the Gate locked until every Echo is recovered
@@ -1573,22 +1598,35 @@ tests/moved-lines.test.js > moved-line check US-03.2 rejects a base that starts 
 tests/moved-lines.test.js > moved-line check US-03.2 skips the file headers of a second file
 tests/moved-lines.test.js > moved-line check US-03.3 fails on a changed binary file under src/
 tests/moved-lines.test.js > moved-line check US-03.3 reads a quoted header of a src/ path
+tests/no-soft-lock.test.js > US-01 no trapped Labyrinth 'generation 1' US-01.1/US-01.2: every reachable state of echo-bridges-v1 reaches the Gate with every Echo
+tests/no-soft-lock.test.js > US-01 no trapped Labyrinth 'generation 1' US-01.1/US-01.2: every reachable state of echo-hush-v1 reaches the Gate with every Echo
+tests/no-soft-lock.test.js > US-01 no trapped Labyrinth 'generation 1' US-01.1/US-01.2: every reachable state of tide-doors-v1 reaches the Gate with every Echo
+tests/no-soft-lock.test.js > US-01 no trapped Labyrinth 'generation 1' US-01.1/US-01.2: every reachable state of warden-bells-v1 reaches the Gate with every Echo
+tests/no-soft-lock.test.js > US-01 no trapped Labyrinth 'generation 1' US-01.1/US-01.2: every reachable state of windways-v2 reaches the Gate with every Echo
+tests/no-soft-lock.test.js > US-01 no trapped Labyrinth 'generation 1' US-01.3: the pinned seed traps under windways-v1 and not under the current ruleset
+tests/no-soft-lock.test.js > US-01 no trapped Labyrinth 'generation 2' US-01.1/US-01.2: every reachable state of echo-bridges-v1 reaches the Gate with every Echo
+tests/no-soft-lock.test.js > US-01 no trapped Labyrinth 'generation 2' US-01.1/US-01.2: every reachable state of echo-hush-v1 reaches the Gate with every Echo
+tests/no-soft-lock.test.js > US-01 no trapped Labyrinth 'generation 2' US-01.1/US-01.2: every reachable state of tide-doors-v1 reaches the Gate with every Echo
+tests/no-soft-lock.test.js > US-01 no trapped Labyrinth 'generation 2' US-01.1/US-01.2: every reachable state of warden-bells-v1 reaches the Gate with every Echo
+tests/no-soft-lock.test.js > US-01 no trapped Labyrinth 'generation 2' US-01.1/US-01.2: every reachable state of windways-v2 reaches the Gate with every Echo
+tests/no-soft-lock.test.js > US-01 no trapped Labyrinth 'generation 2' US-01.3: the pinned seed traps under windways-v1 and not under the current ruleset
 tests/no-soft-lock.test.js > US-01 no trapped Labyrinth US-01.1/US-01.2: every reachable state of classic-v1 reaches the Gate with every Echo
-tests/no-soft-lock.test.js > US-01 no trapped Labyrinth US-01.1/US-01.2: every reachable state of echo-bridges-v1 reaches the Gate with every Echo
-tests/no-soft-lock.test.js > US-01 no trapped Labyrinth US-01.1/US-01.2: every reachable state of echo-hush-v1 reaches the Gate with every Echo
-tests/no-soft-lock.test.js > US-01 no trapped Labyrinth US-01.1/US-01.2: every reachable state of tide-doors-v1 reaches the Gate with every Echo
-tests/no-soft-lock.test.js > US-01 no trapped Labyrinth US-01.1/US-01.2: every reachable state of warden-bells-v1 reaches the Gate with every Echo
-tests/no-soft-lock.test.js > US-01 no trapped Labyrinth US-01.1/US-01.2: every reachable state of windways-v2 reaches the Gate with every Echo
 tests/no-soft-lock.test.js > US-01 no trapped Labyrinth US-01.2: the sweep covers every Atlas Region at its shipped sizes
-tests/no-soft-lock.test.js > US-01 no trapped Labyrinth US-01.3: the pinned seed traps under windways-v1 and not under the current ruleset
-tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.1: the sampled engine cross-check finds no trapped state in classic-v1
-tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.1: the sampled engine cross-check finds no trapped state in echo-bridges-v1
-tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.1: the sampled engine cross-check finds no trapped state in echo-hush-v1
-tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.1: the sampled engine cross-check finds no trapped state in tide-doors-v1
-tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.1: the sampled engine cross-check finds no trapped state in warden-bells-v1
-tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.1: the sampled engine cross-check finds no trapped state in windways-v2
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check 'generation 1' US-01.1: the sampled engine cross-check finds no trapped state in classic-v1
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check 'generation 1' US-01.1: the sampled engine cross-check finds no trapped state in echo-bridges-v1
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check 'generation 1' US-01.1: the sampled engine cross-check finds no trapped state in echo-hush-v1
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check 'generation 1' US-01.1: the sampled engine cross-check finds no trapped state in tide-doors-v1
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check 'generation 1' US-01.1: the sampled engine cross-check finds no trapped state in warden-bells-v1
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check 'generation 1' US-01.1: the sampled engine cross-check finds no trapped state in windways-v2
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check 'generation 1' US-01.3: applyAction traps the pinned seed under windways-v1
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check 'generation 2' US-01.1: the sampled engine cross-check finds no trapped state in classic-v1
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check 'generation 2' US-01.1: the sampled engine cross-check finds no trapped state in echo-bridges-v1
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check 'generation 2' US-01.1: the sampled engine cross-check finds no trapped state in echo-hush-v1
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check 'generation 2' US-01.1: the sampled engine cross-check finds no trapped state in tide-doors-v1
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check 'generation 2' US-01.1: the sampled engine cross-check finds no trapped state in warden-bells-v1
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check 'generation 2' US-01.1: the sampled engine cross-check finds no trapped state in windways-v2
+tests/no-soft-lock.test.js > US-01 sampled engine cross-check 'generation 2' US-01.3: applyAction traps the pinned seed under windways-v1
 tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.2: windways-v2 places two Windways on every shipped Developing Labyrinth
-tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.3: applyAction traps the pinned seed under windways-v1
 tests/no-soft-lock.test.js > US-01 shortcut placement check US-01.1: accepts the Labyrinth when no crossing leads into the pocket
 tests/no-soft-lock.test.js > US-01 shortcut placement check US-01.1: rejects a crossing whose far side has no base-graph path to the Gate
 tests/offline-asset-sync.test.js > offline asset sync US-01.6 builds a valid public package whose version follows the file list
@@ -2314,6 +2352,28 @@ tests/request-log.test.js > request id keeps a valid inbound x-request-id
 tests/request-log.test.js > request id replaces an invalid inbound id instead of trusting it
 tests/request-log.test.js > request logging middleware echoes the request id and logs one line with route, status, duration
 tests/request-log.test.js > request logging middleware logs exactly one line per request even if finish fires twice
+tests/restriction-guards.test.js > 'generation 1' R-19 start Vitality clamp (B-125) starts a Run with Vitality 0 at 1
+tests/restriction-guards.test.js > 'generation 1' R-19 start Vitality clamp (B-125) starts a Run with Vitality 1 at 1
+tests/restriction-guards.test.js > 'generation 1' R-19 start Vitality clamp (B-125) starts a Run with Vitality 10 at 9
+tests/restriction-guards.test.js > 'generation 1' R-19 start Vitality clamp (B-125) starts a Run with Vitality 9 at 9
+tests/restriction-guards.test.js > 'generation 1' R-25 the Gate stays closed until every Echo is collected (B-36) opens the Gate only on the Move that collects the last Echo
+tests/restriction-guards.test.js > 'generation 1' R-28 a terminal Run accepts no Move (B-38) returns the same lost Run for every Move
+tests/restriction-guards.test.js > 'generation 1' R-28 a terminal Run accepts no Move (B-38) returns the same won Run for every Move
+tests/restriction-guards.test.js > 'generation 1' R-31 a tick with a non-finite deltaMs is a no-op (B-130) adds a finite tick and floors a negative tick at zero
+tests/restriction-guards.test.js > 'generation 1' R-31 a tick with a non-finite deltaMs is a no-op (B-130) ignores a tick of -Infinity
+tests/restriction-guards.test.js > 'generation 1' R-31 a tick with a non-finite deltaMs is a no-op (B-130) ignores a tick of Infinity
+tests/restriction-guards.test.js > 'generation 1' R-31 a tick with a non-finite deltaMs is a no-op (B-130) ignores a tick of NaN
+tests/restriction-guards.test.js > 'generation 2' R-19 start Vitality clamp (B-125) starts a Run with Vitality 0 at 1
+tests/restriction-guards.test.js > 'generation 2' R-19 start Vitality clamp (B-125) starts a Run with Vitality 1 at 1
+tests/restriction-guards.test.js > 'generation 2' R-19 start Vitality clamp (B-125) starts a Run with Vitality 10 at 9
+tests/restriction-guards.test.js > 'generation 2' R-19 start Vitality clamp (B-125) starts a Run with Vitality 9 at 9
+tests/restriction-guards.test.js > 'generation 2' R-25 the Gate stays closed until every Echo is collected (B-36) opens the Gate only on the Move that collects the last Echo
+tests/restriction-guards.test.js > 'generation 2' R-28 a terminal Run accepts no Move (B-38) returns the same lost Run for every Move
+tests/restriction-guards.test.js > 'generation 2' R-28 a terminal Run accepts no Move (B-38) returns the same won Run for every Move
+tests/restriction-guards.test.js > 'generation 2' R-31 a tick with a non-finite deltaMs is a no-op (B-130) adds a finite tick and floors a negative tick at zero
+tests/restriction-guards.test.js > 'generation 2' R-31 a tick with a non-finite deltaMs is a no-op (B-130) ignores a tick of -Infinity
+tests/restriction-guards.test.js > 'generation 2' R-31 a tick with a non-finite deltaMs is a no-op (B-130) ignores a tick of Infinity
+tests/restriction-guards.test.js > 'generation 2' R-31 a tick with a non-finite deltaMs is a no-op (B-130) ignores a tick of NaN
 tests/restriction-guards.test.js > B-131 an answer is correct only for a non-empty string answerId equal to the Question's baseline checks: answerId "b" is wrong
 tests/restriction-guards.test.js > B-131 an answer is correct only for a non-empty string answerId equal to the Question's baseline checks: answerId 7 is wrong
 tests/restriction-guards.test.js > B-131 an answer is correct only for a non-empty string answerId equal to the Question's baseline checks: answerId null is wrong
@@ -2344,10 +2404,6 @@ tests/restriction-guards.test.js > R-13 the server rejects a bad version 2 log w
 tests/restriction-guards.test.js > R-13 the server rejects a bad version 2 log with its exact reason (B-123, B-136) rejects time that advances during a Warden Challenge
 tests/restriction-guards.test.js > R-17 generation 1 Warden spawn minimum (B-124) spawns every Warden at least floor(0.6 x size) steps from the start on a 15 board
 tests/restriction-guards.test.js > R-17 generation 1 Warden spawn minimum (B-124) spawns every Warden at least floor(0.6 x size) steps from the start on a 21 board
-tests/restriction-guards.test.js > R-19 start Vitality clamp (B-125) starts a Run with Vitality 0 at 1
-tests/restriction-guards.test.js > R-19 start Vitality clamp (B-125) starts a Run with Vitality 1 at 1
-tests/restriction-guards.test.js > R-19 start Vitality clamp (B-125) starts a Run with Vitality 10 at 9
-tests/restriction-guards.test.js > R-19 start Vitality clamp (B-125) starts a Run with Vitality 9 at 9
 tests/restriction-guards.test.js > R-23 device-local replay guards (B-33) builds the timeline of the golden log
 tests/restriction-guards.test.js > R-23 device-local replay guards (B-33) rejects a defeat that keeps Vitality
 tests/restriction-guards.test.js > R-23 device-local replay guards (B-33) rejects a log that stops before the terminal state
@@ -2355,13 +2411,6 @@ tests/restriction-guards.test.js > R-23 device-local replay guards (B-33) reject
 tests/restriction-guards.test.js > R-23 device-local replay guards (B-33) rejects a time advance after the terminal state with the terminal message
 tests/restriction-guards.test.js > R-23 device-local replay guards (B-33) rejects an action after the terminal state
 tests/restriction-guards.test.js > R-23 device-local replay guards (B-33) rejects an impossible action
-tests/restriction-guards.test.js > R-25 the Gate stays closed until every Echo is collected (B-36) opens the Gate only on the Move that collects the last Echo
-tests/restriction-guards.test.js > R-28 a terminal Run accepts no Move (B-38) returns the same lost Run for every Move
-tests/restriction-guards.test.js > R-28 a terminal Run accepts no Move (B-38) returns the same won Run for every Move
-tests/restriction-guards.test.js > R-31 a tick with a non-finite deltaMs is a no-op (B-130) adds a finite tick and floors a negative tick at zero
-tests/restriction-guards.test.js > R-31 a tick with a non-finite deltaMs is a no-op (B-130) ignores a tick of -Infinity
-tests/restriction-guards.test.js > R-31 a tick with a non-finite deltaMs is a no-op (B-130) ignores a tick of Infinity
-tests/restriction-guards.test.js > R-31 a tick with a non-finite deltaMs is a no-op (B-130) ignores a tick of NaN
 tests/restriction-guards.test.js > createRun option validation accepts absent options and keeps the range clamps
 tests/restriction-guards.test.js > createRun option validation rejects a echoCount that is not a finite number
 tests/restriction-guards.test.js > createRun option validation rejects a gateWarden that is not a boolean
@@ -2648,7 +2697,8 @@ tests/trail-compass.test.js > Trail Compass parity with the board says the new T
 tests/trail-compass.test.js > Trail Compass parity with the board speaks compass words for engine move directions (A-36)
 tests/trail-compass.test.js > Trail Compass parity with the board states the Gate by the Echo lock before the Gate Warden seal (A-16, B-62)
 tests/trail-compass.test.js > Trail Compass parity with the board uses the Grid reference for the place (B-59)
-tests/twist-generation-golden.test.js > US-01.4 replay exactness for known revisions keeps the Labyrinth and Twist placement of every known revision and Classic Rules
+tests/twist-generation-golden.test.js > US-01.4 replay exactness for known revisions keeps the Labyrinth and Twist placement of every known revision and Classic Rules ('generation 1')
+tests/twist-generation-golden.test.js > US-01.4 replay exactness for known revisions keeps the Labyrinth and Twist placement of every known revision and Classic Rules ('generation 2')
 tests/unit-economics.test.js > Unit economics US-11.1 gives a Contribution of 434 cents for the reference purchase
 tests/unit-economics.test.js > Unit economics US-11.2 rounds break-even up to the next whole purchase
 tests/unit-economics.test.js > Unit economics US-11.3 gives no break-even when a purchase contributes nothing

@@ -3,6 +3,7 @@ import { applyAction, createRun } from "../src/game/engine-gen1/game-session.js"
 import { getQuestRunRuleset } from "../src/game/run-ruleset.js";
 import { getLabyrinthConfig } from "../src/questions/quest-levels.js";
 import { stressRegion } from "./sweep/region-stress-helpers.js";
+import { ENGINES } from "./helpers/engine-bindings.js";
 
 // Gate sample of the Region stress loops: 48 seeds cover every level and
 // Labyrinth pairing four times. `npm run sweep` runs 2,000 seeds
@@ -172,32 +173,34 @@ describe("GameSession", () => {
     ).toThrow("Run ruleset identity is invalid.");
   });
 
-  it("creates the same run from the same seed", () => {
-    const first = createRun("EMBER-17");
-    const second = createRun("EMBER-17");
-    const fingerprint = first.labyrinth.map((row) => row.join("")).join("/");
+  describe.each(ENGINES)("$name", ({ createRun }) => {
+    it("creates the same run from the same seed", () => {
+      const first = createRun("EMBER-17");
+      const second = createRun("EMBER-17");
+      const fingerprint = first.labyrinth.map((row) => row.join("")).join("/");
 
-    expect(first.labyrinth).toEqual(second.labyrinth);
-    expect(first.explorer).toEqual(second.explorer);
-    expect(first.echoes).toEqual(second.echoes);
-    expect(first.gate).toEqual(second.gate);
-    expect(first.wardens).toEqual(second.wardens);
-    expect(fingerprint).toBe(
-      "000000000000000/011111110111110/000100010100010/011111010111010/010101010001010/010101011111010/010101000000010/010101110111110/010100010100000/010111110101110/010100000100010/010101110101110/010101010101010/011111011111010/000000000000000"
-    );
-    expect(first.gate).toEqual({ row: 9, col: 11, open: false });
-    expect(first.echoes).toEqual([
-      { row: 13, col: 5, collected: false },
-      { row: 13, col: 1, collected: false },
-      { row: 7, col: 7, collected: false }
-    ]);
-    expect(first.wardens).toEqual([
-      { row: 5, col: 8, id: 0, mode: "patrol" },
-      { row: 11, col: 7, id: 1, mode: "patrol" }
-    ]);
-    expect(first.lastDirection).toBeNull();
-    expect(first.score).toBe(0);
-    expect(first.wardensDefeated).toBe(0);
+      expect(first.labyrinth).toEqual(second.labyrinth);
+      expect(first.explorer).toEqual(second.explorer);
+      expect(first.echoes).toEqual(second.echoes);
+      expect(first.gate).toEqual(second.gate);
+      expect(first.wardens).toEqual(second.wardens);
+      expect(fingerprint).toBe(
+        "000000000000000/011111110111110/000100010100010/011111010111010/010101010001010/010101011111010/010101000000010/010101110111110/010100010100000/010111110101110/010100000100010/010101110101110/010101010101010/011111011111010/000000000000000"
+      );
+      expect(first.gate).toEqual({ row: 9, col: 11, open: false });
+      expect(first.echoes).toEqual([
+        { row: 13, col: 5, collected: false },
+        { row: 13, col: 1, collected: false },
+        { row: 7, col: 7, collected: false }
+      ]);
+      expect(first.wardens).toEqual([
+        { row: 5, col: 8, id: 0, mode: "patrol" },
+        { row: 11, col: 7, id: 1, mode: "patrol" }
+      ]);
+      expect(first.lastDirection).toBeNull();
+      expect(first.score).toBe(0);
+      expect(first.wardensDefeated).toBe(0);
+    });
   });
 
   it("creates different labyrinths from distinct known seeds", () => {
@@ -247,28 +250,30 @@ describe("GameSession", () => {
     expect(createRun("WINDWAYS-05").windways).toEqual([]);
   });
 
-  it("keeps every protected objective mutually reachable through Windways", () => {
-    for (const seed of ["WIND-TRAIL-5", "WINDWAYS-05", "WIND-REPLAY-5"]) {
-      const run = createRun(seed, {
-        ...getLabyrinthConfig("trail-scout", 5),
-        ruleset: getQuestRunRuleset(5)
-      });
-      const protectedPositions = [
-        run.explorer,
-        run.gate,
-        ...run.echoes,
-        ...run.wardens
-      ];
+  describe.each(ENGINES)("$name", ({ createRun }) => {
+    it("keeps every protected objective mutually reachable through Windways", () => {
+      for (const seed of ["WIND-TRAIL-5", "WINDWAYS-05", "WIND-REPLAY-5"]) {
+        const run = createRun(seed, {
+          ...getLabyrinthConfig("trail-scout", 5),
+          ruleset: getQuestRunRuleset(5)
+        });
+        const protectedPositions = [
+          run.explorer,
+          run.gate,
+          ...run.echoes,
+          ...run.wardens
+        ];
 
-      for (const start of protectedPositions) {
-        for (const goal of protectedPositions) {
-          expect(
-            canReachWithWindways(run, start, goal),
-            `${seed}: ${tileKey(start)} cannot reach ${tileKey(goal)}`
-          ).toBe(true);
+        for (const start of protectedPositions) {
+          for (const goal of protectedPositions) {
+            expect(
+              canReachWithWindways(run, start, goal),
+              `${seed}: ${tileKey(start)} cannot reach ${tileKey(goal)}`
+            ).toBe(true);
+          }
         }
       }
-    }
+    });
   });
 
   it("pairs every Region 3 Echo with one deterministic sealed Bridge", () => {
@@ -1417,35 +1422,37 @@ describe("GameSession", () => {
     expect(skipped.gate.sealed).toBe(true);
   });
 
-  it("ends the Run with the milestone Gate still sealed after final Vitality", () => {
-    const run = createRun("GATE-LAST-LIGHT-4", {
-      echoCount: 0,
-      gateWarden: true,
-      vitality: 1,
-      wardenCount: 1
-    });
-    const challenged = {
-      ...run,
-      status: /** @type {const} */ ("challenge"),
-      challenge: {
-        kind: /** @type {const} */ ("gate-warden"),
-        wardenId: run.gateWarden?.id ?? -1,
-        question: QUESTION,
-        attempt: 0,
-        feedback: null,
-        hintRevealed: false
-      }
-    };
+  describe.each(ENGINES)("$name", ({ createRun, applyAction }) => {
+    it("ends the Run with the milestone Gate still sealed after final Vitality", () => {
+      const run = createRun("GATE-LAST-LIGHT-4", {
+        echoCount: 0,
+        gateWarden: true,
+        vitality: 1,
+        wardenCount: 1
+      });
+      const challenged = {
+        ...run,
+        status: /** @type {const} */ ("challenge"),
+        challenge: {
+          kind: /** @type {const} */ ("gate-warden"),
+          wardenId: run.gateWarden?.id ?? -1,
+          question: QUESTION,
+          attempt: 0,
+          feedback: null,
+          hintRevealed: false
+        }
+      };
 
-    const lost = applyAction(challenged, {
-      type: "answer-question",
-      answerId: "a"
-    });
+      const lost = applyAction(challenged, {
+        type: "answer-question",
+        answerId: "a"
+      });
 
-    expect(lost.status).toBe("lost");
-    expect(lost.explorer.vitality).toBe(0);
-    expect(lost.gate.sealed).toBe(true);
-    expect(lost.gateWarden?.defeated).toBe(false);
+      expect(lost.status).toBe("lost");
+      expect(lost.explorer.vitality).toBe(0);
+      expect(lost.gate.sealed).toBe(true);
+      expect(lost.gateWarden?.defeated).toBe(false);
+    });
   });
 
   it("freezes elapsed time while paused", () => {
@@ -1642,44 +1649,46 @@ describe("GameSession", () => {
     }
   });
 
-  it("ends the Run after a one-vitality Explorer answers incorrectly", () => {
-    const run = createRun("LAST-LIGHT-27", {
-      vitality: 1,
-      wardenCount: 1
-    });
-    const warden = run.wardens[0];
-    const approach = openNeighbors(run, warden)[0];
-    const staged = {
-      ...run,
-      explorer: {
-        ...run.explorer,
-        row: warden.row + approach.row,
-        col: warden.col + approach.col
+  describe.each(ENGINES)("$name", ({ createRun, applyAction }) => {
+    it("ends the Run after a one-vitality Explorer answers incorrectly", () => {
+      const run = createRun("LAST-LIGHT-27", {
+        vitality: 1,
+        wardenCount: 1
+      });
+      const warden = run.wardens[0];
+      const approach = openNeighbors(run, warden)[0];
+      const staged = {
+        ...run,
+        explorer: {
+          ...run.explorer,
+          row: warden.row + approach.row,
+          col: warden.col + approach.col
+        }
+      };
+      const direction = MOVES.find(
+        (move) => move.row === -approach.row && move.col === -approach.col
+      );
+      if (!direction) {
+        throw new Error("Expected an approach direction toward the Warden");
       }
-    };
-    const direction = MOVES.find(
-      (move) => move.row === -approach.row && move.col === -approach.col
-    );
-    if (!direction) {
-      throw new Error("Expected an approach direction toward the Warden");
-    }
 
-    let challenged = applyAction(staged, {
-      type: "move",
-      direction: direction.name
-    });
-    challenged = applyAction(challenged, {
-      type: "provide-question",
-      question: QUESTION
-    });
-    const lost = applyAction(challenged, {
-      type: "answer-question",
-      answerId: "a"
-    });
+      let challenged = applyAction(staged, {
+        type: "move",
+        direction: direction.name
+      });
+      challenged = applyAction(challenged, {
+        type: "provide-question",
+        question: QUESTION
+      });
+      const lost = applyAction(challenged, {
+        type: "answer-question",
+        answerId: "a"
+      });
 
-    expect(lost.explorer.vitality).toBe(0);
-    expect(lost.status).toBe("lost");
-    expect(lost.event.type).toBe("defeated");
+      expect(lost.explorer.vitality).toBe(0);
+      expect(lost.status).toBe("lost");
+      expect(lost.event.type).toBe("defeated");
+    });
   });
 
   it("reveals one free Hint without changing the Question or Vitality", () => {
