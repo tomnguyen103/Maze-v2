@@ -415,11 +415,12 @@ export function createPlayerApiHandler({
       }
       const body = await readJsonBody(request, RUN_REPLAY_LIMITS.maxOfflineBytes);
       // Accept runs before any normalizer or write: a successor must not reach the CHECK.
-      const verdict = await acceptsRevision(
-        String(body?.rulesetRevision),
-        String(body?.atlasRegionId),
-        revisionGate
-      );
+      // A non-string field skips the gate; the validator answers it with 400.
+      const verdict =
+        typeof body?.rulesetRevision === "string" &&
+        typeof body.atlasRegionId === "string"
+          ? await acceptsRevision(body.rulesetRevision, body.atlasRegionId, revisionGate)
+          : "accept";
       if (verdict === "refuse") {
         throw new ScoreRefusal(
           400,

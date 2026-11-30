@@ -346,6 +346,8 @@ export function createLevelPickerShell(deps) {
     recordQuestId
   ) {
     await applyDeferredCloudQuest();
+    // A new Run reads the current Offer before it admits its revision.
+    await readRunAccessConfig();
     const questProgress = getQuestProgress();
     const { ruleset } = admitNewRunRuleset(
       normalizeRunRuleset(rulesetIdentity, labyrinthNumber),

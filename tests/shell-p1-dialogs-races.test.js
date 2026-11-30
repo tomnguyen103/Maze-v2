@@ -387,6 +387,10 @@ describe("P1b challenge stability & fetch recovery (B-27, B-100)", () => {
     });
 
     const loadPromise = loadChallengeQuestion();
+    // The question loop loads as a lazy chunk, so the fetch starts one hop later.
+    await vi.waitFor(() => {
+      expect(abortSignals).toBeGreaterThan(0);
+    });
     await vi.advanceTimersByTimeAsync(10_000);
     await loadPromise;
 

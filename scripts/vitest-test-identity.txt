@@ -1672,9 +1672,6 @@ tests/offline-asset-sync.test.js > offline asset sync US-01.6 fails when the bui
 tests/offline-asset-sync.test.js > offline asset sync US-01.6 fails when the bundle budget has no Run start row
 tests/offline-asset-sync.test.js > offline asset sync US-01.6 lists the page URLs, the lazy engine chunk, the offline entry modules, and the lazy Run start chunks with their imports, styles, and fonts
 tests/offline-asset-sync.test.js > offline asset sync US-01.6 names every required URL a configured package leaves out
-tests/offline-cloud-outcome.test.js > Offline replay Accept gate goes on to the normalizer when Accept is on
-tests/offline-cloud-outcome.test.js > Offline replay Accept gate refuses a successor while Accept is off, before any write
-tests/offline-cloud-outcome.test.js > Offline replay Accept gate retries a successor while Accept is unknown, before any write
 tests/offline-cloud-outcome.test.js > Offline replay cloud boundary applies the compact Journal summary idempotently
 tests/offline-cloud-outcome.test.js > Offline replay cloud boundary does not advance a different Quest at the same Labyrinth
 tests/offline-cloud-outcome.test.js > Offline replay cloud boundary does not write a score or Quest boundary for a replayed loss

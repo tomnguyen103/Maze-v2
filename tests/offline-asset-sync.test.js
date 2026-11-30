@@ -47,6 +47,10 @@ const manifest = {
   "src/game/shell/run-records-view.js": { file: "assets/run-records-view-a.js" },
   "src/game/shell/run-records-view.js?retry=1": { file: "assets/run-records-view-r.js" },
   "src/game/shell/run-finish-shell.js": { file: "assets/run-finish-shell-a.js" },
+  "src/game/shell/challenge-question-loop.js": { file: "assets/challenge-question-loop-a.js" },
+  "src/game/shell/challenge-question-loop.js?retry=1": { file: "assets/challenge-question-loop-r.js" },
+  "src/game/shell/challenge-echo-lens.js": { file: "assets/challenge-echo-lens-a.js" },
+  "src/game/shell/challenge-echo-lens.js?retry=1": { file: "assets/challenge-echo-lens-r.js" },
   "src/player/quest-continuity-controller.js": { file: "assets/quest-continuity-controller-a.js" },
   "src/player/quest-continuity-controller.js?retry=new-quest": {
     file: "assets/quest-continuity-controller-n.js"
@@ -68,6 +72,10 @@ describe("offline asset sync", () => {
       "/play",
       "/assets/active-run-recovery-a.js",
       "/assets/board-art-a.js",
+      "/assets/challenge-echo-lens-a.js",
+      "/assets/challenge-echo-lens-r.js",
+      "/assets/challenge-question-loop-a.js",
+      "/assets/challenge-question-loop-r.js",
       "/assets/chewy-a.woff",
       "/assets/chewy-a.woff2",
       "/assets/daily-shell-a.js",

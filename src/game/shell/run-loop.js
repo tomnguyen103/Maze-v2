@@ -327,17 +327,16 @@ async function startSharedRun(
   runId,
   rulesetIdentity
 ) {
+  // A new Run reads the current Offer before it admits its revision.
+  await readRunAccessConfig();
   const active = shellState.activeRunLocator;
-  const canRecover =
-    typeof runId === "string" &&
-    active?.version !== 1 &&
-    active?.pending === false &&
-    active.runId === runId;
+  // Only the player's own stored Run ID marks a resume.
+  const own = typeof runId === "string" && active?.runId === runId;
+  const canRecover = own && active.version !== 1 && active.pending === false;
   const { ruleset, adjusted } = admitNewRunRuleset(
     normalizeRunRuleset(rulesetIdentity, labyrinthNumber),
     labyrinthNumber,
-    // Only the player's own stored Run ID marks a resume.
-    active?.runId === runId ? runId : undefined
+    own ? runId : undefined
   );
   showAdjustedNotice ||= adjusted;
   const locator = {
@@ -355,8 +354,7 @@ async function startSharedRun(
   };
   // A share link without the player's own run ID keeps its legacy revision.
   const ownRun =
-    typeof runId === "string" &&
-    active?.runId === runId &&
+    own &&
     active.seed === seed &&
     active.levelId === levelId &&
     active.labyrinthNumber === labyrinthNumber;

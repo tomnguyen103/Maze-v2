@@ -442,7 +442,7 @@ export function createPlayerApi(env = process.env) {
       })
     })
   };
-  // The Accept gate of rulesetGeneration2 serves the score route and the offline outcome.
+  // The Accept gate of rulesetGeneration2 serves the score route. A stored offline receipt is not checked again (plan line 81).
   const revisionGate = {
     accept: rulesetGeneration2.gate.accept,
     successors: SUCCESSOR_ROWS
@@ -523,8 +523,7 @@ export function createPlayerApi(env = process.env) {
   const offlineCloudOutcomeApplier = createOfflineCloudOutcomeApplier({
     playerStore: store,
     questProgressStore,
-    learningJournalStore,
-    revisionGate
+    learningJournalStore
   });
   const offlineReceiptHandler =
     offlineReceiptConfig && offlineContinuityConfig
