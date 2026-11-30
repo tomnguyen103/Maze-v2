@@ -64,6 +64,11 @@ export default defineConfig(({ mode }) => {
                 test: /src[/\\]game[/\\]engine-gen1[/\\]game-session[.]js$/
               },
               {
+                // The generation 2 engine body, a lazy chunk next to `game-session`.
+                name: "engine-gen2",
+                test: /src[/\\]game[/\\]engine-gen2[/\\](game-session|helpers)[.]js$/
+              },
+              {
                 // The Reduced Motion check is shared by the game and Run Replay. Its own chunk keeps the renderer chunk name stable.
                 name: "reduced-motion",
                 test: /src[/\\]game[/\\]reduced-motion[.]js$/

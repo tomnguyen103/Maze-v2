@@ -99,6 +99,7 @@ for (const [kind, url] of /** @type {const} */ ([
     });
     const scripts = await recordRunStartScripts(page, url);
     expect(engineChunk(scripts)).toHaveLength(1);
+    expect(scripts.filter((name) => name.startsWith("engine-gen2-"))).toEqual([]);
     const handleAt = scripts.findIndex((name) =>
       name.startsWith("engine-handle-"),
     );

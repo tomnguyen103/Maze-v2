@@ -21,7 +21,16 @@ export const ENGINE_REVISIONS = Object.freeze([
   "warden-bells-v1"
 ]);
 
+/**
+ * The engine generation that runs each revision. Generation 2 has no revision
+ * yet: no entry maps to 2 until a successor revision arrives in a later slice.
+ */
+export const ENGINE_GENERATION_BY_REVISION = Object.freeze(
+  Object.fromEntries(ENGINE_REVISIONS.map((revision) => [revision, 1]))
+);
+
 /** @typedef {typeof import("./engine-gen1/game-session.js")} EngineModule */
+/** @typedef {Record<number, () => Promise<EngineModule>>} EngineImporters */
 
 export class EngineNotLoadedError extends Error {
   name = "EngineNotLoadedError";
@@ -32,13 +41,23 @@ export class EngineNotLoadedError extends Error {
  * A browser keeps a failed module URL failed for the page lifetime, so the
  * play shell retries a failed load with a page reload, not a second import.
  *
- * @param {() => Promise<EngineModule>} importEngine
+ * @param {EngineImporters} importers Each engine generation's dynamic import, keyed by generation.
+ * @param {Record<string, number>} [generationByRevision] Defaults to ENGINE_GENERATION_BY_REVISION.
  */
-export function createEngineHandle(importEngine) {
-  /** @type {Map<string, Promise<EngineModule>>} */
+export function createEngineHandle(importers, generationByRevision = ENGINE_GENERATION_BY_REVISION) {
+  for (const revision of ENGINE_REVISIONS) {
+    const generation = generationByRevision[revision];
+    if (typeof importers[generation] !== "function") {
+      throw new Error(`Run ruleset revision "${revision}" maps to engine generation ${generation}, which has no importer.`);
+    }
+  }
+  /** One import per generation; a failed import is dropped so a later call can try again. */
+  /** @type {Map<number, Promise<EngineModule>>} */
   const pending = new Map();
   /** @type {EngineModule | null} */
   let engine = null;
+  /** The latest load call wins the engine slot, so a Run never runs on a stale generation. */
+  let latestCall = 0;
 
   return {
     /** @param {string} revision */
@@ -48,18 +67,24 @@ export function createEngineHandle(importEngine) {
           new Error(`No engine is registered for Run ruleset revision "${revision}".`)
         );
       }
-      let promise = pending.get(revision);
+      const generation = generationByRevision[revision];
+      let promise = pending.get(generation);
       if (!promise) {
         promise = Promise.resolve()
-          .then(importEngine)
-          .then((module) => (engine = module))
+          .then(() => importers[generation]())
           .catch((error) => {
-            pending.delete(revision);
+            pending.delete(generation);
             throw error;
           });
-        pending.set(revision, promise);
+        pending.set(generation, promise);
       }
-      return promise;
+      const call = ++latestCall;
+      return promise.then((module) => {
+        if (call === latestCall) {
+          engine = module;
+        }
+        return module;
+      });
     },
     /** @returns {EngineModule} */
     loadedEngine() {
@@ -71,7 +96,10 @@ export function createEngineHandle(importEngine) {
   };
 }
 
-const handle = createEngineHandle(() => import("./engine-gen1/game-session.js"));
+const handle = createEngineHandle({
+  1: () => import("./engine-gen1/game-session.js"),
+  2: () => import("./engine-gen2/game-session.js")
+});
 
 export const loadEngineForRevision = handle.loadEngineForRevision;
 export const loadedEngine = handle.loadedEngine;

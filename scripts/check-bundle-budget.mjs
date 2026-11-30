@@ -35,6 +35,8 @@ export const budgets = [
   // The Run renderer alone, so the next engine slice cannot grow it unseen.
   // Limit: the E0b baseline of 6.22 KB plus a small margin.
   { label: "renderer", prefix: "canvas-renderer-", suffix: ".js", maxKb: 6.25 },
+  // The generation 2 engine body, sized by the rebuild plan §4 (7 KB row).
+  { label: "generation 2 engine", prefix: "engine-gen2-", suffix: ".js", maxKb: 7 },
   // Every shared chunk a Quest, Daily, or demo Run requests before data-game-ready,
   // read from the request record in tests/e2e/production-smoke.spec.js. Clerk and
   // the post-ready chunks stay out, except that the `lantern-journal-` and
