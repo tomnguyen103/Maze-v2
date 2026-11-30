@@ -1,0 +1,29 @@
+{
+  "frozen": false,
+  "logs": [
+    {
+      "id": "gen2-classic-v2",
+      "hash": "47ef705b29c053cc9d038c1d9ae1b0a8dc08163b6675a487ef37a0a14959dcef"
+    },
+    {
+      "id": "gen2-echo-hush-v2",
+      "hash": "30d630a312d59a46629260288c54151f100ebd92347e496cd98c9518b9373ec4"
+    },
+    {
+      "id": "gen2-windways-v3",
+      "hash": "68d5162e492b7df27c6e0ba1535346ec575e623728cb45728a62129e0ba666a9"
+    },
+    {
+      "id": "gen2-echo-bridges-v2",
+      "hash": "677c4681f462466c5baf0af59b91cd97590241b753a4397a32257bba4ea5f700"
+    },
+    {
+      "id": "gen2-tide-doors-v2",
+      "hash": "74720224a3ddeaa9024bd5085b826e494f5812e43415bf439981c235a1b0dd40"
+    },
+    {
+      "id": "gen2-warden-bells-v2",
+      "hash": "7c9c84449d2fcac313f31d9e4b30e29029b7c9a7a35e85df731c0022a4ef0ce2"
+    }
+  ]
+}

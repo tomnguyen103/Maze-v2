@@ -98,3 +98,35 @@ First Light and each Tactics Lab drill stay on generation 1 until slice E7 lands
 - A merge of E0c changes no production behavior while `RULESET_GENERATION_2_FROM` is unset.
 - The live catalog proof, which runs the query against real `0018`, `0037`, and `0038` databases, runs in the database lane (`npm run test:db`). The query-double tests of E0c cover the result logic only.
 - Rollback: the owner sets `RULESET_GENERATION_2_OFFER=off`. New Runs start on generation 1. Accept stays on, so a successor Run in flight still finishes and submits.
+
+## Addendum (E0e): rule 12 values, seed rule, and bundle
+
+### Rule 12 values
+
+`successorConfigRow` in `src/game/engine-gen2/config-rows.js` gives each successor Run its rules row, pulses and vitality. Size, Echo count and Warden count stay equal to the generation 1 row (N-31). Band index b runs from 0 (foundation) to 4 (mastery).
+
+| Value | Band 0 | Band 1 | Band 2 | Band 3 | Band 4 |
+| --- | --- | --- | --- | --- | --- |
+| `huntDistance` | 8 | 7 | 7 | 6 | 6 |
+| Twist piece count (Windways, Tide Doors, Signal Bells) | 2 | 2 | 3 | 3 | 4 |
+
+- `twist` is `none` for `classic-v2`, and the family name for the other revisions.
+- `windwayAcceptor` is `current`.
+- A twisted revision adds 1 pulse from band 3, up to 5.
+- `warden-bells-v2` adds 1 vitality from band 3, up to 9.
+- A caller that passes its own rules row keeps that row.
+
+### Seed rule (N-18)
+
+`normalizeSeed` in generation 2 returns the seed unchanged, or an empty string. It accepts a seed of 1 to 24 characters that matches `^[A-Z0-9]+(-[A-Z0-9]+)*$`, the stored pattern of migration 0024. It never cuts, folds case, or replaces a character. A refused seed gives a `ReplayInputError` on the server. A seed that the client accepts names one Labyrinth on both sides.
+
+### Bundle
+
+The generator code moved to the chunk `gen2-generator`, so the engine stays under its row.
+
+| Chunk | Gzip bytes | Row limit |
+| --- | --- | --- |
+| `engine-gen2` | 6579 (6.43 KB) | 7 KB |
+| `gen2-generator` | 1156 (1.13 KB) | 1.24 KB (first measure plus 10 percent) |
+
+The generator row stays out of `largerOf`. Before the move, the engine measured 7.09 KB and failed its 7 KB row. The `game JavaScript` row stays at 42 KB. See ADR 0073 for the validator and the fallback.
