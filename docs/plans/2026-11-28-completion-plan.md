@@ -1,6 +1,6 @@
 # Completion plan: remaining rebuild work and open issues
 
-Date: 2026-11-28. Status: proposed.
+Date: 2026-11-28. Status: superseded by `docs/plans/2026-11-29-remaining-work-plan.md`.
 
 This plan lists the work that is still to do after the Popup UI run. It maps each open GitHub issue to the slice that closes it. It does not replace the slice tables of `docs/plans/2026-11-26-premium-rebuild.md`. Those tables stay the source of each slice's content and acceptance test.
 

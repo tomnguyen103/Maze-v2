@@ -1,6 +1,6 @@
 # Remaining work plan: rebuild completion and zero open issues
 
-Date: 2026-11-28. Status: proposed.
+Date: 2026-11-28. Status: superseded by `docs/plans/2026-11-29-remaining-work-plan.md`.
 
 This plan is the execution order for the work that is still to do. The slice content and the acceptance tests stay in `docs/plans/2026-11-28-completion-plan.md` and `docs/plans/2026-11-26-premium-rebuild.md`. This plan adds the state after the stopped run, the carry-overs, and one resolution path for each open issue. The run ends when GitHub shows no open issue.
 
