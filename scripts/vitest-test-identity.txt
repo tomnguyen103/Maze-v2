@@ -1640,7 +1640,15 @@ tests/offline-practice-and-scrub.test.js > Offline sign-out cleanup uses the own
 tests/offline-practice-and-scrub.test.js > Offline sign-out cleanup warns before sign-out when an unverified result would be lost
 tests/offline-receipt-config-client.test.js > Offline receipt browser key configuration bundles only public P-256 keys and rejects duplicate ids
 tests/offline-receipt-config-client.test.js > Offline receipt browser key configuration rejects private key material before it can reach the browser verifier
-tests/offline-receipt-route.test.js > Offline Continuity receipt route US-03.5: binds the Run's own revision, and refuses a request that names none (ADR 0053)
+tests/offline-receipt-route.test.js > Offline Continuity receipt route #294: binds the revision derived from the Run Grant's Labyrinth Number
+tests/offline-receipt-route.test.js > Offline Continuity receipt route #294: derives the revision from the grant row, never from the request Labyrinth Number
+tests/offline-receipt-route.test.js > Offline Continuity receipt route #294: refuses a missing, retired, or wrong revision for Labyrinth 1 (echo-hush-v1)
+tests/offline-receipt-route.test.js > Offline Continuity receipt route #294: refuses a missing, retired, or wrong revision for Labyrinth 13 (tide-doors-v1)
+tests/offline-receipt-route.test.js > Offline Continuity receipt route #294: refuses a missing, retired, or wrong revision for Labyrinth 17 (warden-bells-v1)
+tests/offline-receipt-route.test.js > Offline Continuity receipt route #294: refuses a missing, retired, or wrong revision for Labyrinth 5 (windways-v2)
+tests/offline-receipt-route.test.js > Offline Continuity receipt route #294: refuses a missing, retired, or wrong revision for Labyrinth 9 (echo-bridges-v1)
+tests/offline-receipt-route.test.js > Offline Continuity receipt route B-30: applies the rate limit before it reads the body
+tests/offline-receipt-route.test.js > Offline Continuity receipt route B-30: authenticates before it reads the body
 tests/offline-receipt-route.test.js > Offline Continuity receipt route does not disclose a receipt to a second device on an idempotent retry
 tests/offline-receipt-route.test.js > Offline Continuity receipt route does not extend a receipt when the same Run is requested again
 tests/offline-receipt-route.test.js > Offline Continuity receipt route fails closed for Classroom, malformed, and ungranted Runs
@@ -1670,7 +1678,17 @@ tests/offline-submission-route.test.js > Offline Continuity submission route pre
 tests/offline-submission-route.test.js > Offline Continuity submission route returns terminal replay outcomes without turning them into transport errors
 tests/offline-submission-route.test.js > Offline Continuity submission route submits an authenticated package and returns only coarse replay facts
 tests/offline-submission-store.test.js > Offline submission store uses tenant-scoped migration functions and never stores an action log
+tests/offline-submission-store.test.js > findRejectedRun reads the Run's rejected rows under the Explorer tenant
+tests/offline-submission.integration.test.js > V2b rejected-Run ledger lookup on PostgreSQL finds a rejected Run under any key, only for its own Explorer [skip]
 tests/offline-submission.test.js > Offline replay uses the receipt-bound ruleset passes the stored ruleset revision into the engine configuration
+tests/offline-submission.test.js > Offline submission authority B-120: loads the content pack from the stored receipt, never from the action log
+tests/offline-submission.test.js > Offline submission authority B-120: the pack loader asks the store for the receipt's own scope and time only
+tests/offline-submission.test.js > Offline submission authority B-28: accepts a submission inside the 48-hour grace after day seven
+tests/offline-submission.test.js > Offline submission authority B-28: accepts a terminalAt exactly at playExpiresAt
+tests/offline-submission.test.js > Offline submission authority B-28: refuses a submission after terminalAt plus the 48-hour grace
+tests/offline-submission.test.js > Offline submission authority B-28: refuses a terminalAt after playExpiresAt
+tests/offline-submission.test.js > Offline submission authority V2b: a Run with no rejected row still replays under a new key
+tests/offline-submission.test.js > Offline submission authority V2b: a rejected Run retried under a new key skips the replay
 tests/offline-submission.test.js > Offline submission authority applies the ledger's outcome when a first attempt died before the cloud write
 tests/offline-submission.test.js > Offline submission authority does not accept a duplicate whose ledger outcome is not readable
 tests/offline-submission.test.js > Offline submission authority does not finish an accepted duplicate without its complete replay result
@@ -1790,6 +1808,8 @@ tests/player-controller.test.js > Player Profile dialog submits an escaped Run w
 tests/player-controller.test.js > Player Profile dialog suppresses /api/scores submission for guest-replay or missing actionLog/runId
 tests/player-controller.test.js > Player Profile dialog warns before signing out when an offline result is unverified
 tests/player-controller.test.js > Player Profile dialog wraps localStorage safely when creating getClassroomId under restricted storage (C3 watch)
+tests/player-route.test.js > player API B-108: refuses a score idempotency key with the reserved offline_ prefix (enforcement off)
+tests/player-route.test.js > player API B-108: refuses a score idempotency key with the reserved offline_ prefix (enforcement on)
 tests/player-route.test.js > player API binds a Class Play Score to the selected Classroom
 tests/player-route.test.js > player API creates and reads the authenticated player's profile
 tests/player-route.test.js > player API does not log raw player-service error details
