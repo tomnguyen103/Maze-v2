@@ -31,7 +31,7 @@ import { createRunActionLog, tryAppendRunAction } from "../run-action-log.js";
 import {
   admitNewRunRuleset,
   currentRunRuleset,
-  getClassicRunRuleset,
+  dailyRunRuleset,
   newRunRuleset,
   normalizeRunRuleset
 } from "../run-ruleset.js";
@@ -141,7 +141,7 @@ async function startRun(locator, daily = null, recoveredRun = null, extraAnnounc
   shellState.currentLevel = getQuestLevel(locator.levelId);
   shellState.currentLabyrinthNumber = locator.labyrinthNumber;
   const ruleset = daily
-    ? getClassicRunRuleset(shellState.currentLabyrinthNumber)
+    ? dailyRunRuleset(shellState.currentLabyrinthNumber, daily.version)
     : normalizeRunRuleset(
         rulesetIdentityFromLocator(locator),
         shellState.currentLabyrinthNumber

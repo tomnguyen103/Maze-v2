@@ -1,6 +1,9 @@
 import { getDifficultyBand } from "../questions/quest-levels.js";
 import { isRunAccessConfig, lastRunAccessConfig } from "./access-config-cache.js";
-import { SUCCESSOR_REVISIONS } from "./engine-gen2/successor-revisions.js";
+import {
+  SUCCESSOR_BY_REVISION,
+  SUCCESSOR_REVISIONS
+} from "./engine-gen2/successor-revisions.js";
 import { LABEL_BY_FAMILY, successorRules } from "./engine-gen2/successor-rules.js";
 
 export const CLASSIC_RULESET_REVISION = "classic-v1";
@@ -71,6 +74,20 @@ export function getClassicRunRuleset(labyrinthNumber) {
     revision: CLASSIC_RULESET_REVISION,
     label: "Classic Rules"
   };
+}
+
+/**
+ * The ruleset of a Daily Run. Version 2 plays on the Classic Rules successor,
+ * the same revision that the server replays (N-20).
+ *
+ * @param {number} labyrinthNumber
+ * @param {1 | 2} version
+ */
+export function dailyRunRuleset(labyrinthNumber, version) {
+  const classic = getClassicRunRuleset(labyrinthNumber);
+  return version === 2
+    ? { ...classic, revision: SUCCESSOR_BY_REVISION[CLASSIC_RULESET_REVISION] }
+    : classic;
 }
 
 /** @param {number} labyrinthNumber */

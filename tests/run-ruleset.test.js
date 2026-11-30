@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { SUCCESSOR_BY_REVISION } from "../src/game/engine-gen2/successor-revisions.js";
+import { DAILY_RULESET_REVISIONS } from "../server/ruleset-generation-2.js";
 import {
+  dailyRunRuleset,
   CLASSIC_RULESET_REVISION,
   getClassicRunRuleset,
   getQuestRunRuleset,
@@ -147,5 +149,16 @@ describe("Run ruleset identity", () => {
         1
       )
     ).toBeNull();
+  });
+});
+
+describe("Daily Run ruleset", () => {
+  it.each(/** @type {const} */ ([1, 2]))("plays Daily version %i on the revision that the server replays", (version) => {
+    for (const labyrinthNumber of [1, 12, 20]) {
+      expect(dailyRunRuleset(labyrinthNumber, version)).toEqual({
+        ...getClassicRunRuleset(labyrinthNumber),
+        revision: DAILY_RULESET_REVISIONS[version]
+      });
+    }
   });
 });

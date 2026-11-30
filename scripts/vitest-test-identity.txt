@@ -2545,6 +2545,8 @@ tests/run-ruleset-offer.test.js > dailyVersionFor returns the remembered version
 tests/run-ruleset-offer.test.js > newRunRuleset selects the successor of each Region when Offer is on with the table
 tests/run-ruleset-offer.test.js > newRunRuleset stays on generation 1 when Offer is off
 tests/run-ruleset-offer.test.js > newRunRuleset stays on generation 1 when Offer is on without a table
+tests/run-ruleset.test.js > Daily Run ruleset plays Daily version 1 on the revision that the server replays
+tests/run-ruleset.test.js > Daily Run ruleset plays Daily version 2 on the revision that the server replays
 tests/run-ruleset.test.js > Run ruleset identity accepts each successor on its own Labyrinth and refuses it on another
 tests/run-ruleset.test.js > Run ruleset identity fits classic-v2 to every Region and refuses an unknown Region
 tests/run-ruleset.test.js > Run ruleset identity keeps legacy data on Classic Rules in its derived Atlas Region
