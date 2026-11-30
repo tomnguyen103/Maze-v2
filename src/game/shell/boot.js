@@ -11,6 +11,7 @@ import { createQuestProgress, loadQuestProgress, saveQuestProgress } from "../qu
 import { runLocatorMatches } from "../run-access.js";
 import { createRunActionLog } from "../run-action-log.js";
 import {
+  admitNewRunRuleset,
   getClassicRunRuleset,
   newRunRuleset,
   normalizeRunRuleset
@@ -154,8 +155,10 @@ async function boot(now = () => 0) {
           rulesetIdentityFromLocator(shellState.activeRunLocator),
           shellState.currentLabyrinthNumber
         )
-      : sharedLocationRuleset ??
-        newRunRuleset(shellState.currentLabyrinthNumber);
+      : sharedLocationRuleset
+        ? admitNewRunRuleset(sharedLocationRuleset, shellState.currentLabyrinthNumber)
+            .ruleset
+        : newRunRuleset(shellState.currentLabyrinthNumber);
   // The engine loads before the first Run. A failed load shows the retry
   // notice, starts no Run, and lets the page become ready. Retry reloads the page.
   const engineReady = await ensureEngineOrShowNotice(

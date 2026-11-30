@@ -2694,6 +2694,8 @@ tests/stripe-lifetime.test.js > lifetime configuration loads Class Expedition te
 tests/stripe-lifetime.test.js > lifetime configuration rejects a live secret
 tests/stripe-lifetime.test.js > lifetime configuration rejects a non-TLS remote origin
 tests/stripe-lifetime.test.js > lifetime configuration rejects missing values
+tests/successor-join-guards.test.js > successor join guards boot guards the share link ruleset before the engine preload
+tests/successor-join-guards.test.js > successor join guards startRecordedLabyrinth starts on generation 1 and tells the player when Offer is off
 tests/successor-rows.test.js > SUCCESSOR_ROWS fits classic-v2 to all five Regions and a twisted successor to one
 tests/successor-rows.test.js > SUCCESSOR_ROWS lists every successor revision
 tests/successor-table.test.js > successor table builds a row that generation 2 accepts for classic-v2
