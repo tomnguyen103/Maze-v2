@@ -37,6 +37,85 @@ describe.runIf(runTenantIntegration)(
       await Promise.all([runtimePool?.end(), adminPool?.end()]);
     });
 
+    it("keeps the first outcome for a Run recorded under two keys", async () => {
+      if (!runtimePool || !adminPool) throw new Error("Pools not initialized.");
+      const suffix = randomUUID().replaceAll("-", "");
+      const owner = `user_v2r_${suffix}`.slice(0, 40);
+      const runId = `offline_v2r_${suffix}`.slice(0, 64);
+      const keyA = `offline_key_ra_${suffix}`.slice(0, 60);
+      const keyB = `offline_key_rb_${suffix}`.slice(0, 60);
+      const issuedAt = new Date();
+      const store = createOfflineSubmissionStore(runtimePool);
+      const pool = runtimePool;
+
+      try {
+        await adminPool.query(
+          `INSERT INTO players (clerk_user_id, username, username_key)
+           VALUES ($1, $2, $2)`,
+          [owner, owner.slice(-12)]
+        );
+        await withTenantContext(
+          pool,
+          { explorerId: owner, classroomId: null },
+          (client) =>
+            client.query(
+              `SELECT issue_offline_run_receipt(
+                 $1, $2, $3, $4, 5::smallint, $5, $6, $7, $8, $9, $10,
+                 $11, NULL, NULL, NULL, NULL)`,
+              [
+                runId,
+                "a".repeat(64),
+                owner,
+                "V2R-SEED",
+                "bright-start",
+                "b".repeat(64),
+                issuedAt,
+                new Date(issuedAt.getTime() + 7 * 86_400_000),
+                new Date(issuedAt.getTime() + 9 * 86_400_000),
+                "windways-v2",
+                `quest_v2r${suffix}`.slice(0, 40)
+              ]
+            )
+        );
+
+        await expect(
+          store.recordSubmission(owner, {
+            idempotencyKey: keyA,
+            runId,
+            accepted: true,
+            outcome: "won",
+            score: 10,
+            moves: 1,
+            elapsedMs: 1000,
+            replayResult: { status: "won" }
+          })
+        ).resolves.toMatchObject({ state: "recorded" });
+        await expect(
+          store.recordSubmission(owner, {
+            idempotencyKey: keyB,
+            runId,
+            accepted: false,
+            outcome: "lost",
+            score: 0,
+            moves: 1,
+            elapsedMs: 1000
+          })
+        ).resolves.toMatchObject({
+          state: "duplicate",
+          recorded: { idempotencyKey: keyA, accepted: true, outcome: "won" }
+        });
+
+        const rows = await adminPool.query(
+          `SELECT idempotency_key FROM offline_pending_submissions WHERE run_id = $1`,
+          [runId]
+        );
+        expect(rows.rows.map((row) => row.idempotency_key)).toEqual([keyA]);
+      } finally {
+        await adminPool.query(`DELETE FROM offline_run_receipts WHERE run_id = $1`, [runId]);
+        await adminPool.query(`DELETE FROM players WHERE clerk_user_id = $1`, [owner]);
+      }
+    });
+
     it("finds a rejected Run under any key, only for its own Explorer", async () => {
       if (!runtimePool || !adminPool) throw new Error("Pools not initialized.");
       const suffix = randomUUID().replaceAll("-", "");
@@ -162,7 +241,16 @@ describe.runIf(runTenantIntegration)(
         ).publishedQuestionRevisionsForScope({
           levelId: "bright-start",
           difficultyBand: band,
-          publishedBefore: "2026-07-15T00:00:00.000Z"
+          publishedBefore: "2026-07-15T00:00:00.000Z",
+          // Name v1 to v4 and the other Level's card: scope and cutoff still
+          // drop v4 and the other Level; v2 and v3 stay only because named.
+          revisions: [
+            { questionId: inScope, version: 1 },
+            { questionId: inScope, version: 2 },
+            { questionId: inScope, version: 3 },
+            { questionId: inScope, version: 4 },
+            { questionId: otherLevel, version: 1 }
+          ]
         });
 
         expect(

@@ -70,7 +70,39 @@ export function createOfflineSubmissionStore(pool) {
         pool,
         { explorerId: userId, classroomId: null },
         async (client) => {
-          const result = await client.query(
+          // The first outcome recorded for a Run wins, under any key. The lock
+          // serialises concurrent submissions for the Run, so the lookup below
+          // cannot miss a row that a racing transaction is about to insert.
+          await client.query(
+            `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+            [submission.runId]
+          );
+          const first = await client.query(
+            `SELECT idempotency_key, accepted, outcome, score, moves,
+                    elapsed_ms, replay_result
+             FROM offline_pending_submissions
+             WHERE run_id = $1 AND idempotency_key <> $2
+             ORDER BY accepted DESC, submitted_at
+             LIMIT 1`,
+            [submission.runId, submission.idempotencyKey]
+          );
+          const other = first.rows?.[0];
+          const result = other
+            ? {
+                rows: [
+                  {
+                    state: "duplicate",
+                    recorded_idempotency_key: other.idempotency_key,
+                    recorded_accepted: other.accepted,
+                    recorded_outcome: other.outcome,
+                    recorded_score: other.score,
+                    recorded_moves: other.moves,
+                    recorded_elapsed_ms: other.elapsed_ms,
+                    recorded_replay_result: other.replay_result
+                  }
+                ]
+              }
+            : await client.query(
             `SELECT *
              FROM record_offline_submission($1, $2, $3, $4, $5, $6, $7, $8)`,
             [

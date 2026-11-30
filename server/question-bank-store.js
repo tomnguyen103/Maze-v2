@@ -110,19 +110,19 @@ export function createQuestionBankStore(pool) {
     },
 
     /**
-     * Loads every version in one receipt's own scope that was published at or
-     * before the receipt was issued, with no input from the action log. Several
-     * versions of one card can qualify (a rollback re-publishes an older one),
-     * so the caller picks the exact revisions the Run played. A version
-     * published after issue never loads, so a later edit cannot rewrite an
-     * earlier Run.
+     * Loads the exact named (question id, version) pairs in one receipt's
+     * scope that were published at or before the cutoff, the Run's checked
+     * `terminalAt`. A version published after the Run ended never loads, so a
+     * later edit cannot rewrite an earlier Run. One name loads one revision,
+     * never the whole band.
      *
-     * @param {{ levelId: string, difficultyBand: string, publishedBefore: string }} scope
+     * @param {{ levelId: string, difficultyBand: string, publishedBefore: string, revisions: { questionId: string, version: number }[] }} scope
      */
     async publishedQuestionRevisionsForScope({
       levelId,
       difficultyBand,
-      publishedBefore
+      publishedBefore,
+      revisions
     }) {
       const result = await pool.query(
         `SELECT q.id, q.level_id, q.difficulty_band, q.question_ordinal,
@@ -133,8 +133,17 @@ export function createQuestionBankStore(pool) {
           AND v.published_at IS NOT NULL
           AND v.published_at <= $3::timestamptz
          WHERE q.level_id = $1 AND q.difficulty_band = $2
+           AND (q.id, v.version) IN (
+             SELECT * FROM unnest($4::text[], $5::smallint[])
+           )
          ORDER BY q.id, v.version`,
-        [levelId, difficultyBand, publishedBefore]
+        [
+          levelId,
+          difficultyBand,
+          publishedBefore,
+          revisions.map((revision) => revision.questionId),
+          revisions.map((revision) => revision.version)
+        ]
       );
       return result.rows.map(publishedRevisionFromRow);
     },

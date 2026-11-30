@@ -190,17 +190,20 @@ export function databaseQuestionRevisions(actionLog) {
 }
 
 /**
- * B-120: the stored receipt bounds the replay pack: its Level, its Labyrinth's
- * difficulty band, and its issue time. The action log only selects, inside that
- * bound, the exact `database:<id>:v<n>` revisions it names. A published card
- * the Run did not play never overrides the bundled card in its slot, and a name
- * outside the bound loads nothing.
+ * B-120: the stored receipt bounds the replay pack to its Level and its
+ * Labyrinth's difficulty band. The checked `terminalAt` bounds it in time: a
+ * card published after issue but before the Run ended was served online and is
+ * valid. The action log only selects, inside that bound, the exact
+ * `database:<id>:v<n>` revisions it names. A published card the Run did not
+ * play never overrides the bundled card in its slot, and a name outside the
+ * bound loads nothing.
  *
  * @param {{
  *   publishedQuestionRevisionsForScope: (scope: {
  *     levelId: string,
  *     difficultyBand: string,
- *     publishedBefore: string
+ *     publishedBefore: string,
+ *     revisions: { questionId: string, version: number }[]
  *   }) => Promise<NonNullable<Parameters<typeof createOfflineContentPack>[1]>>
  * }} questionBankStore
  * @param {string} contentPackHash
@@ -211,25 +214,28 @@ export function createReceiptQuestionPackLoader(
 ) {
   return async (
     /** @type {{ levelId: string, labyrinthNumber: number, issuedAt: string }} */ receipt,
-    /** @type {unknown} */ actionLog
+    /** @type {unknown} */ actionLog,
+    /** @type {Date} */ terminalAt
   ) => {
     const scope = {
       levelId: receipt.levelId,
       difficultyBand: getDifficultyBand(receipt.labyrinthNumber).id
     };
+    const revisions = databaseQuestionRevisions(actionLog);
     const named = new Set(
-      databaseQuestionRevisions(actionLog).map(
+      revisions.map(
         ({ questionId, version }) => `database:${questionId}:v${version}`
       )
     );
     /** @type {NonNullable<Parameters<typeof createOfflineContentPack>[1]>} */
     let published = [];
-    if (named.size > 0) {
+    if (revisions.length > 0) {
       try {
         published = (
           await questionBankStore.publishedQuestionRevisionsForScope({
             ...scope,
-            publishedBefore: new Date(receipt.issuedAt).toISOString()
+            publishedBefore: terminalAt.toISOString(),
+            revisions
           })
         ).filter(
           (record) =>

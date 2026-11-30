@@ -167,3 +167,104 @@ describe("Offline submission store", () => {
     expect(pool.sql.join(" ")).toContain("prune_offline_run_continuity");
   });
 });
+
+describe("recordSubmission: one outcome per Run", () => {
+  /** @param {Record<string, unknown> | null} existing */
+  function harness(existing) {
+    /** @type {{ sql: string, params: unknown[] }[]} */
+    const calls = [];
+    const client = {
+      async query(/** @type {string} */ sql, /** @type {unknown[]} */ params) {
+        calls.push({ sql, params });
+        if (sql.includes("FROM offline_pending_submissions")) {
+          return { rows: existing ? [existing] : [] };
+        }
+        return { rows: [] };
+      },
+      release() {}
+    };
+    const store = createOfflineSubmissionStore(
+      /** @type {never} */ (/** @type {unknown} */ ({ connect: async () => client }))
+    );
+    return { calls, store };
+  }
+  const submission = {
+    idempotencyKey: "offline_submit_KEYB000001",
+    runId: "run_1",
+    accepted: false,
+    outcome: /** @type {const} */ ("lost"),
+    score: 0,
+    moves: 0,
+    elapsedMs: 0
+  };
+
+  it("locks the Run, finds the other key's accepted row, and inserts nothing", async () => {
+    const { calls, store } = harness({
+      idempotency_key: "offline_submit_KEYA000001",
+      accepted: true,
+      outcome: "won",
+      score: 900,
+      moves: 12,
+      elapsed_ms: 30000,
+      replay_result: { status: "won" }
+    });
+
+    await expect(
+      store.recordSubmission("user_01MOSS", submission)
+    ).resolves.toEqual({
+      state: "duplicate",
+      recorded: {
+        idempotencyKey: "offline_submit_KEYA000001",
+        accepted: true,
+        outcome: "won",
+        score: 900,
+        moves: 12,
+        elapsedMs: 30000,
+        result: { status: "won" }
+      }
+    });
+    const sql = calls.map((call) => call.sql);
+    const lock = sql.findIndex((text) => text.includes("pg_advisory_xact_lock"));
+    const lookup = sql.findIndex((text) =>
+      text.includes("FROM offline_pending_submissions")
+    );
+    expect(lock).toBeGreaterThanOrEqual(0);
+    expect(lock).toBeLessThan(lookup);
+    expect(calls[lock]?.params).toContain("run_1");
+    expect(sql.some((text) => text.includes("record_offline_submission"))).toBe(false);
+  });
+
+  it("returns a rejected first outcome too", async () => {
+    const { store } = harness({
+      idempotency_key: "offline_submit_KEYA000001",
+      accepted: false,
+      outcome: "lost",
+      score: 0,
+      moves: 0,
+      elapsed_ms: 0,
+      replay_result: null
+    });
+
+    await expect(
+      store.recordSubmission("user_01MOSS", {
+        ...submission,
+        accepted: true,
+        outcome: "won"
+      })
+    ).resolves.toMatchObject({
+      state: "duplicate",
+      recorded: { accepted: false, idempotencyKey: "offline_submit_KEYA000001" }
+    });
+  });
+
+  it("falls through to the ledger function when the Run has no other row", async () => {
+    const { calls, store } = harness(null);
+
+    await expect(
+      store.recordSubmission("user_01MOSS", submission)
+    ).rejects.toThrow("no state");
+    expect(
+      calls.some((call) => call.sql.includes("record_offline_submission"))
+    ).toBe(true);
+  });
+});

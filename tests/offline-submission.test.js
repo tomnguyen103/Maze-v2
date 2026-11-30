@@ -512,6 +512,9 @@ describe("Offline submission authority", () => {
       /** @type {unknown} */ (contentPackFor.mock.calls[0])
     );
     expect(passedLog).toEqual(foreign);
+    expect(
+      /** @type {unknown[]} */ (/** @type {unknown} */ (contentPackFor.mock.calls[0]))[2]
+    ).toEqual(new Date(TERMINAL_AT));
     expect(stored).toMatchObject({
       runId: RUN_ID,
       levelId: DAILY_REPLAY_FIXTURE.levelId,
@@ -531,12 +534,15 @@ describe("Offline submission authority", () => {
       actions: [{ questionRevisionId: "database:other-pack-question:v3" }]
     };
 
-    const pack = await load(storedReceipt(), named);
+    const pack = await load(storedReceipt(), named, new Date(TERMINAL_AT));
 
+    // The cutoff is the checked terminalAt, not the issue time: a card published
+    // after issue and before the Run ended was served online and is valid.
     expect(publishedQuestionRevisionsForScope).toHaveBeenCalledExactlyOnceWith({
       levelId: DAILY_REPLAY_FIXTURE.levelId,
       difficultyBand: getDifficultyBand(DAILY_REPLAY_FIXTURE.labyrinthNumber).id,
-      publishedBefore: ISSUED_AT
+      publishedBefore: TERMINAL_AT,
+      revisions: [{ questionId: "other-pack-question", version: 3 }]
     });
     expect(pack.hash).toBe(PACK_HASH);
   });
@@ -548,7 +554,11 @@ describe("Offline submission authority", () => {
       PACK_HASH
     );
 
-    await load(storedReceipt(), { actions: [{ questionRevisionId: "scout-foundation-0" }] });
+    await load(
+      storedReceipt(),
+      { actions: [{ questionRevisionId: "scout-foundation-0" }] },
+      new Date(TERMINAL_AT)
+    );
 
     expect(publishedQuestionRevisionsForScope).not.toHaveBeenCalled();
   });
@@ -779,7 +789,8 @@ describe("B-120: the replay pack follows the revisions the log names", () => {
   }
 
   /**
-   * The same filter the SQL applies: receipt scope, published at or before issue.
+   * The same filter the SQL applies: scope, published at or before the cutoff,
+   * and the exact named (question id, version) pairs.
    *
    * @param {ReturnType<typeof dbRecord>[]} rows
    */
@@ -787,14 +798,19 @@ describe("B-120: the replay pack follows the revisions the log names", () => {
     return {
       publishedQuestionRevisionsForScope: vi.fn(
         async (
-          /** @type {{ levelId: string, difficultyBand: string, publishedBefore: string }} */ scope
+          /** @type {{ levelId: string, difficultyBand: string, publishedBefore: string, revisions: { questionId: string, version: number }[] }} */ scope
         ) =>
           rows
             .filter(
               (row) =>
                 row.levelId === scope.levelId &&
                 row.difficultyBand === scope.difficultyBand &&
-                Date.parse(row.publishedAt) <= Date.parse(scope.publishedBefore)
+                Date.parse(row.publishedAt) <= Date.parse(scope.publishedBefore) &&
+                scope.revisions.some(
+                  ({ questionId, version }) =>
+                    row.question.reviewedRevisionId ===
+                    `database:${questionId}:v${version}`
+                )
             )
             .map((row) => ({
                 question: row.question,
@@ -863,7 +879,11 @@ describe("B-120: the replay pack follows the revisions the log names", () => {
       PACK_HASH
     );
 
-    const pack = await load(storedReceipt(DECK), deckRun([dbRecord(2)]));
+    const pack = await load(
+      storedReceipt(DECK),
+      deckRun([dbRecord(2)]),
+      new Date(TERMINAL_AT)
+    );
 
     expect(pack?.publishedQuestionRevisions).toEqual([]);
     expect(pack?.questionForRevision("database:overlay-card:v2")).toBeNull();
@@ -890,7 +910,8 @@ describe("B-120: the replay pack follows the revisions the log names", () => {
 
     expect(contentPackFor).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ runId: RUN_ID }),
-      log
+      log,
+      new Date(TERMINAL_AT)
     );
   });
 
@@ -922,5 +943,74 @@ describe("B-120: the replay pack follows the revisions the log names", () => {
     await expect(
       harness.service.submit(deckSubmission(log))
     ).resolves.toMatchObject({ status: "accepted" });
+  });
+  it("accepts a card published after issue and before terminalAt", async () => {
+    // Served online after the receipt was issued, played offline later.
+    const record = dbRecord(2, { publishedAt: "2026-07-31T00:30:00.000Z" });
+    const harness = deckService(faithfulStore([record]));
+
+    await expect(
+      harness.service.submit(deckSubmission(deckRun([record])))
+    ).resolves.toMatchObject({ status: "accepted" });
+  });
+
+  it("refuses a card published after terminalAt", async () => {
+    const record = dbRecord(2, { publishedAt: "2026-07-31T01:30:00.000Z" });
+    const harness = deckService(faithfulStore([record]));
+
+    await expect(
+      harness.service.submit(deckSubmission(deckRun([record])))
+    ).resolves.toMatchObject({ status: "rejected", reason: "replay" });
+  });
+
+  it("loads only the exact named pair even when a lax store returns the band", async () => {
+    const v2 = dbRecord(2);
+    const v3 = dbRecord(3);
+    const load = createReceiptQuestionPackLoader(
+      { publishedQuestionRevisionsForScope: async () => [v2, v3] },
+      PACK_HASH
+    );
+
+    const pack = await load(
+      storedReceipt(DECK),
+      deckRun([v2]),
+      new Date(TERMINAL_AT)
+    );
+
+    expect(
+      pack?.publishedQuestionRevisions.map(
+        (record) => record.question.reviewedRevisionId
+      )
+    ).toEqual(["database:overlay-card:v2"]);
+  });
+
+  it("returns the first recorded outcome when a rejected replay loses the race", async () => {
+    // Two keys replay the same Run at once. The other key won with an accepted
+    // outcome, so this rejection must report that outcome, not its own.
+    const result = testReplayResult();
+    const harness = service({
+      recordSubmission: async () => ({
+        state: /** @type {const} */ ("duplicate"),
+        recorded: {
+          idempotencyKey: "offline_submit_OTHERKEY001",
+          accepted: true,
+          outcome: /** @type {const} */ ("won"),
+          score: result.score,
+          moves: result.moves,
+          elapsedMs: result.elapsedMs,
+          result
+        }
+      }),
+      pendingApply: async () => false
+    });
+
+    await expect(
+      harness.service.submit(
+        submission({
+          actionLog: { version: 2, actions: [{ type: "pulse", elapsedMs: 0 }] }
+        })
+      )
+    ).resolves.toMatchObject({ status: "accepted", duplicate: true });
+    expect(harness.applyCloudOutcome).not.toHaveBeenCalled();
   });
 });

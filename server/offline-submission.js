@@ -128,7 +128,7 @@ function compactReplayResult(result, questId) {
  *     labyrinthNumber: number,
  *     contentPackHash: string,
  *     issuedAt: string
- *   }, actionLog: unknown) => Promise<{
+ *   }, actionLog: unknown, terminalAt: Date) => Promise<{
  *     hash: string,
  *     questionForRevision: Parameters<
  *       typeof verifyOfflineRunReplay
@@ -247,6 +247,31 @@ export function createOfflineSubmissionService({
   applyCloudOutcome,
   now = () => new Date()
 }) {
+  /**
+   * Finishes the first accepted outcome the ledger holds for a Run: it only
+   * applies it to cloud state when that write never completed.
+   *
+   * @param {Parameters<typeof applyCloudOutcome>[0]["receipt"]} stored
+   * @param {{ idempotencyKey: string, result?: unknown }} recorded
+   * @returns {Promise<OfflineSubmissionOutcome>}
+   */
+  async function resumeRecorded(stored, recorded) {
+    const result = /** @type {ReturnType<typeof verifyOfflineRunReplay>} */ (
+      recorded.result
+    );
+    if (!(await pendingApply(recorded.idempotencyKey))) {
+      return { status: "accepted", duplicate: true, result };
+    }
+    await applyCloudOutcome({
+      runId: stored.runId,
+      playerId: stored.playerId,
+      receipt: stored,
+      result
+    });
+    await completeSubmission(recorded.idempotencyKey);
+    return { status: "accepted", duplicate: true, result };
+  }
+
   return {
     /**
      * @param {{
@@ -380,7 +405,7 @@ export function createOfflineSubmissionService({
 
       // The pack comes from the stored receipt alone. The action log is the
       // client's claim, so none of its Question ids may choose what loads.
-      const pack = await contentPackFor(stored, submission.actionLog);
+      const pack = await contentPackFor(stored, submission.actionLog, terminalAt);
       if (!pack || pack.hash !== stored.contentPackHash) {
         return { status: "invalid", duplicate: false, reason: "content-pack" };
       }
@@ -481,6 +506,11 @@ export function createOfflineSubmissionService({
             moves: 0,
             elapsedMs: 0
           });
+          if (rejection.state === "duplicate" && rejection.recorded?.accepted) {
+            // Another key recorded an accepted outcome for this Run first, and
+            // the first outcome wins. Report it instead of this rejection.
+            return resumeRecorded(stored, rejection.recorded);
+          }
           if (rejection.state === "no-live-receipt") {
             // The rejection could not be recorded, so claiming it was
             // durable would be a lie the retry path relies on.
@@ -553,9 +583,7 @@ export function createOfflineSubmissionService({
           // Journal or Quest effects of the first one.
           return { status: "expired", duplicate: true, reason: "submission" };
         }
-        if (!(await pendingApply(ledgerKey))) {
-          return { status: "accepted", duplicate: true, result: ledgerResult };
-        }
+        return resumeRecorded(stored, recorded);
       }
 
       // Reached either on the first record, or on a retry whose first
@@ -571,7 +599,7 @@ export function createOfflineSubmissionService({
       await completeSubmission(ledgerKey);
       return {
         status: "accepted",
-        duplicate: state === "duplicate",
+        duplicate: false,
         result: ledgerResult
       };
     }
