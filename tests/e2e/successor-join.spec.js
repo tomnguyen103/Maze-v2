@@ -240,3 +240,23 @@ test("a seed link to a successor keeps its revision while Offer is on", async ({
     "adjusted to a safe Labyrinth"
   );
 });
+
+test("a successor link with a seed the engine refuses starts a fresh Run with the notice", async ({
+  page
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("echo-maze:first-light:v1", "seen");
+  });
+  await mockAccessConfig(page, 2);
+  await page.goto(
+    "/?seed=a--b&level=trail-scout&labyrinth=1&region=foundation&rules=echo-hush-v2"
+  );
+  await expectGameReady(page);
+  await expect(page.locator("#event-ribbon")).toContainText(
+    "adjusted to a safe Labyrinth"
+  );
+  await expect.poll(() => readLocator(page)).toMatchObject({
+    rulesetRevision: "echo-hush-v2"
+  });
+  expect((await readLocator(page)).seed).toMatch(/^[A-Z0-9]+(-[A-Z0-9]+)*$/);
+});

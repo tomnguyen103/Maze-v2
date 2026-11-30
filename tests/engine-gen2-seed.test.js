@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createRun } from "../src/game/engine-gen2/entry.js";
 import { normalizeSeed } from "../src/game/engine-gen2/helpers.js";
+import { linkSeed } from "../src/game/engine-gen1/helpers.js";
 import { offlineReplayConfigFor, ReplayInputError, verifyRunReplay } from "../server/run-replay.js";
 
 // The stored seed pattern of db/migrations/0024 line 32 (VARCHAR 24).
@@ -68,6 +69,30 @@ describe("E0e seed rule (N-18, #297)", () => {
     const log = { version: 1, actions: [{ type: "move", direction: "up", elapsedMs: 100 }] };
     for (const seed of ["ash-vault-07", "", "A".repeat(MAX_SEED_LENGTH + 1)]) {
       expect(() => verifyRunReplay(log, { seed, config }), seed).toThrow(new ReplayInputError("This Run's seed is missing or unusable."));
+    }
+  });
+});
+
+describe("E0e share link seed (#297)", () => {
+  it("cleans a link seed into the form that each engine generation accepts", () => {
+    expect(linkSeed(" ash vault 07 ")).toBe("ASH-VAULT-07");
+    expect(linkSeed("abc")).toBe("ABC");
+  });
+
+  it.each([
+    ["no seed", null],
+    ["a seed that cleans to nothing", "---"],
+    ["a seed with a double dash", "a--b"],
+    ["a seed whose 24-character cut ends in a dash", `${"A".repeat(23)}-B`]
+  ])("gives null for %s", (_name, raw) => {
+    expect(linkSeed(raw)).toBeNull();
+  });
+
+  it("gives null or a seed that the generation 2 engine keeps, for 10,000 random texts", () => {
+    const random = mulberry32(0x11e5eed);
+    for (let count = 0; count < 10000; count += 1) {
+      const seed = linkSeed(randomText(random));
+      if (seed !== null) expect(normalizeSeed(seed)).toBe(seed);
     }
   });
 });

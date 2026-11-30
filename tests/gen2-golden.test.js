@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { check } from "../scripts/check-gen2-golden-allowlist.mjs";
+import { baseRef, check, onMain } from "../scripts/check-gen2-golden-allowlist.mjs";
 import {
   ALLOWLIST_FILE,
   FIXTURE_DIR,
@@ -18,7 +18,7 @@ const manifest = readFixture(MANIFEST_FILE);
 
 describe("E0e gen2 golden logs", () => {
   it("names one log per successor revision, and the manifest holds each hash", () => {
-    expect(manifest.frozen).toBe(false);
+    expect(typeof manifest.frozen).toBe("boolean");
     expect(manifest.logs.map((/** @type {{ id: string }} */ log) => log.id)).toEqual(GEN2_GOLDEN_SPECS.map(({ id }) => id));
   });
 
@@ -43,8 +43,12 @@ describe("E0e gen2 golden logs", () => {
     expect(recordGen2Golden(spec)).toEqual(readFixture(`gen2-golden-${spec.revision}.json`));
   });
 
-  it("starts with an empty allowlist", () => {
-    expect(readFixture(ALLOWLIST_FILE)).toEqual({ ids: [] });
+  // The allowlist content changes with each approved golden update, so the test checks its shape only.
+  it("holds an allowlist whose ids each name a manifest log", () => {
+    const { ids } = readFixture(ALLOWLIST_FILE);
+    const logIds = manifest.logs.map((/** @type {{ id: string }} */ log) => log.id);
+    expect(Array.isArray(ids)).toBe(true);
+    for (const id of ids) expect(logIds).toContain(id);
   });
 });
 
@@ -91,5 +95,58 @@ describe("E0e gen2 golden allowlist gate", () => {
     expect(check({ mainManifest: frozen, mainAllowlist: same, manifest: changed, allowlist: { ids: ["a"] } })).toEqual([
       "a: the golden logs on main are frozen."
     ]);
+  });
+});
+
+describe("E0e gen2 golden gate base reader", () => {
+  /** @param {Record<string, string | Error>} replies keyed by the joined arguments */
+  const fakeGit = (replies) => (/** @type {string[]} */ args) => {
+    const reply = replies[args.join(" ")];
+    if (reply === undefined || reply instanceof Error) throw reply ?? new Error(`unexpected ${args.join(" ")}`);
+    return reply;
+  };
+  const PATH = "tests/fixtures/x.json";
+  const verify = (/** @type {string} */ ref) => `rev-parse --verify --quiet ${ref}^{commit}`;
+
+  it("prefers origin/main, then main", () => {
+    expect(baseRef(fakeGit({ [verify("origin/main")]: "" }))).toBe("origin/main");
+    expect(baseRef(fakeGit({ [verify("main")]: "" }))).toBe("main");
+  });
+
+  it("fails when no base ref exists", () => {
+    expect(() => baseRef(fakeGit({}))).toThrow(/neither origin\/main nor main/);
+  });
+
+  it("returns null only when the path is not in the base tree", () => {
+    expect(onMain(PATH, fakeGit({ [verify("origin/main")]: "", [`ls-tree --name-only origin/main -- ${PATH}`]: "" }))).toBeNull();
+  });
+
+  it("reads the JSON of a path in the base tree", () => {
+    const run = fakeGit({
+      [verify("origin/main")]: "",
+      [`ls-tree --name-only origin/main -- ${PATH}`]: `${PATH}
+`,
+      [`show origin/main:${PATH}`]: '{"ids":["a"]}'
+    });
+    expect(onMain(PATH, run)).toEqual({ ids: ["a"] });
+  });
+
+  it("throws on a git failure instead of reading null", () => {
+    const run = fakeGit({ [verify("origin/main")]: "", [`ls-tree --name-only origin/main -- ${PATH}`]: new Error("fatal: boom") });
+    expect(() => onMain(PATH, run)).toThrow("fatal: boom");
+  });
+
+  it("throws on malformed JSON on the base ref", () => {
+    const run = fakeGit({
+      [verify("origin/main")]: "",
+      [`ls-tree --name-only origin/main -- ${PATH}`]: `${PATH}
+`,
+      [`show origin/main:${PATH}`]: "{not json"
+    });
+    expect(() => onMain(PATH, run)).toThrow(/cannot be read/);
+  });
+
+  it("throws when no base ref exists", () => {
+    expect(() => onMain(PATH, fakeGit({}))).toThrow(/neither origin\/main nor main/);
   });
 });

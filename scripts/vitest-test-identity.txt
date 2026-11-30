@@ -960,6 +960,12 @@ tests/engine-gen2-seed.test.js > E0e seed rule (N-18, #297) N-18 refuses a seed 
 tests/engine-gen2-seed.test.js > E0e seed rule (N-18, #297) N-18 refuses an empty seed
 tests/engine-gen2-seed.test.js > E0e seed rule (N-18, #297) N-18 refuses an over-length seed
 tests/engine-gen2-seed.test.js > E0e seed rule (N-18, #297) N-18 server replay maps a refused seed to ReplayInputError
+tests/engine-gen2-seed.test.js > E0e share link seed (#297) cleans a link seed into the form that each engine generation accepts
+tests/engine-gen2-seed.test.js > E0e share link seed (#297) gives null for a seed that cleans to nothing
+tests/engine-gen2-seed.test.js > E0e share link seed (#297) gives null for a seed whose 24-character cut ends in a dash
+tests/engine-gen2-seed.test.js > E0e share link seed (#297) gives null for a seed with a double dash
+tests/engine-gen2-seed.test.js > E0e share link seed (#297) gives null for no seed
+tests/engine-gen2-seed.test.js > E0e share link seed (#297) gives null or a seed that the generation 2 engine keeps, for 10,000 random texts
 tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) R-01: rejects an Echo that the Explorer cannot reach
 tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) R-02: rejects a Gate that the Explorer cannot reach
 tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) R-03: rejects a Windway that carries the Explorer into a closed pocket
@@ -1176,15 +1182,22 @@ tests/gen2-golden.test.js > E0e gen2 golden allowlist gate lets an entry that ma
 tests/gen2-golden.test.js > E0e gen2 golden allowlist gate passes a changed id that this branch adds to the allowlist
 tests/gen2-golden.test.js > E0e gen2 golden allowlist gate passes when no hash changed, and when the branch adds an id
 tests/gen2-golden.test.js > E0e gen2 golden allowlist gate passes when the manifest is absent on main
+tests/gen2-golden.test.js > E0e gen2 golden gate base reader fails when no base ref exists
+tests/gen2-golden.test.js > E0e gen2 golden gate base reader prefers origin/main, then main
+tests/gen2-golden.test.js > E0e gen2 golden gate base reader reads the JSON of a path in the base tree
+tests/gen2-golden.test.js > E0e gen2 golden gate base reader returns null only when the path is not in the base tree
+tests/gen2-golden.test.js > E0e gen2 golden gate base reader throws on a git failure instead of reading null
+tests/gen2-golden.test.js > E0e gen2 golden gate base reader throws on malformed JSON on the base ref
+tests/gen2-golden.test.js > E0e gen2 golden gate base reader throws when no base ref exists
 tests/gen2-golden.test.js > E0e gen2 golden logs 'gen2-classic-v2': the stored log replays to the stored final state hash
 tests/gen2-golden.test.js > E0e gen2 golden logs 'gen2-echo-bridges-v2': the stored log replays to the stored final state hash
 tests/gen2-golden.test.js > E0e gen2 golden logs 'gen2-echo-hush-v2': the stored log replays to the stored final state hash
 tests/gen2-golden.test.js > E0e gen2 golden logs 'gen2-tide-doors-v2': the stored log replays to the stored final state hash
 tests/gen2-golden.test.js > E0e gen2 golden logs 'gen2-warden-bells-v2': the stored log replays to the stored final state hash
 tests/gen2-golden.test.js > E0e gen2 golden logs 'gen2-windways-v3': the stored log replays to the stored final state hash
+tests/gen2-golden.test.js > E0e gen2 golden logs holds an allowlist whose ids each name a manifest log
 tests/gen2-golden.test.js > E0e gen2 golden logs names one log per successor revision, and the manifest holds each hash
 tests/gen2-golden.test.js > E0e gen2 golden logs records the same log again from the engine
-tests/gen2-golden.test.js > E0e gen2 golden logs starts with an empty allowlist
 tests/generation-2-start-check.integration.test.js > Generation 2 start check on PostgreSQL reads absent on a database at migration 0037 [skip]
 tests/generation-2-start-check.test.js > GENERATION_2_START_CHECK_SQL equals the sql block of ADR 0069
 tests/generation-2-start-check.test.js > createGeneration2StartCheck caches absent for 60 000 ms, then reads again and turns present
@@ -2803,6 +2816,7 @@ tests/successor-join-guards.test.js > successor join guards a level card Quest s
 tests/successor-join-guards.test.js > successor join guards a plain boot does not read or cache the Offer config
 tests/successor-join-guards.test.js > successor join guards boot guards the share link ruleset before the engine preload
 tests/successor-join-guards.test.js > successor join guards boot reads the Offer before it admits a share link on a device with no cached config
+tests/successor-join-guards.test.js > successor join guards boot replaces a share link seed that the successor engine refuses
 tests/successor-join-guards.test.js > successor join guards startRecordedLabyrinth shows no notice when the admission is refused
 tests/successor-join-guards.test.js > successor join guards startRecordedLabyrinth starts generation 1 and tells the player after the Run starts when Offer is off
 tests/successor-join-guards.test.js > successor join guards startRecordedLabyrinth starts no Run when the engine does not load

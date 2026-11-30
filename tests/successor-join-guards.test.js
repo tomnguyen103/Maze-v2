@@ -219,6 +219,45 @@ describe("successor join guards", () => {
     expect(ensureEngine).toHaveBeenCalledWith(successorRevision);
   });
 
+  it("boot replaces a share link seed that the successor engine refuses", async () => {
+    vi.resetModules();
+    stubConfigFetch(2);
+    vi.doMock("../src/game/shell/elements.js", () => ({
+      elements: new Proxy({}, { get: () => ({ addEventListener: () => {} }) }),
+      canvas: {},
+      renderer: {}
+    }));
+    vi.doMock("../src/game/shell/engine-load.js", () => ({
+      ensureEngineOrShowNotice: vi.fn(async () => true)
+    }));
+    // Boot stops right after its first createRun.
+    vi.doMock("../src/game/shell/player.js", async (importOriginal) => ({
+      ...(await importOriginal()),
+      initPlayerController: () => {
+        throw new Error("stop after createRun");
+      }
+    }));
+    const { getQuestRunRuleset } = await import("../src/game/run-ruleset.js");
+    const gen1 = getQuestRunRuleset(1);
+    const successorRevision = /** @type {Record<string, string>} */ (SUCCESSOR_BY_REVISION)[
+      gen1.revision
+    ];
+    window.history.replaceState(
+      {},
+      "",
+      `/play?seed=a--b&level=trail-scout&labyrinth=1&region=${gen1.atlasRegionId}&rules=${successorRevision}`
+    );
+    const engineHandle = await import("../src/game/engine-handle.js");
+    const createSpy = vi.mocked(engineHandle.createRun);
+    createSpy.mockClear();
+    const { boot } = await import("../src/game/shell/boot.js");
+    await expect(boot()).rejects.toThrow("stop after createRun");
+    const seed = createSpy.mock.calls[0]?.[0];
+    expect(seed).not.toBe("A--B");
+    expect(seed).toMatch(/^[A-Z0-9]+(-[A-Z0-9]+)*$/);
+    vi.doUnmock("../src/game/shell/player.js");
+  });
+
   it("a plain boot does not read or cache the Offer config", async () => {
     window.localStorage.clear();
     const { fetchSpy } = await bootShareLink(2, false);

@@ -31,13 +31,43 @@ export function check({ mainManifest, mainAllowlist, manifest, allowlist }) {
   });
 }
 
-/** @param {string} path */
-function onMain(path) {
+/** @typedef {(args: string[]) => string} Git runs `git` with the arguments and returns stdout; it throws on a non-zero exit. */
+
+/** @type {Git} */
+const git = (args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+
+/**
+ * The ref that holds the base: `origin/main` when it exists, else `main`.
+ *
+ * @param {Git} [run]
+ * @returns {string}
+ */
+export function baseRef(run = git) {
+  for (const ref of ["origin/main", "main"]) {
+    try {
+      run(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+      return ref;
+    } catch {
+      // Try the next ref.
+    }
+  }
+  throw new Error("neither origin/main nor main exists, so the base of the golden logs is unknown.");
+}
+
+/**
+ * The parsed JSON of a path on the base ref. Only "the path is not in the base
+ * tree" gives `null`. A git failure or malformed JSON throws.
+ *
+ * @param {string} path
+ * @param {Git} [run]
+ */
+export function onMain(path, run = git) {
+  const ref = baseRef(run);
+  if (run(["ls-tree", "--name-only", ref, "--", path]).trim() === "") return null;
   try {
-    return JSON.parse(execFileSync("git", ["show", `main:${path}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
-  } catch {
-    // The file is absent on main, so the branch adds it.
-    return null;
+    return JSON.parse(run(["show", `${ref}:${path}`]));
+  } catch (error) {
+    throw new Error(`${path} on ${ref} cannot be read: ${error instanceof Error ? error.message : error}`, { cause: error });
   }
 }
 
@@ -46,12 +76,19 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     console.error(`gen2 golden gate FAILED: ${MANIFEST} is missing.`);
     process.exit(1);
   }
-  const failures = check({
-    mainManifest: onMain(MANIFEST),
-    mainAllowlist: onMain(ALLOWLIST),
-    manifest: JSON.parse(readFileSync(MANIFEST, "utf8")),
-    allowlist: JSON.parse(readFileSync(ALLOWLIST, "utf8"))
-  });
+  /** @type {string[]} */
+  let failures;
+  try {
+    failures = check({
+      mainManifest: onMain(MANIFEST),
+      mainAllowlist: onMain(ALLOWLIST),
+      manifest: JSON.parse(readFileSync(MANIFEST, "utf8")),
+      allowlist: JSON.parse(readFileSync(ALLOWLIST, "utf8"))
+    });
+  } catch (error) {
+    console.error(`gen2 golden gate FAILED: ${error instanceof Error ? error.message : error}`);
+    process.exit(1);
+  }
   if (failures.length > 0) {
     console.error(`gen2 golden gate FAILED:\n${failures.join("\n")}`);
     process.exit(1);
