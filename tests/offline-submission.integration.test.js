@@ -63,7 +63,8 @@ describe.runIf(runTenantIntegration)(
             (client) =>
               client.query(
                 `SELECT issue_offline_run_receipt(
-                   $1, $2, $3, $4, 5::smallint, $5, $6, $7, $8, $9, $10)`,
+                   $1, $2, $3, $4, 5::smallint, $5, $6, $7, $8, $9, $10,
+                   $11, NULL, NULL, NULL, NULL)`,
                 [
                   runId,
                   "a".repeat(64),
@@ -74,7 +75,8 @@ describe.runIf(runTenantIntegration)(
                   issuedAt,
                   playExpiresAt,
                   submissionExpiresAt,
-                  "windways-v2"
+                  "windways-v2",
+                  `quest_v2b${suffix}`.slice(0, 40)
                 ]
               )
           );
@@ -87,7 +89,8 @@ describe.runIf(runTenantIntegration)(
             outcome: accepted ? "won" : "lost",
             score: accepted ? 10 : 0,
             moves: 1,
-            elapsedMs: 1000
+            elapsedMs: 1000,
+            ...(accepted ? { replayResult: { status: "won" } } : {})
           });
 
         await expect(store.findRejectedRun(owner, rejectedRun)).resolves.toBe(false);
