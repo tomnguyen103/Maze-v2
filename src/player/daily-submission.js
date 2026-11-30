@@ -61,16 +61,11 @@ const OUTCOME_TEXT = {
     summary: "Your first checked score joined today’s Verified Daily Board.",
     say: "Daily escape verified. Your first entry joined the board."
   },
-  improved: {
-    kicker: "verified replay",
-    summary: "Your checked score improved today’s Verified Daily best.",
-    say: "Daily escape verified. Your board best improved."
-  },
   kept: {
     kicker: "verified replay",
     summary:
-      "Replay passed. Your existing Verified Daily best stays on the board.",
-    say: "Daily escape verified. Your existing board best remains."
+      "Replay passed. Your first escape stays final on the Verified Daily Board.",
+    say: "Daily escape verified. Your first escape stays final."
   },
   "signed-out": {
     kicker: "sign in needed",
@@ -113,8 +108,8 @@ export function describeVerifiedDailyOutcome(result) {
     OUTCOME_TEXT[
       result.state !== "verified"
         ? result.state
-        : result.bestResult === "created" || result.bestResult === "improved"
-          ? result.bestResult
+        : result.bestResult === "created"
+          ? "created"
           : "kept"
     ];
   return text ? { ...text, verified: result.state === "verified" } : null;

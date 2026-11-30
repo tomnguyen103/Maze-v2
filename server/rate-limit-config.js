@@ -16,9 +16,9 @@ export const RATE_LIMIT_BUDGETS = {
   "access.visit": { limit: 60, windowMs: 60_000 },
   "guest-run.start": { limit: 20, windowMs: 60_000 },
   "question.fetch": { limit: 30, windowMs: 60_000 },
-  // Each admitted start opens a transaction and writes a grant and an audit row.
+  // Each admitted start opens a transaction and checks Run Access.
   // `failClosed`: the limiter refuses when its counter store is down (B-119),
-  // because the start path writes rows and has no fail-open safety to protect.
+  // so a limiter outage never turns every start into an unmetered database call.
   "run.start": { limit: 30, windowMs: 60_000, failClosed: true },
   "offline.receipt": { limit: 10, windowMs: 60_000 },
   "offline.submit": { limit: 5, windowMs: 60_000 },

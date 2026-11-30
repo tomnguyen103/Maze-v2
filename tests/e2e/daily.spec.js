@@ -193,7 +193,7 @@ async function preserveQuestState(page) {
 
 /**
  * @param {import("@playwright/test").Page} page
- * @param {"created" | "improved" | "unchanged" | "rejected"} outcome
+ * @param {"created" | "unchanged" | "rejected"} outcome
  */
 async function installSignedInDailyPlayer(page, outcome) {
   await page.addInitScript((bestResult) => {
@@ -240,7 +240,7 @@ async function installSignedInDailyPlayer(page, outcome) {
           return {
             verification: "verified-replay-v1",
             bestResult,
-            improved: bestResult !== "unchanged"
+            improved: bestResult === "created"
           };
         }
       }
@@ -542,7 +542,6 @@ test("shows a public verified board and keeps Guest participation casual", async
 
 for (const outcome of /** @type {const} */ ([
   "created",
-  "improved",
   "unchanged"
 ])) {
   test(`reports a signed-in verified Daily ${outcome} result`, async ({
@@ -561,11 +560,11 @@ for (const outcome of /** @type {const} */ ([
       name: "Daily Labyrinth complete."
     });
     await expect(result).toContainText("verified replay");
-    await expect(result).toContainText("Personal Best · Verified");
+    await expect(result).toContainText("Best on this device · Verified");
+    await expect(result).not.toContainText("Personal Best");
     await expect(result).toContainText({
       created: "first checked score joined",
-      improved: "improved today’s Verified Daily best",
-      unchanged: "existing Verified Daily best stays"
+      unchanged: "first escape stays final"
     }[outcome]);
     const submissions =
       /** @type {{ contract: ReturnType<typeof createDailyContract>, actionLog: { version: number, actions: { type: string }[] }, claimed: { status: string } }[]} */ (
@@ -625,6 +624,8 @@ test("tells a signed-in Explorer the first escape is final and labels the device
   );
   await expect(dialog).toContainText("Best on this device");
   await expect(dialog).not.toContainText("Personal Best");
+  await dialog.getByRole("button", { name: "Start today’s Daily" }).click();
+  await expect(page.locator("#best-run")).toContainText("Daily best on this device");
 });
 
 test("keeps a rejected signed-in Daily replay local and truthful", async ({
@@ -645,8 +646,8 @@ test("keeps a rejected signed-in Daily replay local and truthful", async ({
   await expect(result).toContainText(
     "This result did not pass the replay check. Local Daily play still works."
   );
-  await expect(result).toContainText("Personal Best");
-  await expect(result).not.toContainText("Personal Best · Verified");
+  await expect(result).toContainText("Best on this device");
+  await expect(result).not.toContainText("Best on this device · Verified");
 });
 
 test("explains an empty verified board and keeps the Daily action available", async ({

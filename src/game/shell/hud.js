@@ -320,7 +320,7 @@ function updateInterface() {
   } else if (shellState.activeDaily) {
     const dailyRecord = shellState.loadedDailyShell?.loadDailyRecord(shellState.activeDaily.date);
     elements.best.textContent = dailyRecord?.completed
-      ? `Daily Personal Best ${formatTime(dailyRecord.bestElapsedMs ?? 0)} / ${dailyRecord.bestMoves} moves / stored on this device`
+      ? `${playerController.hasAuthenticatedUser() ? "Daily best on this device" : "Daily Personal Best"} ${formatTime(dailyRecord.bestElapsedMs ?? 0)} / ${dailyRecord.bestMoves} moves / stored on this device`
       : "Today’s Daily has no escape yet. Your Quest and Run Records stay unchanged.";
   } else {
     elements.best.textContent = shellState.bestEscapeRecord

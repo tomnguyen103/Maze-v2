@@ -260,4 +260,80 @@ describe.runIf(runIntegration)("Verified Daily store on PostgreSQL", () => {
       "created"
     ]);
   });
+
+  it("orders a version race on a fresh date through the date lock (V3b)", async () => {
+    if (!pool) throw new Error("Database pool was not initialized.");
+    const suffix = randomUUID().replaceAll("-", "").slice(0, 12);
+    const date = "2099-08-01";
+    const users = [`daily_race_a_${suffix}`, `daily_race_b_${suffix}`];
+    createdUsers.push(...users);
+    const players = createPlayerStore(pool);
+    const daily = createDailyStore(pool);
+    for (const [index, userId] of users.entries()) {
+      await players.saveProfile(userId, {
+        username: `Race${index} ${suffix}`,
+        usernameKey: `race${index}-${suffix}`,
+        explorerPalette: "sunset",
+        playgroundPalette: "twilight"
+      });
+    }
+    const entry = (/** @type {number} */ index, /** @type {number} */ dailyVersion) => ({
+      idempotencyKey: `daily_${suffix}_race_${index}`,
+      date,
+      dailyVersion,
+      username: `Race${index} ${suffix}`,
+      score: 700,
+      wardensDefeated: 1,
+      echoesCollected: 3,
+      moves: 60,
+      elapsedMs: 6000
+    });
+    const waiters = async (
+      /** @type {import("pg").PoolClient} */ client,
+      /** @type {number} */ count
+    ) => {
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const result = await client.query(
+          "SELECT count(*)::int AS waiting FROM pg_locks WHERE locktype = 'advisory' AND NOT granted"
+        );
+        if (result?.rows[0]?.waiting >= count) return;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      throw new Error(`Expected ${count} submissions to wait on the date lock.`);
+    };
+
+    // The harness holds the date lock, so both submissions queue behind it in
+    // order. Without the lock the version 2 insert would reach the CHECK
+    // constraint instead of the guard.
+    const holder = new Pool({
+      connectionString: normalizeDatabaseConnectionString(databaseUrl),
+      max: 1
+    });
+    const lockClient = await holder.connect();
+    try {
+      await lockClient.query("BEGIN");
+      await lockClient.query(
+        "SELECT pg_advisory_xact_lock(hashtextextended('daily-date:' || $1::text, 0))",
+        [date]
+      );
+      const first = daily.submitVerifiedEntry(users[0], entry(0, 1));
+      await waiters(lockClient, 1);
+      const second = daily.submitVerifiedEntry(users[1], entry(1, 2));
+      await waiters(lockClient, 2);
+      await lockClient.query("COMMIT");
+      const settled = await Promise.allSettled([first, second]);
+      expect(settled[0]).toMatchObject({
+        status: "fulfilled",
+        value: { bestResult: "created" }
+      });
+      expect(settled[1].status).toBe("rejected");
+      expect(
+        /** @type {PromiseRejectedResult} */ (settled[1]).reason
+      ).toBeInstanceOf(DailyVersionMismatchError);
+      await expect(daily.getLeaderboard(date, 10)).resolves.toHaveLength(1);
+    } finally {
+      lockClient.release();
+      await holder.end();
+    }
+  });
 });

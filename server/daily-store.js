@@ -162,12 +162,6 @@ export function createDailyStore(pool) {
              )`,
             [entry.date]
           );
-          await database.query(
-            `SELECT pg_advisory_xact_lock(
-               hashtextextended($1 || ':' || $2::text, 0)
-             )`,
-            [userId, entry.date]
-          );
           const duplicate = await readStoredSubmission(database, userId, entry);
           if (duplicate) return duplicate;
 
@@ -194,9 +188,13 @@ export function createDailyStore(pool) {
             : Number(previousBest?.moves);
 
           const priorVersion = await database.query(
-            `SELECT daily_version
-             FROM verified_daily_entries
-             WHERE daily_date = $1::date
+            `SELECT daily_version FROM (
+               SELECT daily_version FROM verified_daily_entries
+               WHERE daily_date = $1::date
+               UNION ALL
+               SELECT daily_version FROM verified_daily_submissions
+               WHERE daily_date = $1::date
+             ) AS versions
              LIMIT 1`,
             [entry.date]
           );

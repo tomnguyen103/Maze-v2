@@ -512,7 +512,9 @@ export function createDailyShell(deps) {
       ? "Not saved"
       : won
         ? newBest
-          ? "Personal Best"
+          ? playerController.hasAuthenticatedUser()
+            ? "Best on this device"
+            : "Personal Best"
           : `Best ${formatTime(record.bestElapsedMs ?? 0)}`
         : "Not complete";
     updateInterface();
