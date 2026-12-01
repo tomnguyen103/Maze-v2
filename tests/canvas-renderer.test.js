@@ -4,6 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { MissingBoardTokenError, createCanvasRenderer } from "../src/game/canvas-renderer.js";
+import { pulseOrigin } from "../src/game/canvas-late-marks.js";
 import { createRun } from "../src/game/engine-gen1/game-session.js";
 import { getLabyrinthConfig } from "../src/questions/quest-levels.js";
 import { getQuestRunRuleset } from "../src/game/run-ruleset.js";
@@ -1202,6 +1203,38 @@ describe("Canvas renderer", () => {
       const sight = { revealed: ["0,0", "1,1"], inSight: ["0,0"] };
       expect(rings(await frame({ ...sight, pulseVisible: [] }))).toHaveLength(0);
       expect(rings(await frame({ ...sight, pulseVisible: ["1,1"] }))).toHaveLength(1);
+    });
+
+    it("draws the Warden telegraph after the Warden, so a sprite never hides it", async () => {
+      const seen = { revealed: ["1,1", "1,0"], inSight: ["1,1", "1,0"] };
+      const { paints } = await frame({ ...seen, wardens: wardenAt({ row: 1, col: 0 }) });
+      const tab = paints.indexOf(tabs({ paints, context: /** @type {never} */ (null) })[0]);
+      const wardenRing = paints.findIndex((paint) => paint.kind === "stroke" && paint.style === DANGER);
+      expect(wardenRing).toBeGreaterThanOrEqual(0);
+      expect(tab).toBeGreaterThan(wardenRing);
+    });
+
+    it("keeps the Pulse range ring on the Pulse origin after the Explorer moves, in the Fog-edge colour", async () => {
+      const pulse = { revealed: ["0,0", "1,1"], inSight: ["0,0"], pulseVisible: ["1,1"] };
+      const ringOf = (/** @type {Awaited<ReturnType<typeof frame>>} */ { paints }) =>
+        paints.filter((paint) => paint.kind === "stroke" && paint.path.length === 5 && paint.path[4] === "closePath()");
+      const atOrigin = ringOf(await frame({ ...pulse, explorer: { row: 1, col: 1 } }));
+      const moved = ringOf(await frame({ ...pulse, explorer: { row: 0, col: 0 } }));
+      expect(atOrigin).toHaveLength(1);
+      expect(atOrigin[0].style).toBe(MEMORY);
+      expect(moved).toEqual(atOrigin);
+    });
+
+    it("finds the Pulse origin of a diamond that the board edge clips", () => {
+      const diamond = (/** @type {number} */ row, /** @type {number} */ col, /** @type {number} */ radius, /** @type {number} */ size) => {
+        const keys = [];
+        for (let r = 0; r < size; r += 1) for (let c = 0; c < size; c += 1) if (Math.abs(r - row) + Math.abs(c - col) <= radius) keys.push(`${r},${c}`);
+        return keys;
+      };
+      expect(pulseOrigin(diamond(4, 4, 3, 9))).toEqual({ row: 4, col: 4 });
+      expect(pulseOrigin(diamond(0, 0, 3, 9))).toEqual({ row: 0, col: 0 });
+      expect(pulseOrigin(diamond(8, 1, 3, 9))).toEqual({ row: 8, col: 1 });
+      expect(pulseOrigin(["2,3"])).toEqual({ row: 2, col: 3 });
     });
 
     it("a generation 1 Run draws no telegraph, no Memory dot and no ring", async () => {

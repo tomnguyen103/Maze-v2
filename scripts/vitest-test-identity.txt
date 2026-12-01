@@ -477,7 +477,10 @@ tests/canvas-renderer.test.js > Canvas renderer US-01.1 and US-01.2 generation 2
 tests/canvas-renderer.test.js > Canvas renderer US-01.1 and US-01.2 generation 2 board marks a generation 1 Run draws no telegraph, no Memory dot and no ring
 tests/canvas-renderer.test.js > Canvas renderer US-01.1 and US-01.2 generation 2 board marks draws a Memory dot on a remembered-only tile and not on a tile in sight
 tests/canvas-renderer.test.js > Canvas renderer US-01.1 and US-01.2 generation 2 board marks draws the Pulse range ring only while a Pulse is live
+tests/canvas-renderer.test.js > Canvas renderer US-01.1 and US-01.2 generation 2 board marks draws the Warden telegraph after the Warden, so a sprite never hides it
 tests/canvas-renderer.test.js > Canvas renderer US-01.1 and US-01.2 generation 2 board marks draws the Warden telegraph on next when both tiles are in sight
+tests/canvas-renderer.test.js > Canvas renderer US-01.1 and US-01.2 generation 2 board marks finds the Pulse origin of a diamond that the board edge clips
+tests/canvas-renderer.test.js > Canvas renderer US-01.1 and US-01.2 generation 2 board marks keeps the Pulse range ring on the Pulse origin after the Explorer moves, in the Fog-edge colour
 tests/canvas-renderer.test.js > Canvas renderer US-01.2 doubles the Coastline where Land is paper: each daylight.css mode that sets Land to paper, and not forced colours
 tests/canvas-renderer.test.js > Canvas renderer US-01.2 snaps Land cards and Passages to the tile edges at a fractional tile size
 tests/canvas-renderer.test.js > Canvas renderer US-02.1 clamps the Warden danger ring inside its tile at the large mark scale

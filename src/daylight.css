@@ -1306,6 +1306,8 @@ kbd {
   height: 100%;
   background: var(--color-danger-line);
   clip-path: polygon(100% 50%, 20% 10%, 20% 90%);
+  /* Forced colours would drop the background, and the clip-path leaves no border to show. */
+  forced-color-adjust: none;
 }
 
 .legend-mark--windway::before {

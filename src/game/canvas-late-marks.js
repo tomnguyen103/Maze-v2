@@ -80,6 +80,23 @@ export function drawPulseFlaps(kit, cells, tile, labyrinth) {
 }
 
 /**
+ * The Pulse diamond is clipped only by the board edge, and the board is wider than the diamond.
+ * So the origin row and the origin column each hold the most Pulse tiles, also after the Explorer moves.
+ * @param {string[]} keys
+ */
+export function pulseOrigin(keys) {
+  const rows = new Map();
+  const cols = new Map();
+  for (const key of keys) {
+    const [row, col] = key.split(",").map(Number);
+    rows.set(row, (rows.get(row) ?? 0) + 1);
+    cols.set(col, (cols.get(col) ?? 0) + 1);
+  }
+  const most = (/** @type {Map<number, number>} */ counts) => [...counts].reduce((best, entry) => (entry[1] > best[1] ? entry : best))[0];
+  return { row: most(rows), col: most(cols) };
+}
+
+/**
  * The generation 2 board marks: a Remembered tile, a Warden telegraph and the Pulse range ring.
  * A tile in `run.revealed` outside `seen` (sight and Pulse) is remembered. Colours reuse the Fog and danger roles.
  * @param {Kit} kit
@@ -115,12 +132,13 @@ export function drawGen2Marks(kit, run, seen, tile) {
       context.fillStyle = palette.fogEdge;
       context.fill();
     }
-    // A paper arrow tab on the tile the Warden steps to, seen only when both tiles are in sight.
+    // A paper arrow tab on the entry edge of the tile the Warden steps to, so the Explorer on that tile never hides it.
+    // Both tiles must be in `seen`, and a Pulse tile counts, so a live Pulse can show a telegraph out of sight.
     for (const { row, col, next } of run.wardens) {
       if (!next || (next.row === row && next.col === col) || !seen.has(`${row},${col}`) || !seen.has(`${next.row},${next.col}`)) continue;
       const { left, top, width, height } = tileBox(next.row, next.col, tile);
-      const [x, y] = [left + width / 2, top + height / 2];
       const [dx, dy] = [Math.sign(next.col - col), Math.sign(next.row - row)];
+      const [x, y] = [left + width / 2 - dx * (width / 2 - 6 * step), top + height / 2 - dy * (height / 2 - 6 * step)];
       context.beginPath();
       context.moveTo(x + dx * 5 * step, y + dy * 5 * step);
       context.lineTo(x - dx * 5 * step - dy * 5 * step, y - dy * 5 * step + dx * 5 * step);
@@ -134,7 +152,8 @@ export function drawGen2Marks(kit, run, seen, tile) {
     if (run.pulseVisible.length === 0) return;
     // The Pulse radius is floor(size / 2) - 1. The formula stays here so the renderer never imports the engine.
     const reach = (Math.floor(run.labyrinth.length / 2) - 1 + 0.5) * tile;
-    const { left, top, width, height } = tileBox(run.explorer.row, run.explorer.col, tile);
+    const origin = pulseOrigin(run.pulseVisible);
+    const { left, top, width, height } = tileBox(origin.row, origin.col, tile);
     const [x, y] = [left + width / 2, top + height / 2];
     context.beginPath();
     context.moveTo(x, y - reach);
@@ -143,7 +162,8 @@ export function drawGen2Marks(kit, run, seen, tile) {
     context.lineTo(x - reach, y);
     context.closePath();
     context.setLineDash([3 * step, 3 * step]);
-    context.strokeStyle = palette.boardInk;
+    // fogEdge, not boardInk: under forced colours boardInk equals the Passage colour.
+    context.strokeStyle = palette.fogEdge;
     context.stroke();
   });
 }
