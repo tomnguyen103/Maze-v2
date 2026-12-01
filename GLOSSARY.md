@@ -376,7 +376,7 @@ The tiles that the Explorer sees from the current tile in generation 2. A radius
 _Avoid_: Visible tiles, lit tiles
 
 **Remembered tile**:
-A tile that was in sight earlier in the Run and is not in sight now. Fog shows its passage. No Echo, Gate, or Warden shows on it.
+A tile that was in sight earlier in the Run and is not in sight now. Fog shows its passage. An Echo, the Gate, or a Warden shows on it only when the Pulse shows the tile.
 _Avoid_: Explored tile, seen tile
 
 **Chart layer**:
