@@ -3123,6 +3123,18 @@ tests/theme.test.js > theme choice removes both when the choice is system
 tests/theme.test.js > theme choice resolves system against the OS and an explicit choice against nothing
 tests/theme.test.js > theme choice stamps an explicit choice and stores it
 tests/theme.test.js > theme choice survives a localStorage getter that throws
+tests/trail-compass.test.js > R5g generation 2 marks counts Remembered passages only, skipping walls and seen tiles
+tests/trail-compass.test.js > R5g generation 2 marks counts a Pulse tile as seen for the Telegraph
+tests/trail-compass.test.js > R5g generation 2 marks gives the Pulse radius from the Labyrinth size on generation 2 only
+tests/trail-compass.test.js > R5g generation 2 marks keeps the Pulse suffix last
+tests/trail-compass.test.js > R5g generation 2 marks names the Telegraph step in both the state and the action text
+tests/trail-compass.test.js > R5g generation 2 marks omits Remembered tiles at 0 and on generation 1
+tests/trail-compass.test.js > R5g generation 2 marks omits the Telegraph on a generation 1 Run
+tests/trail-compass.test.js > R5g generation 2 marks omits the Telegraph when next equals the Warden tile
+tests/trail-compass.test.js > R5g generation 2 marks omits the Telegraph when next is out of seen
+tests/trail-compass.test.js > R5g generation 2 marks omits the Telegraph when the next tile is out of seen while the Warden is a Pulse tile
+tests/trail-compass.test.js > R5g generation 2 marks omits the Telegraph when there is no next
+tests/trail-compass.test.js > R5g generation 2 marks says Remembered tiles on a real generation 2 Run after Moves leave tiles out of sight
 tests/trail-compass.test.js > Trail Compass Listen and Bell status Listen names revealed Wardens first, inside the cap
 tests/trail-compass.test.js > Trail Compass Listen and Bell status Listen passes each target voice as the second Cue argument (A-15)
 tests/trail-compass.test.js > Trail Compass Listen and Bell status Listen tones pan east right and ring north higher, clamped (A-15)
