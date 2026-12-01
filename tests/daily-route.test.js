@@ -6,6 +6,11 @@ import {
   readJsonBody
 } from "../server/daily-route.js";
 import * as runReplay from "../server/run-replay.js";
+import { dailyRulesetRevision } from "../server/ruleset-generation-2.js";
+import { recordGen2Golden } from "../scripts/generate-gen2-golden.mjs";
+import { createDailyContract, getDailyQuestion } from "../src/game/daily-labyrinth.js";
+import { getClassicRunRuleset } from "../src/game/run-ruleset.js";
+import { getLabyrinthConfig } from "../src/questions/quest-levels.js";
 import {
   DAILY_REPLAY_FIXTURE,
   DAILY_REPLAY_RESULT,
@@ -102,9 +107,9 @@ async function withServer(handler, callback) {
 
 function handler(store = createStore(), extra = {}) {
   return createDailyHandler({
+    now: () => NOW,
     ...extra,
     store,
-    now: () => NOW,
     getUserId: (request) => {
       const value = request.headers["x-test-user"];
       return typeof value === "string" ? value : null;
@@ -747,28 +752,63 @@ describe("Verified Daily API on generation 2", () => {
     }
   );
 
-  it("accepts a version 2 submit when Accept is on and replays it on classic-v2", async () => {
+  it("accepts a version 2 submit when Accept is on and replays a real generation 2 log on classic-v2", async () => {
+    // The Daily seed follows the date, so the test takes the first day from the Accept date
+    // whose Run the Wardenless golden bot wins on the route config.
+    let win = null;
+    for (let offset = 0; win === null; offset += 1) {
+      const date = new Date(Date.UTC(2026, 6, 26 + offset)).toISOString().slice(0, 10);
+      const contract = createDailyContract(date, 2);
+      const config = {
+        ...getLabyrinthConfig(contract.levelId, contract.labyrinthNumber),
+        ruleset: { ...getClassicRunRuleset(contract.labyrinthNumber), revision: dailyRulesetRevision(2) }
+      };
+      try {
+        const { log } = recordGen2Golden(
+          { id: "daily", revision: "classic-v2", levelId: contract.levelId, labyrinthNumber: contract.labyrinthNumber, seed: contract.seed },
+          /** @type {any} */ (config)
+        );
+        win = { date, contract, config, actionLog: log };
+      } catch (error) {
+        // Only a Run that the bot cannot win moves on to the next day.
+        if (!(error instanceof Error && /^Golden bot (lost|did not finish)/.test(error.message)) || offset > 60) throw error;
+      }
+    }
+    const result = await runReplay.verifyRunReplay(/** @type {any} */ (win.actionLog), {
+      seed: win.contract.seed,
+      config: /** @type {any} */ (win.config),
+      questionFor: (index) => getDailyQuestion(win.contract, index)
+    });
+    expect(result.status).toBe("won");
     const store = createStore();
     const replay = vi.mocked(runReplay.verifyRunReplay);
     replay.mockClear();
-    // Generation 2 lays out its own Labyrinth (ADR 0071), so the generation 1 fixture log
-    // cannot win there. The replay answers the fixture result and the test reads its config.
-    replay.mockReturnValueOnce(/** @type {any} */ ({ ...DAILY_REPLAY_RESULT }));
     await withServer(
-      handler(store, { rulesetGeneration2: gen2("on") }),
+      handler(store, { rulesetGeneration2: gen2("on"), now: () => new Date(`${win.date}T12:00:00.000Z`) }),
       async (origin) => {
         const response = await fetch(`${origin}/api/daily/scores`, {
           method: "POST",
           headers: { "content-type": "application/json", "x-test-user": "user_123" },
           body: JSON.stringify(
-            submission({ contract: { ...DAILY_REPLAY_FIXTURE, version: 2 } })
+            submission({
+              contract: win.contract,
+              actionLog: win.actionLog,
+              claimed: {
+                status: result.status,
+                score: result.score,
+                wardensDefeated: result.wardensDefeated,
+                echoesCollected: result.echoesCollected,
+                moves: result.moves,
+                elapsedMs: result.elapsedMs
+              }
+            })
           )
         });
         expect(response.status).toBe(201);
       }
     );
     expect(/** @type {any} */ (replay.mock.calls[0][1]).config.ruleset.revision).toBe("classic-v2");
-    expect(store.submitted).toMatchObject({ dailyVersion: 2 });
+    expect(store.submitted).toMatchObject({ dailyVersion: 2, score: result.score, moves: result.moves });
   });
 
   it.each(["off", "unknown"])(

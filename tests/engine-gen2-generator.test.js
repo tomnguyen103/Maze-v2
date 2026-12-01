@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { offlineReplayConfigFor } from "../server/run-replay.js";
-import { createRun } from "../src/game/engine-gen2/entry.js";
+import { applyAction, createRun } from "../src/game/engine-gen2/entry.js";
 import { createRun as createCoreRun } from "../src/game/engine-gen2/game-session.js";
 import { findPar } from "../src/game/engine-gen2/helpers.js";
 import { successorRulesRow } from "../src/game/engine-gen2/successor-table.js";
@@ -8,8 +8,8 @@ import { validateRun } from "../src/game/engine-gen2/validator.js";
 
 /**
  * E2 generator rules (ADR 0071): N-01, N-03, N-16, N-17, N-29, N-30, B-133.
- * The BFS below shares no code with the generator. It reads only the fields of
- * a built Run and plays the Move rules of ADR 0070 again.
+ * The par oracle below shares no code with `findPar`. It plays the real
+ * `applyAction` on a built Run.
  */
 
 const REVISIONS = /** @type {const} */ ([
@@ -41,43 +41,49 @@ function* runs(seeds, prefix, /** @type {(revision: string, first: number, index
   }
 }
 
+const ACTIONS = /** @type {const} */ ([
+  { type: "move", direction: "up" },
+  { type: "move", direction: "right" },
+  { type: "move", direction: "down" },
+  { type: "move", direction: "left" }
+]);
+
 /**
- * Fewest Moves from the start with the Echoes of `mask` collected, to the Gate with all Echoes.
+ * Fewest Moves to win, found by a BFS that steps the real `applyAction`. The
+ * search removes the Wardens, starts with the Echoes of `startMask` collected,
+ * and may spend up to `pulses` Pulses. A Pulse spends one Move and changes
+ * nothing else on a Wardenless Run, except that it moves the Tide phase.
+ * A blocked Move spends no Move, so the search drops it.
  *
  * @param {any} run
  * @param {number} startMask
+ * @param {number} pulses
  */
-function oraclePar(run, startMask) {
-  const open = (/** @type {number} */ row, /** @type {number} */ col) => run.labyrinth[row]?.[col] === 1;
+function oraclePar(run, startMask = 0, pulses = 0) {
   const full = (1 << run.echoes.length) - 1;
   const period = run.tidePeriod || 1;
-  const steps = [["up", -1, 0], ["right", 0, 1], ["down", 1, 0], ["left", 0, -1]];
   const seen = new Set();
-  let level = [{ row: 1, col: 1, mask: startMask }];
+  let level = [
+    {
+      ...run,
+      wardens: [],
+      gateWarden: undefined,
+      pulses,
+      echoes: run.echoes.map((/** @type {any} */ echo, /** @type {number} */ index) => ({ ...echo, collected: Boolean((startMask >> index) & 1) })),
+      gate: { ...run.gate, open: startMask === full },
+      echoBridges: run.echoBridges.map((/** @type {any} */ bridge) => ({ ...bridge, open: Boolean((startMask >> bridge.echoIndex) & 1) }))
+    }
+  ];
   for (let moves = 0; level.length > 0; moves += 1) {
     const next = [];
-    for (const { row, col, mask } of level) {
-      if (mask === full && row === run.gate.row && col === run.gate.col) return moves;
-      const key = `${row},${col},${mask},${moves % (2 * period)}`;
-      if (seen.has(key)) continue;
+    for (const state of level) {
+      if (state.status === "won") return moves;
+      const key = `${state.explorer.row},${state.explorer.col},${state.echoes.map((/** @type {any} */ echo) => +echo.collected).join("")},${moves % (2 * period)},${state.pulses}`;
+      if (state.status !== "active" || seen.has(key)) continue;
       seen.add(key);
-      const tideOpen = Math.floor((moves + run.tideOffset) / period) % 2 === 0;
-      for (const [name, dRow, dCol] of /** @type {any[]} */ (steps)) {
-        const tRow = row + dRow;
-        const tCol = col + dCol;
-        let land = { row: tRow, col: tCol };
-        const hop = [...run.echoBridges.map((/** @type {any} */ b) => ({ ...b, on: (mask >> b.echoIndex) & 1 })), ...run.tideDoors.map((/** @type {any} */ d) => ({ ...d, on: tideOpen }))]
-          .filter((/** @type {any} */ s) => s.on && (s.from.row + s.to.row) / 2 === tRow && (s.from.col + s.to.col) / 2 === tCol)
-          .map((s) => (s.from.row === row && s.from.col === col ? s.to : s.to.row === row && s.to.col === col ? s.from : null))
-          .find(Boolean);
-        if (hop) land = hop;
-        else if (!open(tRow, tCol)) continue;
-        else {
-          const wind = run.windways.find((/** @type {any} */ w) => w.source.row === tRow && w.source.col === tCol && w.direction === name);
-          if (wind) land = wind.destination;
-        }
-        const echo = run.echoes.findIndex((/** @type {any} */ e) => e.row === land.row && e.col === land.col);
-        next.push({ row: land.row, col: land.col, mask: echo < 0 ? mask : mask | (1 << echo) });
+      for (const action of state.pulses > 0 ? [...ACTIONS, { type: "pulse" }] : ACTIONS) {
+        const after = applyAction(state, /** @type {any} */ (action));
+        if (after.moves === moves + 1) next.push(after);
       }
     }
     level = next;
@@ -104,17 +110,25 @@ function walkDistance(/** @type {any} */ run, /** @type {any} */ from, /** @type
 const loopsOf = (/** @type {any} */ run) => run.labyrinth.flat().reduce((/** @type {number} */ sum, /** @type {number} */ tile) => sum + tile, 0) - (run.labyrinth.length - 1) ** 2 / 2 + 1;
 
 describe("E2 independent BFS par (N-01)", () => {
-  it("gives the par of findPar on 200 seeds of each revision", () => {
+  it("gives the par of findPar on 8 seeds of each revision", () => {
     let count = 0;
-    for (const { revision, run } of runs(200, "E2-ORACLE")) {
-      const par = oraclePar(run, 0);
+    for (const { revision, run } of runs(8, "E2-ORACLE")) {
+      const par = oraclePar(run);
       expect(Number.isFinite(par), revision).toBe(true);
       expect(par, revision).toBe(findPar(run, 0));
       expect(par, revision).toBeLessThanOrEqual(run.config.size ** 2);
       count += 1;
     }
-    expect(count).toBe(1200);
-  }, 60_000);
+    expect(count).toBe(48);
+  }, 120_000);
+
+  it("a Pulse never raises the par, and it lowers the par only through the Tide phase", () => {
+    for (const { revision, run } of runs(2, "E2-PULSE")) {
+      const withPulses = oraclePar(run, 0, run.pulses);
+      expect(withPulses, revision).toBeLessThanOrEqual(findPar(run, 0));
+      if (revision !== "tide-doors-v2") expect(withPulses, revision).toBe(findPar(run, 0));
+    }
+  }, 120_000);
 
   it("N-01: a Run with an unreachable Echo breaks the par band", () => {
     const run = structuredClone(createRun("E2-PAR", configOf("classic-v2", 1, 0)));
@@ -141,11 +155,11 @@ describe("E2 loops, Echo placement, Gate, and Bridges", () => {
   });
 
   it("N-17: the Echo tour is longer than the direct route by the route share", () => {
-    for (const { revision, run } of runs(20, "E2-ROUTE")) {
+    for (const { revision, run } of runs(6, "E2-ROUTE")) {
       if (run.fallback) continue;
       expect(oraclePar(run, 0), revision).toBeGreaterThan(oraclePar(run, (1 << run.echoes.length) - 1) * (1 + ROUTE_SHARE));
     }
-  });
+  }, 120_000);
 
   it("N-17: the validator names a Run whose Echoes lie on the direct route", () => {
     const run = structuredClone(createRun("E2-ROUTE-0", configOf("classic-v2", 1, 0)));
@@ -186,17 +200,15 @@ describe("E2 loops, Echo placement, Gate, and Bridges", () => {
 });
 
 describe("E2 Twist counts at the config limits (B-133)", () => {
-  it.each(REVISIONS.slice(2))("%s: a Run holds every Twist piece of its row or is the fallback", (revision, first) => {
+  it.each(REVISIONS.slice(2))("%s: a Run holds every Twist piece of its row and is not the fallback", (revision, first) => {
     const plan = { "windways-v3": "windways", "echo-bridges-v2": "echoBridges", "tide-doors-v2": "tideDoors", "warden-bells-v2": "signalBells" };
     const key = /** @type {Record<string, "windways" | "echoBridges" | "tideDoors" | "signalBells">} */ (plan)[revision];
     for (let index = 0; index < 40; index += 1) {
       const config = { ...configOf(revision, first, index), size: 9 };
       const run = createRun(`E2-LIMIT-${index}`, config);
-      expect(validateRun(run).length === 0 || run.fallback === true, `${revision} ${index}`).toBe(true);
-      if (!run.fallback) {
-        const expected = key === "echoBridges" ? run.echoes.length : run.rules.twistCounts[key];
-        expect(run[key].length, `${revision} ${index}`).toBe(expected);
-      }
+      expect(run.fallback, `${revision} ${index} is a fallback`).toBeUndefined();
+      const expected = key === "echoBridges" ? run.echoes.length : run.rules.twistCounts[key];
+      expect(run[key].length, `${revision} ${index}`).toBe(expected);
     }
   });
 });

@@ -66,7 +66,7 @@ import {
  * }} WardenChallenge
  * @typedef {{
  *   twist: "none" | "echo-hush" | "windways" | "echo-bridges" | "tide-doors" | "warden-bells",
- *   windwayAcceptor: "legacy" | "current",
+ *   windwayAcceptor: "current",
  *   twistCounts: { windways: number, tideDoors: number, signalBells: number },
  *   huntDistance: number
  * }} RunRules

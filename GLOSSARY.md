@@ -703,10 +703,18 @@ cannot mutate either source.
 _Avoid_: map unlock, paid map, hidden learner profile, route viewer
 
 **Par**:
-The fewest Moves from the start that collect every Echo and end on the Gate,
-found by a search over tile, collected Echoes, and Tide phase. The generation 2
-validator keeps Par inside the Par band (N-01).
+The fewest Moves without a Pulse from the start that collect every Echo and end
+on the Gate, found by a search over tile, collected Echoes, and Tide phase.
+Because the search uses no Pulse, on a Tide Door Run a Pulse used as a wait can beat Par by a few
+Moves. Par is a generator measure only. The generation 2 validator keeps Par
+inside the Par band (N-01).
 _Avoid_: optimal score, perfect route
+
+**Par band**:
+The range that Par must lie in for a generation 2 Run (N-01): from 15 percent
+to 39 percent of the Labyrinth area, which is the size squared. ADR 0071 holds
+the measured values.
+_Avoid_: score band, time limit
 
 **Loop band**:
 The count of extra open tiles that a generation 2 Labyrinth holds beyond a
@@ -715,12 +723,12 @@ _Avoid_: loop count limit, shortcut count
 
 **Route share**:
 How much longer Par is than the direct route to the Gate with every Echo
-already collected. The validator requires at least 10 percent (N-17), so the
-Echoes never lie on the way to the Gate.
+already collected. The validator requires Par to be more than 10 percent longer
+(N-17). A Run below that share has its Echoes close to the direct route.
 _Avoid_: detour, bonus path
 
 **Gate dead-end share**:
 The share of generation 2 Labyrinths whose Gate sits in a dead end. The seeded
-generator targets at most 40 percent (N-29). A sweep measures the share. The
+generator seats the Gate in a dead end when a draw gives less than 0.4 (N-29). The measured share is 0.27 to 0.28. A sweep measures the share. The
 validator does not check it for one Run.
 _Avoid_: Gate hiding rate

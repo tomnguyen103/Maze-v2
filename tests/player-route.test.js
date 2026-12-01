@@ -347,7 +347,8 @@ describe("score route Accept gate", () => {
         const { log } = recordGen2Golden({ ...spec, seed }, offlineReplayConfigFor(spec.levelId, spec.labyrinthNumber, spec.revision));
         return { ...REPLAY_SCORE_BODY, seed, rulesetRevision: spec.revision, actionLog: { ...log, version: 2 } };
       } catch (error) {
-        if (index > 200) throw error;
+        // Only a seed that the bot cannot win moves on; any other error is a real failure.
+        if (!(error instanceof Error && /^Golden bot (lost|did not finish)/.test(error.message)) || index > 200) throw error;
       }
     }
   })();

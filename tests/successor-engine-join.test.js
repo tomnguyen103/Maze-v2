@@ -78,20 +78,33 @@ describe("E0c (g) server replay of a successor Run", () => {
     return { spec: /** @type {NonNullable<typeof spec>} */ (spec), golden: loadGolden(`gen2-golden-${revision}`) };
   };
 
+  // The golden bot spends one Move per action and collects each Echo, and a Wardenless win scores 500 plus 50 per Echo.
+  /** @param {{ log: { actions: unknown[] } }} golden @param {{ echoCount: number }} config */
+  const wonBy = (golden, config) => ({
+    status: "won",
+    moves: golden.log.actions.length,
+    score: 500 + 50 * config.echoCount,
+    echoesCollected: config.echoCount,
+    wardensDefeated: 0
+  });
+
   // Generation 2 lays out each Labyrinth by its own rules (ADR 0071), so a generation 1 log cannot replay on it.
   // These tests replay the generation 2 golden log of the revision.
   it("replays a Daily log on generation 2 to a win", () => {
     const { spec, golden } = goldenOf("classic-v2");
-    expect(verifyRunReplay(golden.log, { seed: golden.seed, config: goldenConfig(spec), questionFor: () => GOLDEN_QUESTION }).status).toBe("won");
+    const config = goldenConfig(spec);
+    const result = verifyRunReplay(golden.log, { seed: golden.seed, config, questionFor: () => GOLDEN_QUESTION });
+    expect(result).toMatchObject(wonBy(golden, config));
   });
 
   it("replays an offline log on generation 2 to a win", () => {
     const { spec, golden } = goldenOf("echo-hush-v2");
+    const config = goldenConfig(spec);
     const replay = verifyOfflineRunReplay({ ...golden.log, version: 2 }, {
       seed: golden.seed,
-      config: goldenConfig(spec),
+      config,
       questionForRevision: (id) => (id === GOLDEN_QUESTION.id ? GOLDEN_QUESTION : null)
     });
-    expect(replay.status).toBe("won");
+    expect(replay).toMatchObject(wonBy(golden, config));
   });
 });
