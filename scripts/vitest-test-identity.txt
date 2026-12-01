@@ -992,6 +992,23 @@ tests/engine-gen2-fog.test.js > gen2 Fog line of sight (rule 1) N-10 a Move reve
 tests/engine-gen2-fog.test.js > gen2 Fog line of sight (rule 1) N-10 a Move shows the wall face and a tile past an open tile
 tests/engine-gen2-fog.test.js > gen2 Lure reads inSight a Warden in sight moves toward the Bell
 tests/engine-gen2-fog.test.js > gen2 Lure reads inSight a Warden on a remembered-only tile does not move when a Bell rings
+tests/engine-gen2-generator.test.js > E2 Twist counts at the config limits (B-133) echo-bridges-v2: a Run holds every Twist piece of its row or is the fallback
+tests/engine-gen2-generator.test.js > E2 Twist counts at the config limits (B-133) tide-doors-v2: a Run holds every Twist piece of its row or is the fallback
+tests/engine-gen2-generator.test.js > E2 Twist counts at the config limits (B-133) warden-bells-v2: a Run holds every Twist piece of its row or is the fallback
+tests/engine-gen2-generator.test.js > E2 Twist counts at the config limits (B-133) windways-v3: a Run holds every Twist piece of its row or is the fallback
+tests/engine-gen2-generator.test.js > E2 createRun option errors refuses a gateWarden that is not a boolean with one message
+tests/engine-gen2-generator.test.js > E2 createRun option errors refuses a pulses count of NaN with one message
+tests/engine-gen2-generator.test.js > E2 createRun option errors refuses a size that is not a finite number with one message
+tests/engine-gen2-generator.test.js > E2 createRun option errors refuses an unknown option with one message
+tests/engine-gen2-generator.test.js > E2 independent BFS par (N-01) N-01: a Run with an unreachable Echo breaks the par band
+tests/engine-gen2-generator.test.js > E2 independent BFS par (N-01) gives the par of findPar on 200 seeds of each revision
+tests/engine-gen2-generator.test.js > E2 loops, Echo placement, Gate, and Bridges A-50: each Echo Bridge names the Echo of its own index
+tests/engine-gen2-generator.test.js > E2 loops, Echo placement, Gate, and Bridges N-03: no Echo sits next to the start, even when the board has too few far tiles
+tests/engine-gen2-generator.test.js > E2 loops, Echo placement, Gate, and Bridges N-16: each generated Labyrinth holds floor(size squared / 40) loops, and the validator names a perfect maze
+tests/engine-gen2-generator.test.js > E2 loops, Echo placement, Gate, and Bridges N-17: the Echo tour is longer than the direct route by the route share
+tests/engine-gen2-generator.test.js > E2 loops, Echo placement, Gate, and Bridges N-17: the validator names a Run whose Echoes lie on the direct route
+tests/engine-gen2-generator.test.js > E2 loops, Echo placement, Gate, and Bridges N-29: the Gate sits in a dead end in at most the share of the row
+tests/engine-gen2-generator.test.js > E2 loops, Echo placement, Gate, and Bridges N-30: each Echo Bridge and Tide Door saves more than 3 tiles of route
 tests/engine-gen2-seed.test.js > E0e seed rule (N-18, #297) N-18 10,000 random texts: each output matches the stored seed pattern or is a refusal, and is repeatable
 tests/engine-gen2-seed.test.js > E0e seed rule (N-18, #297) N-18 keeps a 24-character seed and a seed from the shell producer
 tests/engine-gen2-seed.test.js > E0e seed rule (N-18, #297) N-18 refuses a lowercase seed
@@ -1022,9 +1039,8 @@ tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-
 tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) accepts a Run of warden-bells-v2 on its first seed
 tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) accepts a Run of windways-v3 on its first seed
 tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) creates a Run on the first attempt without a retry mark
-tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) keeps the retry rate low: 40 seeds of each revision pass on the first attempt
+tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) keeps the retry rate low: 40 seeds of each revision pass on the first attempt at least half the time (ADR 0071)
 tests/engine-gen2.test.js > E0d1 engine generation 2 E0d1 no generation 2 file imports a generation 1 file
-tests/engine-gen2.test.js > E0d1 engine generation 2 E0d2 generation 2 with the parity row replays each golden log to the equal state hash
 tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 R-32 huntDistance sets how near a Warden hunts
 tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 keeps only the known rules fields
 tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 no generation 2 engine file branches on a revision
@@ -1750,7 +1766,6 @@ tests/no-soft-lock.test.js > US-01 no trapped Labyrinth 'generation 2' US-01.1/U
 tests/no-soft-lock.test.js > US-01 no trapped Labyrinth 'generation 2' US-01.1/US-01.2: every reachable state of tide-doors-v1 reaches the Gate with every Echo
 tests/no-soft-lock.test.js > US-01 no trapped Labyrinth 'generation 2' US-01.1/US-01.2: every reachable state of warden-bells-v1 reaches the Gate with every Echo
 tests/no-soft-lock.test.js > US-01 no trapped Labyrinth 'generation 2' US-01.1/US-01.2: every reachable state of windways-v2 reaches the Gate with every Echo
-tests/no-soft-lock.test.js > US-01 no trapped Labyrinth 'generation 2' US-01.3: the pinned seed traps under windways-v1 and not under the current ruleset
 tests/no-soft-lock.test.js > US-01 no trapped Labyrinth US-01.1/US-01.2: every reachable state of classic-v1 reaches the Gate with every Echo
 tests/no-soft-lock.test.js > US-01 no trapped Labyrinth US-01.2: the sweep covers every Atlas Region at its shipped sizes
 tests/no-soft-lock.test.js > US-01 sampled engine cross-check 'generation 1' US-01.1: the sampled engine cross-check finds no trapped state in classic-v1
@@ -2857,8 +2872,8 @@ tests/successor-engine-join.test.js > E0c (g) generation 2 entry rules row adds 
 tests/successor-engine-join.test.js > E0c (g) generation 2 entry rules row keeps a rules row the caller passes
 tests/successor-engine-join.test.js > E0c (g) generation 2 entry rules row labels a Run from its revision when the caller row names another family
 tests/successor-engine-join.test.js > E0c (g) generation 2 entry rules row names the same twist family as the twist family table for every successor
-tests/successor-engine-join.test.js > E0c (g) server replay of a successor Run replays a Daily log on generation 2 to the generation 1 result
-tests/successor-engine-join.test.js > E0c (g) server replay of a successor Run replays an offline log on generation 2 to the generation 1 result
+tests/successor-engine-join.test.js > E0c (g) server replay of a successor Run replays a Daily log on generation 2 to a win
+tests/successor-engine-join.test.js > E0c (g) server replay of a successor Run replays an offline log on generation 2 to a win
 tests/successor-join-guards.test.js > successor join guards a level card Quest start stops when startRun returns false
 tests/successor-join-guards.test.js > successor join guards a plain boot does not read or cache the Offer config
 tests/successor-join-guards.test.js > successor join guards boot guards the share link ruleset before the engine preload

@@ -70,7 +70,8 @@ describe("US-01 no trapped Labyrinth", () => {
     expect(questRevisions).toHaveLength(5);
   });
 
-  describe.each(ENGINES)("$name", ({ createRun, applyAction }) => {
+  // windways-v1 is a generation 1 ruleset. Generation 2 has no legacy Windway acceptor (ADR 0071).
+  describe.each(ENGINES.slice(0, 1))("$name", ({ createRun, applyAction }) => {
     it("US-01.3: the pinned seed traps under windways-v1 and not under the current ruleset", () => {
       const seed = "WINDWAY-TRAP-7";
       const config = getLabyrinthConfig("bright-start", 5);

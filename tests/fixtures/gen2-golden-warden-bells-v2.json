@@ -69,12 +69,12 @@
       },
       {
         "type": "move",
-        "direction": "left",
+        "direction": "up",
         "elapsedMs": 3250
       },
       {
         "type": "move",
-        "direction": "left",
+        "direction": "up",
         "elapsedMs": 3500
       },
       {
@@ -89,12 +89,12 @@
       },
       {
         "type": "move",
-        "direction": "down",
+        "direction": "left",
         "elapsedMs": 4250
       },
       {
         "type": "move",
-        "direction": "down",
+        "direction": "left",
         "elapsedMs": 4500
       },
       {
@@ -119,62 +119,62 @@
       },
       {
         "type": "move",
-        "direction": "right",
+        "direction": "down",
         "elapsedMs": 5750
       },
       {
         "type": "move",
-        "direction": "right",
+        "direction": "down",
         "elapsedMs": 6000
       },
       {
         "type": "move",
-        "direction": "right",
+        "direction": "down",
         "elapsedMs": 6250
       },
       {
         "type": "move",
-        "direction": "right",
+        "direction": "down",
         "elapsedMs": 6500
       },
       {
         "type": "move",
-        "direction": "up",
+        "direction": "right",
         "elapsedMs": 6750
       },
       {
         "type": "move",
-        "direction": "up",
+        "direction": "right",
         "elapsedMs": 7000
       },
       {
         "type": "move",
-        "direction": "up",
+        "direction": "right",
         "elapsedMs": 7250
       },
       {
         "type": "move",
-        "direction": "up",
+        "direction": "right",
         "elapsedMs": 7500
       },
       {
         "type": "move",
-        "direction": "right",
+        "direction": "up",
         "elapsedMs": 7750
       },
       {
         "type": "move",
-        "direction": "right",
+        "direction": "up",
         "elapsedMs": 8000
       },
       {
         "type": "move",
-        "direction": "down",
+        "direction": "up",
         "elapsedMs": 8250
       },
       {
         "type": "move",
-        "direction": "down",
+        "direction": "up",
         "elapsedMs": 8500
       },
       {
@@ -189,17 +189,17 @@
       },
       {
         "type": "move",
-        "direction": "right",
+        "direction": "down",
         "elapsedMs": 9250
       },
       {
         "type": "move",
-        "direction": "right",
+        "direction": "down",
         "elapsedMs": 9500
       },
       {
         "type": "move",
-        "direction": "down",
+        "direction": "right",
         "elapsedMs": 9750
       },
       {
@@ -209,7 +209,7 @@
       },
       {
         "type": "move",
-        "direction": "right",
+        "direction": "down",
         "elapsedMs": 10250
       },
       {
@@ -229,47 +229,47 @@
       },
       {
         "type": "move",
-        "direction": "up",
+        "direction": "right",
         "elapsedMs": 11250
       },
       {
         "type": "move",
-        "direction": "up",
+        "direction": "right",
         "elapsedMs": 11500
       },
       {
         "type": "move",
-        "direction": "up",
+        "direction": "down",
         "elapsedMs": 11750
       },
       {
         "type": "move",
-        "direction": "up",
+        "direction": "down",
         "elapsedMs": 12000
       },
       {
         "type": "move",
-        "direction": "up",
+        "direction": "right",
         "elapsedMs": 12250
       },
       {
         "type": "move",
-        "direction": "up",
+        "direction": "down",
         "elapsedMs": 12500
       },
       {
         "type": "move",
-        "direction": "right",
+        "direction": "down",
         "elapsedMs": 12750
       },
       {
         "type": "move",
-        "direction": "right",
+        "direction": "left",
         "elapsedMs": 13000
       },
       {
         "type": "move",
-        "direction": "up",
+        "direction": "right",
         "elapsedMs": 13250
       },
       {
@@ -279,12 +279,12 @@
       },
       {
         "type": "move",
-        "direction": "left",
+        "direction": "up",
         "elapsedMs": 13750
       },
       {
         "type": "move",
-        "direction": "left",
+        "direction": "right",
         "elapsedMs": 14000
       },
       {
@@ -309,22 +309,22 @@
       },
       {
         "type": "move",
-        "direction": "right",
+        "direction": "up",
         "elapsedMs": 15250
       },
       {
         "type": "move",
-        "direction": "right",
+        "direction": "up",
         "elapsedMs": 15500
       },
       {
         "type": "move",
-        "direction": "down",
+        "direction": "up",
         "elapsedMs": 15750
       },
       {
         "type": "move",
-        "direction": "down",
+        "direction": "up",
         "elapsedMs": 16000
       },
       {
@@ -344,7 +344,7 @@
       },
       {
         "type": "move",
-        "direction": "down",
+        "direction": "up",
         "elapsedMs": 17000
       },
       {
@@ -369,17 +369,17 @@
       },
       {
         "type": "move",
-        "direction": "left",
+        "direction": "up",
         "elapsedMs": 18250
       },
       {
         "type": "move",
-        "direction": "left",
+        "direction": "up",
         "elapsedMs": 18500
       },
       {
         "type": "move",
-        "direction": "left",
+        "direction": "right",
         "elapsedMs": 18750
       },
       {
@@ -399,12 +399,12 @@
       },
       {
         "type": "move",
-        "direction": "down",
+        "direction": "left",
         "elapsedMs": 19750
       },
       {
         "type": "move",
-        "direction": "down",
+        "direction": "left",
         "elapsedMs": 20000
       },
       {
@@ -419,7 +419,7 @@
       },
       {
         "type": "move",
-        "direction": "right",
+        "direction": "down",
         "elapsedMs": 20750
       },
       {
@@ -434,30 +434,20 @@
       },
       {
         "type": "move",
-        "direction": "up",
+        "direction": "down",
         "elapsedMs": 21500
       },
       {
         "type": "move",
-        "direction": "up",
+        "direction": "right",
         "elapsedMs": 21750
       },
       {
         "type": "move",
         "direction": "right",
         "elapsedMs": 22000
-      },
-      {
-        "type": "move",
-        "direction": "up",
-        "elapsedMs": 22250
-      },
-      {
-        "type": "move",
-        "direction": "up",
-        "elapsedMs": 22500
       }
     ]
   },
-  "hash": "d2e0db44eb0903ada2477752a1fab1a21c3c1919a1186a87c0ad7b627097540b"
+  "hash": "bd6d740c4856f883335e7e2029b93ed1338e243a23b8ab5adb2e3cd441308741"
 }

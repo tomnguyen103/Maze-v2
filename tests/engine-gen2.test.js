@@ -3,15 +3,8 @@ import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { applyAction, createRun } from "../src/game/engine-gen2/game-session.js";
-import { parityConfig, parityRules } from "./helpers/engine-parity-rules.js";
+import { parityRules } from "./helpers/engine-parity-rules.js";
 import { getLabyrinthConfig } from "../src/questions/quest-levels.js";
-import { offlineReplayConfigFor } from "../server/run-replay.js";
-import {
-  FIXTURE_DIR,
-  GOLDEN_QUESTION,
-  goldenRuleset,
-  hashRunState
-} from "../scripts/generate-golden-run-logs.mjs";
 
 const GEN1_DIR = resolve(fileURLToPath(new URL("../src/game/engine-gen1/", import.meta.url)));
 const GEN2_DIR = resolve(fileURLToPath(new URL("../src/game/engine-gen2/", import.meta.url)));
@@ -53,102 +46,6 @@ function generationTwoSources() {
     .map((name) => join(GEN2_DIR, name));
 }
 
-/** @param {{ logVersion: number, levelId: string, labyrinthNumber: number, revision: string }} golden */
-function trustedConfig(golden) {
-  return golden.logVersion === 1
-    ? {
-        ...getLabyrinthConfig(golden.levelId, golden.labyrinthNumber),
-        ruleset: goldenRuleset(golden.revision, golden.labyrinthNumber)
-      }
-    : offlineReplayConfigFor(golden.levelId, golden.labyrinthNumber, golden.revision);
-}
-
-/**
- * @param {Record<string, unknown>} entry
- * @returns {Parameters<typeof applyAction>[1]}
- */
-function replayAction(entry) {
-  switch (entry.type) {
-    case "move":
-      return { type: "move", direction: /** @type {"up" | "right" | "down" | "left"} */ (entry.direction) };
-    case "answer-question":
-      return { type: "answer-question", answerId: /** @type {string} */ (entry.answerId ?? entry.optionId) };
-    default:
-      return /** @type {Parameters<typeof applyAction>[1]} */ ({ type: entry.type });
-  }
-}
-
-/**
- * The generation 1 Fog: the radius-2 diamond around a tile, with no wall test.
- *
- * @param {number[][]} labyrinth
- * @param {{ row: number, col: number }} center
- */
-function diamondKeys(labyrinth, center) {
-  const keys = [];
-  for (let row = center.row - 2; row <= center.row + 2; row += 1) {
-    for (let col = center.col - 2; col <= center.col + 2; col += 1) {
-      if (labyrinth[row]?.[col] !== undefined && Math.abs(row - center.row) + Math.abs(col - center.col) <= 2) {
-        keys.push(`${row},${col}`);
-      }
-    }
-  }
-  return keys;
-}
-
-/**
- * Replays a golden log with the generation 2 engine and returns the Run after
- * each action. The steps mirror the server verifier: a tick for each elapsed
- * delta, and the trusted Question provided before a Challenge answer.
- * Rule 1 (E1) changes the generation 2 Fog on purpose, so each returned state
- * carries the generation 1 diamond in `revealed` for the hash comparison.
- *
- * @param {{ seed: string, log: { actions: Record<string, unknown>[] } } & Parameters<typeof trustedConfig>[0]} golden
- */
-function replayOnGenerationTwo(golden) {
-  // Rule 7 and the refused bump (E4) change the Tide phase and the Gate bump on
-  // purpose. A period of 1 gives the generation 1 toggle, and `bumps` adds back
-  // the Move that the generation 1 Gate bump counted.
-  let run = createRun(golden.seed, parityConfig(trustedConfig(golden)));
-  if (run.tidePeriod) {
-    run = { ...run, tidePeriod: 1, tideOffset: 0, tideDoors: run.tideDoors.map((door) => ({ ...door, open: true })) };
-  }
-  let bumps = 0;
-  let elapsedMs = 0;
-  const diamond = new Set(diamondKeys(run.labyrinth, run.explorer));
-  const states = [];
-  for (const entry of golden.log.actions) {
-    const deltaMs = /** @type {number} */ (entry.elapsedMs) - elapsedMs;
-    if (deltaMs > 0) run = applyAction(run, { type: "tick", deltaMs });
-    elapsedMs = /** @type {number} */ (entry.elapsedMs);
-    if (run.status === "challenge" && !run.challenge?.question) {
-      run = applyAction(run, { type: "provide-question", question: GOLDEN_QUESTION });
-    }
-    const before = run;
-    run = applyAction(run, replayAction(entry));
-    if (run.event.type === "gate-warden-challenge" && before.status !== "challenge") {
-      bumps += 1;
-      // The generation 1 bump also flipped the Tide phase.
-      if (run.tidePeriod) {
-        run = { ...run, tideOffset: /** @type {number} */ (run.tideOffset) + 1, tideDoors: run.tideDoors.map((door) => ({ ...door, open: !door.open })) };
-      }
-    }
-    for (const key of diamondKeys(run.labyrinth, run.explorer)) diamond.add(key);
-    const state = { ...run };
-    delete state.tidePeriod;
-    delete state.tideOffset;
-    states.push({
-      ...state,
-      moves: run.moves + bumps,
-      ...(run.event.type === "gate-warden-challenge" && entry.type === "move"
-        ? { lastDirection: /** @type {any} */ (entry.direction) }
-        : {}),
-      revealed: [...diamond]
-    });
-  }
-  return states;
-}
-
 describe("E0d1 engine generation 2", () => {
   it("E0d1 no generation 2 file imports a generation 1 file", () => {
     for (const file of generationTwoSources()) {
@@ -174,27 +71,6 @@ describe("E0d1 engine generation 2", () => {
       "../engine-gen1/game-session.js",
       "../engine-gen1/helpers.js"
     ]);
-  });
-
-  it("E0d2 generation 2 with the parity row replays each golden log to the equal state hash", () => {
-    const files = readdirSync(FIXTURE_DIR).filter((file) => file.endsWith(".json")).sort();
-    expect(files.length).toBeGreaterThan(0);
-    for (const file of files) {
-      const golden = JSON.parse(readFileSync(join(FIXTURE_DIR, file), "utf8"));
-      // Rule 6 (E4) makes a Windway directional on purpose, so a generation 1
-      // Windway log cannot replay here. The E4 tests cover the new rule.
-      if (golden.revision.startsWith("windways-")) continue;
-      const states = replayOnGenerationTwo(golden);
-      expect(states, golden.name).toHaveLength(golden.log.actions.length);
-      for (const checkpoint of golden.checkpoints) {
-        expect(hashRunState(states[checkpoint.at - 1]).hash, `${golden.name} action ${checkpoint.at}`).toBe(
-          checkpoint.hash
-        );
-      }
-      expect(hashRunState(states[states.length - 1]).hash, `${golden.name} end`).toBe(
-        golden.checkpoints[golden.checkpoints.length - 1].hash
-      );
-    }
   });
 });
 

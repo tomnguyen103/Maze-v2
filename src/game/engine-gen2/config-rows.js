@@ -24,7 +24,7 @@ const TWIST_COUNT = [2, 2, 3, 3, 4];
 export function successorConfigRow(revision, atlasRegionId, base) {
   const band = BAND_IDS.indexOf(atlasRegionId);
   if (band < 0) {
-    throw new Error(`Unknown Atlas Region "${atlasRegionId}".`);
+    throw new Error(`Unknown Atlas Region ${atlasRegionId}.`);
   }
   const twist = /** @type {import("../twist-family.js").TwistFamily} */ (
     revision === "classic-v2" ? "none" : revision.slice(0, revision.lastIndexOf("-v"))

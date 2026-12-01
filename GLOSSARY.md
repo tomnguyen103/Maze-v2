@@ -701,3 +701,26 @@ The Echo Atlas projection with completed-landmark fossil stamps and reviewed
 fossil notes. It reads Quest Progress and the current Fossil Collection but
 cannot mutate either source.
 _Avoid_: map unlock, paid map, hidden learner profile, route viewer
+
+**Par**:
+The fewest Moves from the start that collect every Echo and end on the Gate,
+found by a search over tile, collected Echoes, and Tide phase. The generation 2
+validator keeps Par inside the Par band (N-01).
+_Avoid_: optimal score, perfect route
+
+**Loop band**:
+The count of extra open tiles that a generation 2 Labyrinth holds beyond a
+perfect maze (N-16). The band is the single value floor(size squared / 40).
+_Avoid_: loop count limit, shortcut count
+
+**Route share**:
+How much longer Par is than the direct route to the Gate with every Echo
+already collected. The validator requires at least 10 percent (N-17), so the
+Echoes never lie on the way to the Gate.
+_Avoid_: detour, bonus path
+
+**Gate dead-end share**:
+The share of generation 2 Labyrinths whose Gate sits in a dead end. The seeded
+generator targets at most 40 percent (N-29). A sweep measures the share. The
+validator does not check it for one Run.
+_Avoid_: Gate hiding rate

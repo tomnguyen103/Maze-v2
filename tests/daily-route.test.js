@@ -751,6 +751,9 @@ describe("Verified Daily API on generation 2", () => {
     const store = createStore();
     const replay = vi.mocked(runReplay.verifyRunReplay);
     replay.mockClear();
+    // Generation 2 lays out its own Labyrinth (ADR 0071), so the generation 1 fixture log
+    // cannot win there. The replay answers the fixture result and the test reads its config.
+    replay.mockReturnValueOnce(/** @type {any} */ ({ ...DAILY_REPLAY_RESULT }));
     await withServer(
       handler(store, { rulesetGeneration2: gen2("on") }),
       async (origin) => {

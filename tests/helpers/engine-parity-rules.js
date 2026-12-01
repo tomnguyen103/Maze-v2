@@ -28,7 +28,7 @@ export function parityRules(revision) {
   }
   return {
     twist,
-    windwayAcceptor: revision === "windways-v1" ? "legacy" : "current",
+    windwayAcceptor: "current",
     twistCounts: { windways: 2, tideDoors: 2, signalBells: 2 },
     huntDistance: 7
   };

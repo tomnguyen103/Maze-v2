@@ -4,6 +4,7 @@ import { createOfflineContentPack } from "../server/offline-content-pack.js";
 import { createPlayerApiHandler } from "../server/player-route.js";
 import { offlineReplayConfigFor, verifyOfflineRunReplay } from "../server/run-replay.js";
 import { GOLDEN_QUESTION } from "../scripts/generate-golden-run-logs.mjs";
+import { recordGen2Golden } from "../scripts/generate-gen2-golden.mjs";
 import { describe, expect, it, vi } from "vitest";
 
 const golden = JSON.parse(
@@ -337,8 +338,21 @@ describe("score route Accept gate", () => {
   const SUCCESSORS = [
     { atlasRegionId: golden.atlasRegionId, revision: "echo-hush-v2" }
   ];
+  // The route replays on the row of the revision, with its Wardens. A bot plays a seed to a win.
+  const spec = { id: "route", revision: "echo-hush-v2", levelId: golden.levelId, labyrinthNumber: golden.labyrinthNumber, seed: "" };
+  const SUCCESSOR_BODY = (() => {
+    for (let index = 0; ; index += 1) {
+      try {
+        const seed = `ROUTE-${index}`;
+        const { log } = recordGen2Golden({ ...spec, seed }, offlineReplayConfigFor(spec.levelId, spec.labyrinthNumber, spec.revision));
+        return { ...REPLAY_SCORE_BODY, seed, rulesetRevision: spec.revision, actionLog: { ...log, version: 2 } };
+      } catch (error) {
+        if (index > 200) throw error;
+      }
+    }
+  })();
   /** @param {"on" | "off" | "unknown"} state */
-  async function post(state, body = { ...REPLAY_SCORE_BODY, rulesetRevision: "echo-hush-v2" }) {
+  async function post(state, body = SUCCESSOR_BODY) {
     const store = createStore();
     store.profiles.set("user_123", { ...PROFILE, userId: "user_123" });
     const accept = vi.fn(async () => state);
