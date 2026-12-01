@@ -810,6 +810,17 @@ describe("Trail Compass parity with the board", () => {
     expect(describeCompassState(run)).toContain("Echo 2 shimmers 1 east.");
   });
 
+  it("R-08 on a gen2 Run marks a Pulse-shown entity on a remembered tile (B-60)", () => {
+    const run = listenFixture(null);
+    run.revealed = ["4,4", "4,5", "4,7"];
+    /** @type {any} */ (run).inSight = ["4,4"];
+    run.pulseVisible = ["4,5", "4,7"];
+    const text = describeCompassState(run);
+    expect(text).toContain("Echo 2 shimmers 1 east, seen by Pulse.");
+    expect(text).toMatch(/Warden on \w+ duty is 3 east, seen by Pulse\./);
+    expect(describeCompassAction({ ...run, event: { type: "pulse", message: "Pulse sent." } })).toMatch(/In range: .*Echo.*Warden/);
+  });
+
   it("states the Gate by the Echo lock before the Gate Warden seal (A-16, B-62)", () => {
     const run = listenFixture(null);
     run.gate = { ...run.gate, open: false, sealed: true };

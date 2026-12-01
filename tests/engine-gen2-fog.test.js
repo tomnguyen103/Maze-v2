@@ -57,6 +57,16 @@ describe("gen2 Fog line of sight (rule 1)", () => {
     expect(back.revealed).toContain("2,4");
   });
 
+  it("A-05 revealed only grows across Moves", () => {
+    let run = /** @type {any} */ (fogRun());
+    for (const direction of ["left", "up", "down", "right", "right", "right", "left"]) {
+      const next = applyAction(run, /** @type {never} */ ({ type: "move", direction }));
+      expect(next.revealed).toEqual(expect.arrayContaining(run.revealed));
+      expect(next.revealed).toEqual(expect.arrayContaining(next.inSight));
+      run = next;
+    }
+  });
+
   it("A-05 a Pulse, a Signal Bell, and a tick keep inSight unchanged", () => {
     const run = stepped({ signalBells: [{ id: 0, row: 4, col: 5, spent: false }] });
     const acts = [{ type: "pulse" }, { type: "ring-bell" }, { type: "tick", deltaMs: 250 }];

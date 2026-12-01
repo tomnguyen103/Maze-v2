@@ -958,6 +958,7 @@ tests/engine-gen2-fallback.test.js > E0e plain fallback Labyrinth (N-19) returns
 tests/engine-gen2-fallback.test.js > E0e plain fallback Labyrinth (N-19) tries the seed once and 16 derived seeds, then returns the fallback
 tests/engine-gen2-fog.test.js > gen2 Fog line of sight (rule 1) A-05 a Pulse, a Signal Bell, and a tick keep inSight unchanged
 tests/engine-gen2-fog.test.js > gen2 Fog line of sight (rule 1) A-05 a tile that leaves sight stays revealed and leaves inSight
+tests/engine-gen2-fog.test.js > gen2 Fog line of sight (rule 1) A-05 revealed only grows across Moves
 tests/engine-gen2-fog.test.js > gen2 Fog line of sight (rule 1) N-10 a Move reveals no tile behind a wall
 tests/engine-gen2-fog.test.js > gen2 Fog line of sight (rule 1) N-10 a Move shows the wall face and a tile past an open tile
 tests/engine-gen2-fog.test.js > gen2 Lure reads inSight a Warden in sight moves toward the Bell
@@ -2941,6 +2942,7 @@ tests/trail-compass.test.js > Trail Compass descriptions never describes a Fog-h
 tests/trail-compass.test.js > Trail Compass descriptions summarizes one action result in one concise status
 tests/trail-compass.test.js > Trail Compass exits match the engine every named exit agrees with the engine
 tests/trail-compass.test.js > Trail Compass exits match the engine names an open shortcut as an exit
+tests/trail-compass.test.js > Trail Compass parity with the board R-08 on a gen2 Run marks a Pulse-shown entity on a remembered tile (B-60)
 tests/trail-compass.test.js > Trail Compass parity with the board gives no board facts under the paused cover (A-40)
 tests/trail-compass.test.js > Trail Compass parity with the board gives the nearest revealed Warden distance, direction and mode (A-22, B-62)
 tests/trail-compass.test.js > Trail Compass parity with the board includes the Run Score total (B-57)

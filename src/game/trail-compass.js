@@ -45,7 +45,7 @@ function gridReference(position) {
  * @param {string} key
  */
 function isPulseOnly(run, key) {
-  return run.pulseVisible.includes(key) && !run.revealed.includes(key);
+  return run.pulseVisible.includes(key) && !(/** @type {{ inSight?: string[] }} */ (run).inSight ?? run.revealed).includes(key);
 }
 
 /**
@@ -310,7 +310,7 @@ function pulseNote(run) {
     return run.labyrinth[row]?.[col] === 1;
   }).length;
   const onPulse = (/** @type {{ row: number, col: number }} */ item) =>
-    pulseOnly.includes(`${item.row},${item.col}`);
+    isPulseOnly(run, `${item.row},${item.col}`);
   const echoes = run.echoes.filter((echo) => !echo.collected && onPulse(echo)).length;
   const wardens = run.wardens.filter(onPulse).length;
   const found = [
