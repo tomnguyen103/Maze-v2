@@ -30,12 +30,16 @@ export function successorConfigRow(revision, atlasRegionId, base) {
     revision === "classic-v2" ? "none" : revision.slice(0, revision.lastIndexOf("-v"))
   );
   const count = TWIST_COUNT[band];
+  const huntDistance = HUNT_DISTANCE[band];
   return {
     rules: {
       twist,
       windwayAcceptor: /** @type {"current"} */ ("current"),
       twistCounts: { windways: count, tideDoors: count, signalBells: count },
-      huntDistance: HUNT_DISTANCE[band]
+      huntDistance,
+      // Rule 4 (ADR 0072): odd Wardens intercept two tiles past the hunt; a spawn starts beyond that.
+      interceptRadius: huntDistance + 2,
+      spawnMinimum: huntDistance + 3
     },
     // A twisted revision adds one pulse from the Advanced band.
     pulses: Math.min(5, base.pulses + (twist !== "none" && band >= 3 ? 1 : 0)),

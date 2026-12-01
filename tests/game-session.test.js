@@ -210,8 +210,8 @@ describe("GameSession", () => {
       expect(first.wardens).toEqual(
         gen2
           ? [
-              { row: 4, col: 11, id: 0, mode: "patrol" },
-              { row: 7, col: 9, id: 1, mode: "patrol" }
+              { row: 7, col: 10, id: 0, mode: "patrol", next: { row: 7, col: 9 } },
+              { row: 3, col: 10, id: 1, mode: "patrol", next: { row: 3, col: 11 } }
             ]
           : [
               { row: 5, col: 8, id: 0, mode: "patrol" },

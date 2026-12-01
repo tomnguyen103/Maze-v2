@@ -1,4 +1,4 @@
-import { everyReachableTileReachesObjectives, findPar } from "./helpers.js";
+import { everyReachableTileReachesObjectives, countsMatch, findPar, wardenNearStart } from "./helpers.js";
 
 /** @typedef {import("./game-session.js").GameRun} GameRun */
 
@@ -20,7 +20,8 @@ const ROUTE_SHARE = 0.1;
  * and 0 Wardens holds no Gate Warden, and the count rule expects that.
  * N-01: par lies inside the par band. N-16: the loop count lies inside the
  * loop band. N-17: the Echo tour is longer than the direct route by the route
- * share. The bands come from ADR 0071. A fallback Run is never validated.
+ * share. The bands come from ADR 0071. R-17: no ordinary Warden starts within
+ * the intercept radius of the Explorer. A fallback Run is never validated.
  *
  * @param {GameRun} run
  * @returns {string[]}
@@ -40,25 +41,7 @@ export function validateRun(run) {
   if (!everyReachableTileReachesObjectives(labyrinth, explorer, [gate, ...echoes], run.windways, shortcuts)) {
     failures.push(rules.twist === "echo-bridges" || rules.twist === "tide-doors" ? "R-21" : "R-03");
   }
-  const wardens = run.wardens.length + (run.gateWarden ? 1 : 0);
-  const { windways, tideDoors, signalBells } = rules.twistCounts;
-  const expected = {
-    echoes: config.echoCount,
-    wardens: config.wardenCount,
-    windways: rules.twist === "windways" ? windways : 0,
-    echoBridges: rules.twist === "echo-bridges" ? config.echoCount : 0,
-    tideDoors: rules.twist === "tide-doors" ? tideDoors : 0,
-    signalBells: rules.twist === "warden-bells" ? signalBells : 0
-  };
-  const actual = {
-    echoes: echoes.length,
-    wardens,
-    windways: run.windways.length,
-    echoBridges: run.echoBridges.length,
-    tideDoors: run.tideDoors.length,
-    signalBells: run.signalBells.length
-  };
-  if (Object.keys(expected).some((name) => expected[/** @type {keyof typeof expected} */ (name)] !== actual[/** @type {keyof typeof actual} */ (name)])) {
+  if (!countsMatch(run)) {
     failures.push("R-30");
   }
   // Rule 12 bands of ADR 0071, as shares of the area. A fallback Run never reaches this check.
@@ -69,5 +52,6 @@ export function validateRun(run) {
   if (labyrinth.flat().reduce((sum, tile) => sum + tile) !== (area / 40 | 0) + (config.size - 1) ** 2 / 2 - 1) failures.push("N-16");
   // A Run with no Echo has no route share, so N-17 does not apply to it.
   if (echoes.length && par <= findPar(run, (1 << echoes.length) - 1) * (1 + ROUTE_SHARE)) failures.push("N-17");
+  if (wardenNearStart(run)) failures.push("R-17");
   return failures;
 }

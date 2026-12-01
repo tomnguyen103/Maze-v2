@@ -125,7 +125,9 @@ describe("E0d2 generation 2 reads its rules from the config row", () => {
     ["a twist inside an array", { ...parityRules("tide-doors-v1"), twist: ["tide-doors"] }],
     ["a Windway acceptor inside an array", { ...parityRules("windways-v1"), windwayAcceptor: ["legacy"] }],
     ["a hunt distance as a string", { ...parityRules("classic-v1"), huntDistance: "7" }],
-    ["a hunt distance as a boolean", { ...parityRules("classic-v1"), huntDistance: true }]
+    ["a hunt distance as a boolean", { ...parityRules("classic-v1"), huntDistance: true }],
+    ["a missing intercept radius", { ...parityRules("classic-v1"), interceptRadius: undefined }],
+    ["a spawn minimum inside the intercept radius", { ...parityRules("classic-v1"), spawnMinimum: 9 }]
   ])("E0d2 refuses %s", (_name, /** @type {any} */ rules) => {
     expect(() => createRun("RULES-1", { ...base(), rules })).toThrow("Run rules row is invalid.");
   });
@@ -174,7 +176,8 @@ describe("E0d2 generation 2 reads its rules from the config row", () => {
     for (let n = 0; n < 400 && found < 1; n += 1) {
       const seed = `HUNT-${n}`;
       const far = withHunt(1)(seed);
-      const near = withHunt(7)(seed);
+      // A Warden spawns at least spawnMinimum (10) away, so only a wide hunt distance reaches it.
+      const near = withHunt(12)(seed);
       // Take one Move that keeps the Explorer within 2..7 of a Warden, then compare modes.
       for (const direction of /** @type {const} */ (["up", "right", "down", "left"])) {
         const a = applyAction(far, { type: "move", direction });

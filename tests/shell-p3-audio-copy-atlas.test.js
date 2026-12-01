@@ -3,6 +3,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFirstLightRun } from "../src/game/first-light.js";
 import { createRun } from "../src/game/engine-gen1/game-session.js";
+import { createRun as createGen2Run } from "../src/game/engine-gen2/entry.js";
+import { offlineReplayConfigFor } from "../server/run-replay.js";
 
 function setupP3Dom() {
   document.body.innerHTML = `
@@ -542,5 +544,45 @@ describe("P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focu
 
     expect(enable).not.toHaveBeenCalled();
     expect(localStorage.getItem("echo-maze:sound-enabled:v1")).toBe("false");
+  });
+
+  it("A-21 shows Ring Bell for a gen2 Bell in sight and keeps adjacency for gen1", async () => {
+    vi.resetModules();
+    const { canvas, elements } = setupP3Dom();
+    vi.doMock("../src/game/shell/player.js", () => ({
+      currentLearningDeckOption: () => ({ deckId: "mixed", revision: "1", label: "Mixed Trail" }),
+      playerController: { updateScore: vi.fn(), getAuthenticatedUserId: () => null, getVerifiedProofState: () => "local" },
+      recordLearningOutcome: vi.fn()
+    }));
+    vi.doMock("../src/game/shell/audio.js", () => ({
+      activeRegionTheme: () => null,
+      setAmbientAudio: vi.fn()
+    }));
+    const { updateInterface } = await import("../src/game/shell/hud.js");
+    const { shellState } = await import("../src/game/shell/state.js");
+    const { createQuestProgress } = await import("../src/game/quest-progress.js");
+    const { getQuestLevel } = await import("../src/questions/quest-levels.js");
+    shellState.activeFirstLight = false;
+    shellState.currentLevel = getQuestLevel("bright-start");
+    shellState.questProgress = createQuestProgress("bright-start", 1, "quest_hud_test");
+    shellState.currentLabyrinthNumber = 1;
+
+    const gen2 = createGen2Run("HUD-BELL", offlineReplayConfigFor("trail-scout", 18, "warden-bells-v2"));
+    const { row, col } = gen2.explorer;
+    const bell = { id: 0, row, col: col + 2, spent: false };
+    shellState.run = /** @type {any} */ ({ ...gen2, status: "active", signalBells: [bell], inSight: [`${row},${col + 2}`] });
+    updateInterface();
+    expect(elements.bell.hidden).toBe(false);
+    expect(canvas.getAttribute("aria-label")).toContain("Bell is in sight");
+
+    const gen1 = createRun("HUD-BELL", { size: 9, echoCount: 1, wardenCount: 0, vitality: 3, pulses: 1 });
+    shellState.run = {
+      ...gen1,
+      status: "active",
+      signalBells: [{ id: 0, row: gen1.explorer.row, col: gen1.explorer.col + 2, spent: false }]
+    };
+    updateInterface();
+    expect(elements.bell.hidden).toBe(true);
+    expect(canvas.getAttribute("aria-label")).toContain("appears only while adjacent");
   });
 });

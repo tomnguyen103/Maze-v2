@@ -25,7 +25,7 @@ import {
   isQuestIIStoryletTriggered,
   QUEST_II_CONTENT_PACK_ID
 } from "../quest-content.js";
-import { advanceQuest, rememberMap, saveQuestProgress } from "../quest-progress.js";
+import { rememberMap, saveQuestProgress } from "../quest-progress.js";
 import { createRunAccessId, withRunAccessId } from "../run-access.js";
 import { createRunActionLog, tryAppendRunAction } from "../run-action-log.js";
 import {
@@ -34,7 +34,6 @@ import {
   dailyRunRuleset,
   normalizeRunRuleset
 } from "../run-ruleset.js";
-import { GUEST_REPLAY_OWNER_ID, saveRunRecord } from "../storage.js";
 import { summarizeWardenMode } from "../warden-mode.js";
 import { activeRegionTheme, loadRegionTheme, playEventSound } from "./audio.js";
 import { ensureDailyShell } from "./daily.js";
@@ -800,6 +799,7 @@ function setTerminalPresentationPending(pending) {
 
 /**
  * Persists a finished Run's local/server records before loading presentation.
+ * The write path loads on demand: only an ended Run reaches it, after `data-game-ready`.
  *
  * @returns {Promise<import("./run-finish-shell.js").PersistedTerminalOutcome>}
  */
@@ -808,210 +808,40 @@ function persistTerminalOutcome() {
     return shellState.terminalOutcomePromise;
   }
   const currentRun = shellState.run;
-  const won = currentRun.status === "won";
-  const persisting = (async () => {
-    if (shellState.activeFirstLight) {
-      if (won) {
-        markFirstLightSeen();
-      }
-      return /** @type {const} */ ({
-        kind: "first-light",
-        run: currentRun,
-        won
-      });
-    }
-    if (shellState.activeDaily) {
-      const dailyShell = shellState.loadedDailyShell ?? (await ensureDailyShell());
-      const dailyOutcome =
-        dailyShell?.persistDailyOutcome(shellState.activeDaily, won) ?? null;
-      return /** @type {const} */ ({
-        kind: "daily",
-        run: currentRun,
-        activeDaily: shellState.activeDaily,
-        won,
-        dailyOutcome
-      });
-    }
-
-    const finishedLabyrinthNumber = shellState.currentLabyrinthNumber;
-    // A cloud Quest response can replace currentLevel or run during the awaits below.
-    const finishedLevel = shellState.currentLevel;
-    const currentProgress = shellState.questProgress;
-    const locator = shellState.activeRunLocator;
-    const runId = locator?.runId;
-    const echoesCollected = currentRun.echoes.filter(
-      (echo) => echo.collected
-    ).length;
-    const runReplayOwnerId = playerController.getAuthenticatedUserId();
-    const oneFreeRunRemaining =
-      shellState.latestRunAccess?.state === "free" &&
-      shellState.latestRunAccess.freeRunsRemaining === 1;
-    let classroom = false;
-    const classPlayLoading = loadClassExpeditionPlay();
-    if (classPlayLoading && locator) {
-      const classPlay = await classPlayLoading;
-      const verdict =
-        (await classPlay?.recordOutcome(
-          locator.runId,
-          finishedLabyrinthNumber,
-          won
-        )) ?? "skipped";
-      classroom = verdict !== "skipped";
-      if (currentRun !== shellState.run) {
-        return /** @type {const} */ ({ kind: "stale", run: currentRun, won });
-      }
-      if (verdict === "removed") {
-        // Authoritative Membership removal: stop here and persist no Class
-        // result. Personal Play remains untouched.
-        shellState.pendingRunReplay = null;
-        shellState.pendingRunActionLogV2 = null;
-        shellState.terminalOutcomeRemoved = true;
-        return /** @type {const} */ ({ kind: "removed", run: currentRun, won });
-      }
-    }
-    const wasOffline = shellState.offlineContinuityActive;
-    await shellState.offlineContinuityBridgePromise
-      ?.then((bridge) => bridge.terminal(wasOffline ? undefined : runId))
-      .catch(() => null);
-    if (currentRun !== shellState.run) {
-      return /** @type {const} */ ({ kind: "stale", run: currentRun, won });
-    }
-    const replayToSave = shellState.pendingRunReplay;
-    const actionLogToSubmit = shellState.pendingRunActionLogV2;
-    const recordSave = saveRunRecord(
-      {
-        elapsedMs: currentRun.elapsedMs,
-        moves: currentRun.moves,
-        seed: currentRun.seed,
-        outcome: won ? "escaped" : "defeated",
-        echoesCollected,
-        echoTotal: currentRun.echoes.length,
-        questId: currentProgress.questId,
-        questLevelId: finishedLevel.id,
-        labyrinthNumber: finishedLabyrinthNumber,
-        atlasRegionId: currentRun.ruleset.atlasRegionId,
-        rulesetRevision: currentRun.ruleset.revision,
-        ...(replayToSave
-          ? {
-              replay: replayToSave,
-              ...(runReplayOwnerId ? { replayOwnerId: runReplayOwnerId } : {})
-            }
-          : {})
-      },
-      undefined,
-      runReplayOwnerId ?? undefined
+  // A new Run can start while the chunk loads, so read the finished Run's context now.
+  const finished = {
+    activeFirstLight: shellState.activeFirstLight,
+    activeDaily: shellState.activeDaily,
+    currentLabyrinthNumber: shellState.currentLabyrinthNumber,
+    currentLevel: shellState.currentLevel,
+    questProgress: shellState.questProgress,
+    activeRunLocator: shellState.activeRunLocator,
+    replayOwnerId: playerController.getAuthenticatedUserId()
+  };
+  const persisting = import("./terminal-outcome.js")
+    .catch(() =>
+      import(
+        // @ts-expect-error Vite treats the query as a distinct retry chunk.
+        "./terminal-outcome.js?retry=1"
+      )
+    )
+    .then(({ persistOutcome }) =>
+      persistOutcome(currentRun, finished, {
+        applyPendingDeferredCloudQuest, bestEscape, clearActiveRunLocator, clearPendingGuestDemo,
+        ensureDailyShell, formatStorageSaveWarning, loadClassExpeditionPlay, loadQuestContinuityController,
+        markFirstLightSeen, markGuestDemoComplete, markGuestDemoPendingAuthentication, playerController,
+        activeRegionTheme, runLoopDeps, saveNextBoundaryLocator, shellState
+      })
     );
-    shellState.runRecords = recordSave.records;
-    shellState.pendingRunReplay = null;
-    shellState.pendingRunActionLogV2 = null;
-    shellState.bestEscapeRecord = bestEscape(shellState.runRecords);
-    /** @type {ReturnType<typeof saveQuestProgress> | null} */
-    let questSave = null;
-    /** @type {Promise<{ submitted?: boolean, code?: string, message?: string } | null | void> | null} */
-    let scoreSubmitPromise = null;
-    if (!wasOffline) {
-      if (won) {
-        if (runId && actionLogToSubmit) {
-          scoreSubmitPromise = playerController.submitEscapedRun(
-            {
-              runId,
-              seed: currentRun.seed,
-              moves: currentRun.moves,
-              elapsedMs: Math.max(0, Math.round(currentRun.elapsedMs)),
-              score: currentRun.score,
-              wardensDefeated: currentRun.wardensDefeated,
-              echoesCollected,
-              atlasRegionId: currentRun.ruleset.atlasRegionId,
-              rulesetRevision: currentRun.ruleset.revision,
-              actionLog: actionLogToSubmit,
-              replayOwnerId: runReplayOwnerId ?? GUEST_REPLAY_OWNER_ID
-            },
-            finishedLevel.id,
-            finishedLabyrinthNumber
-          );
-        }
-        questSave = saveQuestProgress(advanceQuest(currentProgress));
-        shellState.questProgress = questSave.progress;
-      } else {
-        shellState.activeRunLocator = null;
-        clearActiveRunLocator();
-      }
-    }
-    let storageWarning = "";
-    if (!recordSave.saved || (questSave && !questSave.saved)) {
-      const failedSubject =
-        !recordSave.saved && questSave && !questSave.saved
-          ? "Your Run Record and Quest progress"
-          : !recordSave.saved
-            ? "Your Run Record"
-            : "Your Quest progress";
-      const reason =
-        recordSave.reason === "quota" || questSave?.reason === "quota"
-          ? "quota"
-          : "storage";
-      storageWarning = formatStorageSaveWarning(reason, failedSubject);
-    }
-    if (!playerController.hasAuthenticatedUser()) {
-      markGuestDemoPendingAuthentication();
-      shellState.demoAccessPending = true;
-      void playerController.isAuthenticated().then((authenticated) => {
-        if (authenticated) {
-          clearPendingGuestDemo();
-          shellState.demoAccessPending = false;
-          runLoopDeps.syncDemoAccountAction(true);
-          return;
-        }
-        markGuestDemoComplete();
-        shellState.demoAccessPending = true;
-      });
-    }
-    const finishedProgress = shellState.questProgress;
-    if (!wasOffline) {
-      await applyPendingDeferredCloudQuest();
-      if (currentRun !== shellState.run) {
-        return /** @type {const} */ ({ kind: "stale", run: currentRun, won });
-      }
-      if (won) {
-        // The next-Run engine preload must not delay the result card.
-        Promise.resolve(saveNextBoundaryLocator()).catch((error) => {
-          console.error("Echo Maze could not save the next Run locator.", error);
-        });
-      }
-    }
-    window.history.replaceState({}, "", "/play");
-    const updatedProgress = shellState.questProgress;
-    void loadQuestContinuityController("terminal").then(
-      (controller) =>
-        controller?.queueTerminal(
-          updatedProgress,
-          classroom,
-          !wasOffline,
-          currentRun.seed
-        ) ?? false
-    );
-    return /** @type {const} */ ({
-      kind: "quest",
-      run: currentRun,
-      won,
-      finishedProgress,
-      progress: updatedProgress,
-      levelId: finishedLevel.id,
-      levelName: finishedLevel.name,
-      labyrinthNumber: finishedLabyrinthNumber,
-      echoesCollected,
-      regionTheme: activeRegionTheme(),
-      oneFreeRunRemaining,
-      ...(scoreSubmitPromise ? { scoreSubmitPromise } : {}),
-      ...(storageWarning ? { storageWarning } : {})
-    });
-  })();
-  shellState.terminalOutcomePromise = persisting.catch((error) => {
-    if (shellState.terminalOutcomePromise === persisting) {
+  // A failed load clears the cache, so the next call tries again.
+  const cached = persisting.catch((error) => {
+    if (shellState.terminalOutcomePromise === cached) {
       shellState.terminalOutcomePromise = null;
     }
     throw error;
   });
-  return shellState.terminalOutcomePromise;
+  shellState.terminalOutcomePromise = cached;
+  return cached;
 }
 
 async function finishRun() {
@@ -1019,7 +849,14 @@ async function finishRun() {
   setTerminalPresentationPending(true);
   showEvent("Preparing Run summary…");
   try {
-    const persisted = await persistTerminalOutcome();
+    /** @type {import("./run-finish-shell.js").PersistedTerminalOutcome} */
+    let persisted;
+    try {
+      persisted = await persistTerminalOutcome();
+    } catch {
+      showEvent("Run summary is unavailable. Try again.");
+      return;
+    }
     if (persisted.run !== shellState.run || !shellState.runFinished || persisted.kind === "stale") {
       return;
     }

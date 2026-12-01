@@ -318,3 +318,92 @@ export function findPar(run, mask) {
   }
   return Infinity;
 }
+
+/**
+ * Breadth-first distances. A reserved tile is never entered; the start tile is exempt (N-27).
+ *
+ * @param {number[][]} labyrinth
+ * @param {Position} start
+ * @param {(EchoBridge | TideDoor)[]} [shortcuts]
+ * @param {Set<string>} [reserved]
+ */
+export function distancesFrom(labyrinth, start, shortcuts = [], reserved = new Set()) {
+  const distances = new Map([[positionKey(start), 0]]);
+  const queue = [start];
+
+  for (let index = 0; index < queue.length; index += 1) {
+    const current = queue[index];
+    const distance = distances.get(positionKey(current)) ?? 0;
+    for (const neighbor of passageNeighbors(labyrinth, current, shortcuts)) {
+      const key = positionKey(neighbor);
+      if (distances.has(key) || reserved.has(key)) {
+        continue;
+      }
+      distances.set(key, distance + 1);
+      queue.push(neighbor);
+    }
+  }
+  return distances;
+}
+
+/**
+ * @param {number[][]} labyrinth
+ * @param {Position} position
+ * @param {(EchoBridge | TideDoor)[]} [shortcuts]
+ */
+export function passageNeighbors(labyrinth, position, shortcuts = []) {
+  const direct = DIRECTIONS.map((direction) => ({
+    row: position.row + direction.row,
+    col: position.col + direction.col
+  })).filter((candidate) => isPassage(labyrinth, candidate));
+  const shortcutNeighbors = shortcuts
+    .filter((shortcut) => shortcut.open)
+    .flatMap((shortcut) => {
+      if (samePosition(shortcut.from, position)) {
+        return [{ ...shortcut.to }];
+      }
+      if (samePosition(shortcut.to, position)) {
+        return [{ ...shortcut.from }];
+      }
+      return [];
+    });
+  return [...direct, ...shortcutNeighbors];
+}
+
+/**
+ * R-17 (ADR 0072): an ordinary Warden stands within the Intercept radius of the start.
+ *
+ * @param {Pick<GameRun, "labyrinth" | "explorer" | "wardens" | "rules">} run
+ */
+export function wardenNearStart({ labyrinth, explorer, wardens, rules }) {
+  const fromStart = distancesFrom(labyrinth, explorer);
+  return wardens.some((warden) => /** @type {number} */ (fromStart.get(positionKey(warden))) <= rules.interceptRadius);
+}
+
+/**
+ * R-30: the Run holds exactly the counts of its config row.
+ *
+ * @param {GameRun} run
+ */
+export function countsMatch(run) {
+  const { echoes, rules, config } = run;
+  const wardens = run.wardens.length + (run.gateWarden ? 1 : 0);
+  const { windways, tideDoors, signalBells } = rules.twistCounts;
+  const expected = {
+    echoes: config.echoCount,
+    wardens: config.wardenCount,
+    windways: rules.twist === "windways" ? windways : 0,
+    echoBridges: rules.twist === "echo-bridges" ? config.echoCount : 0,
+    tideDoors: rules.twist === "tide-doors" ? tideDoors : 0,
+    signalBells: rules.twist === "warden-bells" ? signalBells : 0
+  };
+  const actual = {
+    echoes: echoes.length,
+    wardens,
+    windways: run.windways.length,
+    echoBridges: run.echoBridges.length,
+    tideDoors: run.tideDoors.length,
+    signalBells: run.signalBells.length
+  };
+    return Object.keys(expected).every((name) => expected[/** @type {keyof typeof expected} */ (name)] === actual[/** @type {keyof typeof actual} */ (name)]);
+}

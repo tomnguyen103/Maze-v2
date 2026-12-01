@@ -1161,6 +1161,96 @@ describe("P2 shell storage, recovery, and access contracts", () => {
     expect(saveNextBoundaryLocator).toHaveBeenCalledTimes(1);
   });
 
+  it("persistTerminalOutcome loads the retry chunk when the first outcome import fails", async () => {
+    vi.resetModules();
+    vi.doUnmock("../src/game/active-run-recovery.js");
+    setupP2Dom();
+    vi.doMock("../src/game/shell/terminal-outcome.js", () => {
+      throw new Error("chunk failed");
+    });
+    const retryLoaded = vi.fn();
+    vi.doMock("../src/game/shell/terminal-outcome.js?retry=1", async () => {
+      retryLoaded();
+      return vi.importActual("../src/game/shell/terminal-outcome.js");
+    });
+    vi.doMock("../src/game/shell/player.js", () => ({
+      currentLearningDeckOption: () => ({ deckId: "mixed", revision: "1", label: "Mixed Trail" }),
+      playerController: {
+        getAuthenticatedUserId: () => null,
+        hasAuthenticatedUser: () => false,
+        isAuthenticated: async () => false,
+        submitEscapedRun: vi.fn(async () => {}),
+        updateScore: vi.fn()
+      }
+    }));
+    vi.doMock("../src/game/shell/quest-sync-bridge.js", () => ({
+      applyPendingDeferredCloudQuest: async () => false,
+      loadQuestContinuityController: async () => null,
+      replayPendingQuestSyncEvent: async () => {},
+      saveNextBoundaryLocator: async () => {}
+    }));
+
+    try {
+      const { createQuestProgress } = await import("../src/game/quest-progress.js");
+      const { getQuestLevel } = await import("../src/questions/quest-levels.js");
+      const { shellState } = await import("../src/game/shell/state.js");
+      const runLoop = await import("../src/game/shell/run-loop.js");
+
+      shellState.currentLevel = getQuestLevel("bright-start");
+      shellState.questProgress = createQuestProgress("bright-start", 1, "quest_guest_test");
+      shellState.currentLabyrinthNumber = 1;
+      shellState.run = {
+        ...createRun("GUEST-RETRY", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 }),
+        status: "won"
+      };
+      shellState.runFinished = true;
+
+      const outcome = await runLoop.persistTerminalOutcome();
+      expect(retryLoaded).toHaveBeenCalledTimes(1);
+      expect(outcome).toMatchObject({ kind: "quest", labyrinthNumber: 1 });
+    } finally {
+      vi.doUnmock("../src/game/shell/terminal-outcome.js");
+      vi.doUnmock("../src/game/shell/terminal-outcome.js?retry=1");
+    }
+  });
+
+  it("finishRun reports an unavailable Run summary when both outcome imports fail", async () => {
+    vi.resetModules();
+    vi.doUnmock("../src/game/active-run-recovery.js");
+    setupP2Dom();
+    for (const specifier of ["../src/game/shell/terminal-outcome.js", "../src/game/shell/terminal-outcome.js?retry=1"]) {
+      vi.doMock(specifier, () => {
+        throw new Error("chunk failed");
+      });
+    }
+    vi.doMock("../src/game/shell/player.js", () => ({
+      currentLearningDeckOption: () => ({ deckId: "mixed", revision: "1", label: "Mixed Trail" }),
+      playerController: { getAuthenticatedUserId: () => null, updateScore: vi.fn() }
+    }));
+
+    try {
+      const { createQuestProgress } = await import("../src/game/quest-progress.js");
+      const { getQuestLevel } = await import("../src/questions/quest-levels.js");
+      const { shellState } = await import("../src/game/shell/state.js");
+      const runLoop = await import("../src/game/shell/run-loop.js");
+      shellState.currentLevel = getQuestLevel("bright-start");
+      shellState.questProgress = createQuestProgress("bright-start", 1, "quest_guest_test");
+      shellState.currentLabyrinthNumber = 1;
+      shellState.run = {
+        ...createRun("GUEST-FAIL", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 }),
+        status: "won"
+      };
+
+      await expect(runLoop.finishRun()).resolves.toBeUndefined();
+      expect(document.getElementById("event-ribbon")?.textContent).toBe("Run summary is unavailable. Try again.");
+      expect(shellState.terminalPresentationPending).toBe(false);
+      expect(shellState.terminalOutcomePromise).toBeNull();
+    } finally {
+      vi.doUnmock("../src/game/shell/terminal-outcome.js");
+      vi.doUnmock("../src/game/shell/terminal-outcome.js?retry=1");
+    }
+  });
+
   it("still submits full actionLogV2 to /api/scores when Campfire Resume hits QuotaExceededError and surfaces refusal notices (V1 PR 3)", async () => {
     const { readFileSync } = await import("node:fs");
     const golden = JSON.parse(

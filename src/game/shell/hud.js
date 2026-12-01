@@ -1,4 +1,5 @@
 import { getDifficultyBand, QUEST_LABYRINTH_COUNT } from "../../questions/quest-levels.js";
+import { ENGINE_GENERATION_BY_REVISION } from "../engine-handle.js";
 import { announceInto } from "../live-announcer.js";
 import { getQuestContentPackLabel } from "../quest-content.js";
 import { summarizeWardenMode } from "../warden-mode.js";
@@ -160,7 +161,11 @@ function updateInterface() {
       : shellState.run.signalBells.length > 0
         ? `Interactive maze with ${
           shellState.run.signalBells.filter((bell) => !bell.spent).length
-        } unspent visible Signal Bells. Ring Bell appears only while adjacent and Lures revealed ordinary Wardens for one action. Hidden and Gate Wardens are unaffected. Use arrow keys or WASD to move.`
+        } unspent visible Signal Bells. ${
+          ENGINE_GENERATION_BY_REVISION[shellState.run.ruleset.revision] === 2
+            ? "Ring Bell appears while an unspent Bell is in sight, rings the nearest one, ends the Pulse, and Lures revealed ordinary Wardens for the next Warden step."
+            : "Ring Bell appears only while adjacent and Lures revealed ordinary Wardens for one action."
+        } Hidden and Gate Wardens are unaffected. Use arrow keys or WASD to move.`
       : shellState.run.tideDoors.length > 0
         ? `Interactive maze with visible Tide Doors currently ${
           shellState.run.tideDoors[0]?.open ? "open" : "sealed"
@@ -226,13 +231,15 @@ function updateInterface() {
   playerController.updateScore(shellState.activeFirstLight ? 0 : shellState.run.score);
   elements.pulse.disabled =
     shellState.run.pulses === 0 || shellState.run.status !== "active" || shellState.run.pulseExpiresAt !== null;
-  const adjacentBell = shellState.run.signalBells.find(
-    (bell) =>
-      !bell.spent &&
-      Math.abs(bell.row - shellState.run.explorer.row) +
-        Math.abs(bell.col - shellState.run.explorer.col) === 1
+  const run = /** @type {typeof shellState.run & { inSight?: string[] }} */ (shellState.run);
+  // Gen2 (ADR 0072, A-21) rings the nearest unspent Bell in sight; gen1 rings an adjacent Bell.
+  const ringableBell = run.signalBells.find((bell) =>
+    !bell.spent &&
+    (ENGINE_GENERATION_BY_REVISION[run.ruleset.revision] === 2
+      ? (run.inSight ?? []).includes(`${bell.row},${bell.col}`)
+      : Math.abs(bell.row - run.explorer.row) + Math.abs(bell.col - run.explorer.col) === 1)
   );
-  elements.bell.hidden = !adjacentBell;
+  elements.bell.hidden = !ringableBell;
   elements.bell.disabled = shellState.run.status !== "active";
   elements.dailyButton.disabled =
     shellState.terminalPresentationPending || shellState.run.status === "challenge" || shellState.activeFirstLight;

@@ -30,7 +30,9 @@ export function parityRules(revision) {
     twist,
     windwayAcceptor: "current",
     twistCounts: { windways: 2, tideDoors: 2, signalBells: 2 },
-    huntDistance: 7
+    huntDistance: 7,
+    interceptRadius: 9,
+    spawnMinimum: 10
   };
 }
 

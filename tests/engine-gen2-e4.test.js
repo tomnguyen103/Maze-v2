@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyAction, createRun } from "../src/game/engine-gen2/entry.js";
+import { planWardens } from "../src/game/engine-gen2/game-session.js";
 import { offlineReplayConfigFor } from "../server/run-replay.js";
 import { findSoftLock } from "../scripts/sweep-e4-soft-lock.mjs";
 import { actionAdvancedRun } from "../src/game/engine-gen1/helpers.js";
@@ -31,7 +32,8 @@ const rowOf = (row, cols) => cols.map((col) => `${row},${col}`);
 function handRun(revision, number, { labyrinth, at, ...overrides }) {
   const config = offlineReplayConfigFor("trail-scout", number, revision);
   const base = createRun(`E4-${revision.toUpperCase()}`, { ...config, wardenCount: 0 });
-  return /** @type {any} */ ({
+  // A hand-built Warden has no telegraph, so plan it the way the engine does at the end of an action.
+  return /** @type {any} */ (planWardens({
     ...base,
     labyrinth,
     explorer: { ...base.explorer, row: at[0], col: at[1] },
@@ -45,7 +47,7 @@ function handRun(revision, number, { labyrinth, at, ...overrides }) {
     moves: 0,
     lastDirection: null,
     ...overrides
-  });
+  }));
 }
 
 // Row 4 is a corridor of cols 1 to 8. The tile 3,3 sits above the source.
@@ -252,7 +254,11 @@ describe("gen2 Twist carry immunity (rule 15)", () => {
   ]);
 
   it.each(cases)("N-25 a Warden that reaches the Explorer after %s does not start a Challenge", (_name, build, direction, event) => {
-    const next = move(build(), direction);
+    // The telegraph is planned before the carry, so aim the Warden at the tile where the carry lands the Explorer.
+    const { row, col } = move(build(), direction).explorer;
+    const start = build();
+    start.wardens[0].next = { row, col };
+    const next = move(start, direction);
     expect(next.event.type).toBe(event);
     expect(next.status).toBe("active");
     expect(next.challenge).toBeNull();
