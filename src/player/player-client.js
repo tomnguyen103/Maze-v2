@@ -416,7 +416,7 @@ export function createPlayerApiClient({
       });
     },
     /**
-     * @param {{ runId: string, seed: string, levelId: string, labyrinthNumber: number, questId: string }} run
+     * @param {{ runId: string, seed: string, levelId: string, labyrinthNumber: number, rulesetRevision: string, questId: string }} run
      * @param {string} deviceInstallationNonce
      */
     async issueOfflineReceipt(run, deviceInstallationNonce) {

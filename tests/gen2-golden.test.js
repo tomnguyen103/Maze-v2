@@ -5,7 +5,9 @@ import {
   ALLOWLIST_FILE,
   FIXTURE_DIR,
   GEN2_GOLDEN_SPECS,
+  GOLDEN_QUESTION,
   MANIFEST_FILE,
+  fixtureName,
   goldenConfig,
   recordGen2Golden
 } from "../scripts/generate-gen2-golden.mjs";
@@ -17,30 +19,35 @@ const readFixture = (file) => JSON.parse(readFileSync(FIXTURE_DIR + file, "utf8"
 const manifest = readFixture(MANIFEST_FILE);
 
 describe("E0e gen2 golden logs", () => {
-  it("names one log per successor revision, and the manifest holds each hash", () => {
-    expect(typeof manifest.frozen).toBe("boolean");
+  it("names a Wardenless and a Warden log per successor revision, and the manifest holds each hash", () => {
+    expect(manifest.frozen).toBe(true);
     expect(manifest.logs.map((/** @type {{ id: string }} */ log) => log.id)).toEqual(GEN2_GOLDEN_SPECS.map(({ id }) => id));
   });
 
   it.each(GEN2_GOLDEN_SPECS)("$id: the stored log replays to the stored final state hash", (spec) => {
-    const golden = readFixture(`gen2-golden-${spec.revision}.json`);
+    const golden = readFixture(fixtureName(spec));
     expect(manifest.logs).toContainEqual({ id: golden.id, hash: golden.hash });
     /** @type {any} */
     let last;
     const result = verifyRunReplay(golden.log, {
       seed: golden.seed,
       config: goldenConfig(spec),
+      questionFor: () => GOLDEN_QUESTION,
       onStep: (run) => {
         last = run;
       }
     });
     expect(result.status).toBe("won");
     expect(hashRunState(last).hash).toBe(golden.hash);
+    if (!spec.wardens) return;
+    const answers = golden.log.actions.filter((/** @type {{ type: string }} */ action) => action.type === "answer-question");
+    // Classic holds no Question, so its Warden log shows a contact as lost Vitality and holds no answer.
+    expect(answers.length > 0).toBe(spec.revision !== "classic-v2");
+    expect(last.explorer.vitality < goldenConfig(spec).vitality || answers.length > 0).toBe(true);
   });
 
   it("records the same log again from the engine", () => {
-    const [spec] = GEN2_GOLDEN_SPECS;
-    expect(recordGen2Golden(spec)).toEqual(readFixture(`gen2-golden-${spec.revision}.json`));
+    for (const spec of GEN2_GOLDEN_SPECS) expect(recordGen2Golden(spec)).toEqual(readFixture(fixtureName(spec)));
   });
 
   // The allowlist content changes with each approved golden update, so the test checks its shape only.
@@ -62,6 +69,19 @@ describe("E0e gen2 golden allowlist gate", () => {
   it("passes when no hash changed, and when the branch adds an id", () => {
     const added = { frozen: false, logs: [...main.logs, { id: "c", hash: "3" }] };
     expect(check({ mainManifest: main, manifest: added, allowlist: same })).toEqual([]);
+  });
+
+  it("passes a new id when main is frozen, because a new id is not a changed id", () => {
+    const frozen = { ...main, frozen: true };
+    const added = { frozen: true, logs: [...main.logs, { id: "c", hash: "3" }] };
+    expect(check({ mainManifest: frozen, manifest: added, allowlist: same })).toEqual([]);
+  });
+
+  it("fails a manifest that unfreezes when main is frozen", () => {
+    const frozen = { ...main, frozen: true };
+    expect(check({ mainManifest: frozen, manifest: main, allowlist: same })).toEqual([
+      "frozen: the golden logs on main are frozen, so the manifest cannot unfreeze."
+    ]);
   });
 
   it("passes when the manifest is absent on main", () => {

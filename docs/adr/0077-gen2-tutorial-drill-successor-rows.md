@@ -4,7 +4,7 @@ Status: accepted, 2026-12-01.
 
 ## Relation to ADR 0054
 
-ADR 0069 notes that "ADR 0054" was never written. This record holds the E7 addendum for rule 13 and the kept rows of #282, so the addendum has a file.
+ADR 0069 notes that "ADR 0054" was never written. This record holds the E7 addendum for rule 13, so the addendum has a file. ADR 0078 holds the kept rows of #282.
 
 ## Context
 

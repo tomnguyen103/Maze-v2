@@ -4,6 +4,7 @@
   "levelId": "trail-scout",
   "labyrinthNumber": 10,
   "seed": "G2-ECHO-BRIDGES-V2",
+  "wardens": false,
   "log": {
     "version": 1,
     "actions": [
