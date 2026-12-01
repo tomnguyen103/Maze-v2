@@ -7,7 +7,8 @@ import {
   normalizeSeed,
   openShortcutAcrossWall,
   positionKey,
-  samePosition
+  samePosition,
+  tidePhaseOpen
 } from "./helpers.js";
 
 /**
@@ -65,7 +66,7 @@ import {
  * }} WardenChallenge
  * @typedef {{
  *   twist: "none" | "echo-hush" | "windways" | "echo-bridges" | "tide-doors" | "warden-bells",
- *   windwayAcceptor: "legacy" | "current",
+ *   windwayAcceptor: "current",
  *   twistCounts: { windways: number, tideDoors: number, signalBells: number },
  *   huntDistance: number
  * }} RunRules
@@ -199,15 +200,18 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
   const fallback = input.fallback === true;
   // A retry reads a derived stream, so the next try names a new Labyrinth.
   const random = createRandom(attempt > 0 ? `${seed}:try:${attempt}` : seed);
-  const labyrinth = generateLabyrinth(config.size, random, fallback ? 0 : Math.floor(config.size / 4));
+  const labyrinth = generateLabyrinth(config.size, random, fallback ? 0 : Math.floor(config.size * config.size / 40));
   const explorerPosition = { row: 1, col: 1 };
   const distances = distancesFrom(labyrinth, explorerPosition);
   const openTiles = getOpenTiles(labyrinth);
-  const gatePosition = farthestAvailable(openTiles, distances, new Set());
-  const occupied = new Set([
-    positionKey(explorerPosition),
-    positionKey(gatePosition)
-  ]);
+  const deadEnds = random() < 0.4;
+  const gatePosition = farthestAvailable(
+    openTiles.filter((tile) => deadEnds || passageNeighbors(labyrinth, tile).length > 1),
+    distances,
+    new Set()
+  );
+  // N-03: no Echo next to the start.
+  const occupied = new Set([positionKey(explorerPosition), positionKey(gatePosition), "1,2", "2,1"]);
 
   const echoes = pickEntities(
     openTiles,
@@ -233,12 +237,6 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
   const wardens = gateWarden
     ? generatedWardens.slice(0, -1)
     : generatedWardens;
-  const protectedPositions = [
-    explorerPosition,
-    gatePosition,
-    ...echoes,
-    ...generatedWardens
-  ];
   const objectives = [gatePosition, ...echoes];
   /** @param {Windway[]} candidate */
   const acceptsWindways = (candidate) =>
@@ -248,13 +246,6 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
       objectives,
       candidate,
       []
-    );
-  /** @param {Windway[]} candidate */
-  const acceptsLegacyWindways = (candidate) =>
-    protectedTilesRemainMutuallyReachable(
-      labyrinth,
-      protectedPositions,
-      candidate
     );
   /** @param {Shortcut[]} candidate */
   const acceptsShortcuts = (candidate) =>
@@ -272,22 +263,16 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
         occupied,
         random,
         rules.twistCounts.windways,
-        rules.windwayAcceptor === "legacy"
-          ? acceptsLegacyWindways
-          : acceptsWindways
+        acceptsWindways
       )
     : [];
   const echoBridges = rules.twist === "echo-bridges"
-    ? createEchoBridges(
-        labyrinth,
-        occupied,
-        echoes.length,
-        random,
-        acceptsShortcuts
-      )
+    ? selectShortcutEdges(labyrinth, occupied, echoes.length, random, acceptsShortcuts)
+        .map(({ from, to }, echoIndex) => ({ echoIndex, from, to, open: false }))
     : [];
   const tideDoors = rules.twist === "tide-doors"
-    ? createTideDoors(labyrinth, occupied, rules.twistCounts.tideDoors, random, acceptsShortcuts)
+    ? selectShortcutEdges(labyrinth, occupied, rules.twistCounts.tideDoors, random, acceptsShortcuts)
+        .map(({ from, to }, id) => ({ id, from, to, open: true }))
     : [];
   // Rule 7 (ADR 0070): the seed draws the Tide period and offset after the doors, so no other draw moves.
   const tidePeriod = rules.twist === "tide-doors" ? 2 + Math.floor(random() * 2) : 0;
@@ -601,17 +586,6 @@ export function applyAction(run, action) {
   }
 
   return resolveTidePhase(run, resolveMove(run, action.direction));
-}
-
-/**
- * Rule 7 (ADR 0070): the Tide phase is a pure function of the Move count.
- *
- * @param {number} moves
- * @param {number} period
- * @param {number} offset
- */
-function tidePhaseOpen(moves, period, offset) {
-  return Math.floor((moves + offset) / period) % 2 === 0;
 }
 
 /**
@@ -1160,20 +1134,14 @@ function validateRunOptions(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     throw new Error("createRun options must be an object.");
   }
-  const options = /** @type {Record<string, unknown>} */ (input);
-  for (const name of Object.keys(options)) {
-    if (!RUN_OPTION_KEYS.has(name)) {
-      throw new Error(`createRun does not know the option "${name}".`);
+  for (const [name, value] of Object.entries(input)) {
+    if (
+      !RUN_OPTION_KEYS.has(name) ||
+      (value !== undefined &&
+        (NUMERIC_RUN_OPTIONS.includes(name) ? !Number.isFinite(value) : name === "gateWarden" && typeof value !== "boolean"))
+    ) {
+      throw new Error(`createRun option "${name}" is invalid.`);
     }
-  }
-  for (const name of NUMERIC_RUN_OPTIONS) {
-    const value = options[name];
-    if (value !== undefined && !Number.isFinite(value)) {
-      throw new Error(`createRun option "${name}" must be a finite number.`);
-    }
-  }
-  if (options.gateWarden !== undefined && typeof options.gateWarden !== "boolean") {
-    throw new Error('createRun option "gateWarden" must be a boolean.');
   }
 }
 
@@ -1216,7 +1184,7 @@ function normalizeRuleset(identity, row) {
   if (
     [atlasRegionId, revision, label].some((part) => typeof part !== "string") ||
     !"none echo-hush windways echo-bridges tide-doors warden-bells".split(" ").includes(twist) ||
-    !["legacy", "current"].includes(windwayAcceptor) ||
+    windwayAcceptor !== "current" ||
     // Each count and huntDistance is a positive integer. The placement loops
     // test the count only after they accept a candidate, so a zero count never reaches them.
     ![windways, tideDoors, signalBells, huntDistance].every((n) => Number.isInteger(n) && n > 0)
@@ -1352,11 +1320,7 @@ function passageNeighbors(labyrinth, position, shortcuts = []) {
       }
       return [];
     });
-  return [...direct, ...shortcutNeighbors].filter(
-    (candidate, index, positions) =>
-      positions.findIndex((position) => samePosition(position, candidate)) ===
-      index
-  );
+  return [...direct, ...shortcutNeighbors];
 }
 
 /**
@@ -1512,42 +1476,6 @@ function createWindways(
  * @param {number} count
  * @param {() => number} random
  * @param {(shortcuts: Shortcut[]) => boolean} accepts
- * @returns {EchoBridge[]}
- */
-function createEchoBridges(labyrinth, protectedTiles, count, random, accepts) {
-  return selectShortcutEdges(labyrinth, protectedTiles, count, random, accepts)
-    .map((bridge, echoIndex) => ({
-      echoIndex,
-      from: { ...bridge.from },
-      to: { ...bridge.to },
-      open: false
-    }));
-}
-
-/**
- * @param {number[][]} labyrinth
- * @param {Set<string>} protectedTiles
- * @param {number} count
- * @param {() => number} random
- * @param {(shortcuts: Shortcut[]) => boolean} accepts
- * @returns {TideDoor[]}
- */
-function createTideDoors(labyrinth, protectedTiles, count, random, accepts) {
-  return selectShortcutEdges(labyrinth, protectedTiles, count, random, accepts)
-    .map((door, id) => ({
-      id,
-      from: { ...door.from },
-      to: { ...door.to },
-      open: true
-    }));
-}
-
-/**
- * @param {number[][]} labyrinth
- * @param {Set<string>} protectedTiles
- * @param {number} count
- * @param {() => number} random
- * @param {(shortcuts: Shortcut[]) => boolean} accepts
  * @returns {Shortcut[]}
  */
 function selectShortcutEdges(labyrinth, protectedTiles, count, random, accepts) {
@@ -1572,7 +1500,8 @@ function selectShortcutEdges(labyrinth, protectedTiles, count, random, accepts) 
           isPassage(labyrinth, from) &&
           isPassage(labyrinth, to) &&
           !protectedTiles.has(positionKey(from)) &&
-          !protectedTiles.has(positionKey(to))
+          !protectedTiles.has(positionKey(to)) &&
+          /** @type {number} */ (distancesFrom(labyrinth, from).get(positionKey(to))) > 4
         ) {
           candidates.push({ from, to });
         }
@@ -1597,73 +1526,7 @@ function selectShortcutEdges(labyrinth, protectedTiles, count, random, accepts) 
       break;
     }
   }
-  if (selected.length < count) {
-    for (const candidate of candidates) {
-      if (
-        selected.some(
-          (bridge) =>
-            samePosition(bridge.from, candidate.from) &&
-            samePosition(bridge.to, candidate.to)
-        )
-      ) {
-        continue;
-      }
-      if (!accepts([...selected, candidate])) {
-        continue;
-      }
-      selected.push(candidate);
-      if (selected.length === count) {
-        break;
-      }
-    }
-  }
   return selected;
-}
-
-/**
- * The legacy Windway placement predicate. It stays for exact legacy replay only
- * (ADR 0026, ADR 0053).
- *
- * @param {number[][]} labyrinth
- * @param {Position[]} protectedPositions
- * @param {Windway[]} windways
- */
-function protectedTilesRemainMutuallyReachable(
-  labyrinth,
-  protectedPositions,
-  windways
-) {
-  const destinationsBySource = new Map(
-    windways.map(({ source, destination }) => [
-      positionKey(source),
-      destination
-    ])
-  );
-  const protectedKeys = protectedPositions.map(positionKey);
-  return protectedPositions.every((start) => {
-    const queue = [start];
-    const visited = new Set([positionKey(start)]);
-    for (let index = 0; index < queue.length; index += 1) {
-      const current = queue[index];
-      for (const direction of DIRECTIONS) {
-        const directTarget = {
-          row: current.row + direction.row,
-          col: current.col + direction.col
-        };
-        if (!isPassage(labyrinth, directTarget)) {
-          continue;
-        }
-        const next =
-          destinationsBySource.get(positionKey(directTarget)) ?? directTarget;
-        const nextKey = positionKey(next);
-        if (!visited.has(nextKey)) {
-          visited.add(nextKey);
-          queue.push(next);
-        }
-      }
-    }
-    return protectedKeys.every((key) => visited.has(key));
-  });
 }
 
 /**

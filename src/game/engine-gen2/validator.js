@@ -1,6 +1,11 @@
-import { everyReachableTileReachesObjectives } from "./helpers.js";
+import { everyReachableTileReachesObjectives, findPar } from "./helpers.js";
 
 /** @typedef {import("./game-session.js").GameRun} GameRun */
+
+// Rule 12 bands (ADR 0071). Par is a share of the Labyrinth area (size squared). The loop band is one value, floor(area / 40).
+const PAR_MIN = 0.15;
+const PAR_MAX = 0.39;
+const ROUTE_SHARE = 0.1;
 
 /**
  * The generation 2 Labyrinth validator (N-19). It reads a built Run and
@@ -13,6 +18,9 @@ import { everyReachableTileReachesObjectives } from "./helpers.js";
  * Tide Door Run reports R-21. R-30: the Run holds exactly the counts of its
  * config row. Until E6 makes the Gate Warden extra, a row with a Gate Warden
  * and 0 Wardens holds no Gate Warden, and the count rule expects that.
+ * N-01: par lies inside the par band. N-16: the loop count lies inside the
+ * loop band. N-17: the Echo tour is longer than the direct route by the route
+ * share. The bands come from ADR 0071. A fallback Run is never validated.
  *
  * @param {GameRun} run
  * @returns {string[]}
@@ -53,5 +61,13 @@ export function validateRun(run) {
   if (Object.keys(expected).some((name) => expected[/** @type {keyof typeof expected} */ (name)] !== actual[/** @type {keyof typeof actual} */ (name)])) {
     failures.push("R-30");
   }
+  // Rule 12 bands of ADR 0071, as shares of the area. A fallback Run never reaches this check.
+  const area = config.size ** 2;
+  const par = findPar(run, 0);
+  if (par < PAR_MIN * area || par > PAR_MAX * area) failures.push("N-01");
+  // A perfect maze holds (size - 1)^2 / 2 - 1 open tiles; each extra open tile is one loop.
+  if (labyrinth.flat().reduce((sum, tile) => sum + tile) !== (area / 40 | 0) + (config.size - 1) ** 2 / 2 - 1) failures.push("N-16");
+  // A Run with no Echo has no route share, so N-17 does not apply to it.
+  if (echoes.length && par <= findPar(run, (1 << echoes.length) - 1) * (1 + ROUTE_SHARE)) failures.push("N-17");
   return failures;
 }

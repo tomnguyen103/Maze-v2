@@ -42,19 +42,34 @@ const EXPECTED = Object.freeze({
 });
 
 /**
- * Generation 2 differs from generation 1 on two revisions (ADR 0070). The
- * Windway acceptor reads the Windway direction, and each Tide Door draws a
- * period and an offset. Generation 2 is not released, so these values are the
- * first pinned ones.
+ * Generation 2 is not released, so these are its first pinned values. It
+ * differs from generation 1 on every revision: ADR 0070 changed the Windway
+ * and Tide Door rules, and ADR 0071 changed loops, Echo placement, the Gate
+ * seat, and the Bridge rule. The generation 2 Windway acceptor has no legacy
+ * form, so windways-v1 equals windways-v2.
  */
 const EXPECTED_GEN2 = Object.freeze({
-  ...EXPECTED,
-  "windways-v2:bright-start": "3bfebed5164ed018",
-  "windways-v2:trail-scout": "7b8d2d23c02ab8e7",
-  "windways-v2:maze-master": "6a4361d960baa7e7",
-  "tide-doors-v1:bright-start": "7b96b4affe429803",
-  "tide-doors-v1:trail-scout": "08d829ba2b76b7ad",
-  "tide-doors-v1:maze-master": "35c5fd3057223900"
+  "echo-hush-v1:bright-start": "06c32493170c3fb2",
+  "echo-hush-v1:trail-scout": "2b7fb5344c91e777",
+  "echo-hush-v1:maze-master": "3ed08658716cb839",
+  "windways-v2:bright-start": "660a84c7d64cb548",
+  "windways-v2:trail-scout": "1be7d65f1cd10c01",
+  "windways-v2:maze-master": "d09cb53da9c35214",
+  "echo-bridges-v1:bright-start": "5e969843ecf3b570",
+  "echo-bridges-v1:trail-scout": "da5704e73b7aa23e",
+  "echo-bridges-v1:maze-master": "b8fe7d931810f7cc",
+  "tide-doors-v1:bright-start": "21a43dea8bbb7962",
+  "tide-doors-v1:trail-scout": "b388545fdc4edc19",
+  "tide-doors-v1:maze-master": "00997d7c6cf82d21",
+  "warden-bells-v1:bright-start": "7b086fdb41d4bda8",
+  "warden-bells-v1:trail-scout": "b1dcbf7800f4ebff",
+  "warden-bells-v1:maze-master": "fd78776933558824",
+  "windways-v1:bright-start": "660a84c7d64cb548",
+  "windways-v1:trail-scout": "1be7d65f1cd10c01",
+  "windways-v1:maze-master": "d09cb53da9c35214",
+  "classic-v1:bright-start": "82705e61010a24e2",
+  "classic-v1:trail-scout": "704a9b3d2aeacc4d",
+  "classic-v1:maze-master": "1cc92f0a18014d01"
 });
 
 /**

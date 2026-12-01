@@ -1,21 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import {
-  offlineReplayConfigFor,
-  verifyOfflineRunReplay,
-  verifyRunReplay
-} from "../server/run-replay.js";
+import { verifyOfflineRunReplay, verifyRunReplay } from "../server/run-replay.js";
 import { createRun } from "../src/game/engine-gen2/entry.js";
 import { successorConfigRow } from "../src/game/engine-gen2/config-rows.js";
 import { successorRules } from "../src/game/engine-gen2/successor-rules.js";
 import { SUCCESSOR_REVISIONS } from "../src/game/engine-gen2/successor-revisions.js";
 import { twistFamily } from "../src/game/twist-family.js";
 import { getLabyrinthConfig } from "../src/questions/quest-levels.js";
-import {
-  FIXTURE_DIR,
-  GOLDEN_QUESTION,
-  goldenRuleset
-} from "../scripts/generate-golden-run-logs.mjs";
+import { FIXTURE_DIR, GEN2_GOLDEN_SPECS, goldenConfig } from "../scripts/generate-gen2-golden.mjs";
+import { GOLDEN_QUESTION, goldenRuleset } from "../scripts/generate-golden-run-logs.mjs";
 
 // Until PR g2 the Run ruleset normalizer does not know a successor revision, so
 // the test builds the successor ruleset from the Classic one.
@@ -79,34 +72,39 @@ describe("E0c (g) generation 2 entry rules row", () => {
 });
 
 describe("E0c (g) server replay of a successor Run", () => {
-  it("replays a Daily log on generation 2 to the generation 1 result", () => {
-    const golden = loadGolden("classic-v1-1");
-    const trusted = (/** @type {string} */ revision) => ({
-      seed: golden.seed,
-      config: {
-        ...getLabyrinthConfig(golden.levelId, golden.labyrinthNumber),
-        ruleset: successorRuleset(revision, golden.labyrinthNumber)
-      },
-      questionFor: () => GOLDEN_QUESTION
-    });
-    const successor = verifyRunReplay(golden.log, trusted("classic-v2"));
-    expect(successor).toEqual(verifyRunReplay(golden.log, trusted("classic-v1")));
+  /** @param {string} revision */
+  const goldenOf = (revision) => {
+    const spec = GEN2_GOLDEN_SPECS.find((entry) => entry.revision === revision);
+    return { spec: /** @type {NonNullable<typeof spec>} */ (spec), golden: loadGolden(`gen2-golden-${revision}`) };
+  };
+
+  // The golden bot spends one Move per action and collects each Echo, and a Wardenless win scores 500 plus 50 per Echo.
+  /** @param {{ log: { actions: unknown[] } }} golden @param {{ echoCount: number }} config */
+  const wonBy = (golden, config) => ({
+    status: "won",
+    moves: golden.log.actions.length,
+    score: 500 + 50 * config.echoCount,
+    echoesCollected: config.echoCount,
+    wardensDefeated: 0
   });
 
-  it("replays an offline log on generation 2 to the generation 1 result", () => {
-    const golden = loadGolden("echo-hush-v1-1");
-    const replay = (/** @type {string} */ revision) =>
-      verifyOfflineRunReplay(golden.log, {
-        seed: golden.seed,
-        config: {
-          ...offlineReplayConfigFor(golden.levelId, golden.labyrinthNumber, "classic-v1"),
-          ruleset: {
-            ...goldenRuleset("echo-hush-v1", golden.labyrinthNumber),
-            revision
-          }
-        },
-        questionForRevision: (id) => (id === GOLDEN_QUESTION.id ? GOLDEN_QUESTION : null)
-      });
-    expect(replay("echo-hush-v2")).toEqual(replay("echo-hush-v1"));
+  // Generation 2 lays out each Labyrinth by its own rules (ADR 0071), so a generation 1 log cannot replay on it.
+  // These tests replay the generation 2 golden log of the revision.
+  it("replays a Daily log on generation 2 to a win", () => {
+    const { spec, golden } = goldenOf("classic-v2");
+    const config = goldenConfig(spec);
+    const result = verifyRunReplay(golden.log, { seed: golden.seed, config, questionFor: () => GOLDEN_QUESTION });
+    expect(result).toMatchObject(wonBy(golden, config));
+  });
+
+  it("replays an offline log on generation 2 to a win", () => {
+    const { spec, golden } = goldenOf("echo-hush-v2");
+    const config = goldenConfig(spec);
+    const replay = verifyOfflineRunReplay({ ...golden.log, version: 2 }, {
+      seed: golden.seed,
+      config,
+      questionForRevision: (id) => (id === GOLDEN_QUESTION.id ? GOLDEN_QUESTION : null)
+    });
+    expect(replay).toMatchObject(wonBy(golden, config));
   });
 });

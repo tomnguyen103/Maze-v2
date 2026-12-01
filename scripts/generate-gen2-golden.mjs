@@ -87,9 +87,10 @@ function firstStep(run, goals) {
  * Plays one Run to a win and records its Run Action Log and final state hash.
  *
  * @param {Gen2GoldenSpec} spec
+ * @param {ReturnType<typeof goldenConfig>} [config] Defaults to the Wardenless golden row.
  */
-export function recordGen2Golden(spec) {
-  let run = createRun(spec.seed, goldenConfig(spec));
+export function recordGen2Golden(spec, config = goldenConfig(spec)) {
+  let run = createRun(spec.seed, config);
   const actions = [];
   while (run.status === "active") {
     if (actions.length > 2000) throw new Error(`Golden bot did not finish ${spec.id}.`);
@@ -111,7 +112,7 @@ const formatJson = (value) => `${JSON.stringify(value, null, 2)}\n`;
 /** Writes the fixtures and the manifest. The allowlist is never touched. */
 export function writeGen2Goldens() {
   mkdirSync(FIXTURE_DIR, { recursive: true });
-  const goldens = GEN2_GOLDEN_SPECS.map(recordGen2Golden);
+  const goldens = GEN2_GOLDEN_SPECS.map((spec) => recordGen2Golden(spec));
   for (const golden of goldens) {
     writeFileSync(`${FIXTURE_DIR}gen2-golden-${golden.revision}.json`, formatJson(golden));
   }

@@ -134,8 +134,9 @@ export function openShortcutAcrossWall(shortcuts, position, wall) {
 
 /**
  * True when the Run has a Windway that can carry the Explorer to a tile from
- * which an objective is out of reach. Only a legacy-acceptor Run can be so
- * (ADR 0053), and Active Run Recovery and Restart use it to leave such a Run.
+ * which an objective is out of reach. A generation 2 Run holds only the
+ * current acceptor (ADR 0053), and its validator rejects a trapping Windway
+ * (R-03), so this check answers false on a generated Run.
  *
  * @param {Pick<GameRun, "labyrinth" | "explorer" | "gate" | "echoes" | "windways">} run
  */
@@ -269,4 +270,51 @@ export function everyReachableTileReachesObjectives(
     }
   }
   return true;
+}
+
+/**
+ * Rule 7 (ADR 0070): the Tide phase is a pure function of the Move count.
+ *
+ * @param {number} moves
+ * @param {number} period
+ * @param {number} offset
+ */
+export function tidePhaseOpen(moves, period, offset) {
+  return Math.floor((moves + offset) / period) % 2 === 0;
+}
+
+/**
+ * Par (rule 11): the fewest Moves that collect each Echo from `mask` and reach the Gate.
+ *
+ * @param {GameRun} run
+ * @param {number} mask
+ */
+export function findPar(run, mask) {
+  const { labyrinth, echoes, gate, windways, echoBridges, tideDoors } = run;
+  const tidePeriod = /** @type {number} */ (run.tidePeriod);
+  const tideOffset = /** @type {number} */ (run.tideOffset);
+  const seen = new Set();
+  const queue = [{ row: 1, col: 1, mask, moves: 0 }];
+  // Without Tide Doors the phase term is NaN for every state, so it never splits a key.
+  for (const s of queue) {
+    if (s.mask + 1 >> echoes.length && samePosition(s, gate)) return s.moves;
+    const key = `${s.row},${s.col},${s.mask},${s.moves % (2 * tidePeriod)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const open = tidePhaseOpen(s.moves, tidePeriod, tideOffset);
+    const shortcuts = /** @type {any} */ ([
+      ...echoBridges.map((bridge) => ({ ...bridge, open: s.mask >> bridge.echoIndex & 1 })),
+      ...tideDoors.map((door) => ({ ...door, open }))
+    ]);
+    for (const { row, col, name } of DIRECTIONS) {
+      const target = { row: s.row + row, col: s.col + col };
+      const shortcut = openShortcutAcrossWall(shortcuts, s, target);
+      if (!shortcut && !isPassage(labyrinth, target)) continue;
+      const next = shortcut?.destination ??
+        windways.find((w) => w.direction === name && samePosition(w.source, target))?.destination ?? target;
+      const echo = echoes.findIndex((e) => samePosition(e, next));
+      queue.push({ ...next, mask: s.mask | (echo < 0 ? 0 : 1 << echo), moves: s.moves + 1 });
+    }
+  }
+  return Infinity;
 }

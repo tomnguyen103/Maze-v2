@@ -177,10 +177,12 @@ describe("GameSession", () => {
     ).toThrow("Run ruleset identity is invalid.");
   });
 
-  describe.each(ENGINES)("$name", ({ createRun }) => {
+  describe.each(ENGINES)("$name", ({ name, createRun }) => {
     it("creates the same run from the same seed", () => {
       const first = createRun("EMBER-17");
       const second = createRun("EMBER-17");
+      // Generation 2 builds loops, places Echoes by its own rules, and seats the Gate by a seeded draw (ADR 0071).
+      const gen2 = name === "generation 2";
       const fingerprint = first.labyrinth.map((row) => row.join("")).join("/");
 
       expect(first.labyrinth).toEqual(second.labyrinth);
@@ -189,18 +191,33 @@ describe("GameSession", () => {
       expect(first.gate).toEqual(second.gate);
       expect(first.wardens).toEqual(second.wardens);
       expect(fingerprint).toBe(
-        "000000000000000/011111110111110/000100010100010/011111010111010/010101010001010/010101011111010/010101000000010/010101110111110/010100010100000/010111110101110/010100000100010/010101110101110/010101010101010/011111011111010/000000000000000"
+        gen2 ? "000000000000000/011111110111110/000100010100010/011111010111010/010101010001010/010101011111010/010101000000010/011101110111110/010100010100000/010111110101110/010100000100010/010101110101110/010101010101110/011111011111010/000000000000000" : "000000000000000/011111110111110/000100010100010/011111010111010/010101010001010/010101011111010/010101000000010/010101110111110/010100010100000/010111110101110/010100000100010/010101110101110/010101010101010/011111011111010/000000000000000"
       );
       expect(first.gate).toEqual({ row: 9, col: 11, open: false });
-      expect(first.echoes).toEqual([
-        { row: 13, col: 5, collected: false },
-        { row: 13, col: 1, collected: false },
-        { row: 7, col: 7, collected: false }
-      ]);
-      expect(first.wardens).toEqual([
-        { row: 5, col: 8, id: 0, mode: "patrol" },
-        { row: 11, col: 7, id: 1, mode: "patrol" }
-      ]);
+      expect(first.echoes).toEqual(
+        gen2
+          ? [
+              { row: 6, col: 3, collected: false },
+              { row: 12, col: 1, collected: false },
+              { row: 8, col: 1, collected: false }
+            ]
+          : [
+              { row: 13, col: 5, collected: false },
+              { row: 13, col: 1, collected: false },
+              { row: 7, col: 7, collected: false }
+            ]
+      );
+      expect(first.wardens).toEqual(
+        gen2
+          ? [
+              { row: 4, col: 11, id: 0, mode: "patrol" },
+              { row: 7, col: 9, id: 1, mode: "patrol" }
+            ]
+          : [
+              { row: 5, col: 8, id: 0, mode: "patrol" },
+              { row: 11, col: 7, id: 1, mode: "patrol" }
+            ]
+      );
       expect(first.lastDirection).toBeNull();
       expect(first.score).toBe(0);
       expect(first.wardensDefeated).toBe(0);

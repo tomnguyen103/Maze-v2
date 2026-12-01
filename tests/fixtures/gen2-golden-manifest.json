@@ -3,27 +3,27 @@
   "logs": [
     {
       "id": "gen2-classic-v2",
-      "hash": "b6097ff578434138f9c795c1b5f195e57382b09e332603a132bfffdabce9a8a9"
+      "hash": "60b5856ee7c888a2a65a9c4db297193e488aa3dc8a94adc6d4caff075cf5c60b"
     },
     {
       "id": "gen2-echo-hush-v2",
-      "hash": "d742fd32242b00f98ada6257148be70cc3105bf94b8a4cd4398a61cf97758040"
+      "hash": "5a2fcd550d5964bdb93cefd7d372dc08ebbff656f5163f37baede5d4d4a42922"
     },
     {
       "id": "gen2-windways-v3",
-      "hash": "668680d2ebefeb7a19257e452b0382bc661d98b140c2234fd3479d64dab6caa2"
+      "hash": "4c2e223c4e6d452fbd6b108d9c6bce67f789bac3fb88f6a2984ae04fc8d7d46c"
     },
     {
       "id": "gen2-echo-bridges-v2",
-      "hash": "fe44c99a1054f9edc7d618e9409e3e2549c703cdbb2bc152cb81c0612854e761"
+      "hash": "13cb039345c155906327e34fc1fd464fa56035873bda44c6342d41ae61b48ad5"
     },
     {
       "id": "gen2-tide-doors-v2",
-      "hash": "3c65bc08e3354e8a198513bbd74af803f25232117dd0cfb1e9e849d232448365"
+      "hash": "36c2ab84fdffc96cad58bb8eabe3a500b9d56a7b38ba5fff5c9da59517dbe910"
     },
     {
       "id": "gen2-warden-bells-v2",
-      "hash": "d2e0db44eb0903ada2477752a1fab1a21c3c1919a1186a87c0ad7b627097540b"
+      "hash": "bd6d740c4856f883335e7e2029b93ed1338e243a23b8ab5adb2e3cd441308741"
     }
   ]
 }
