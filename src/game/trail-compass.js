@@ -1,8 +1,9 @@
 /**
  * Revealed Path Compass (player label: Trail Compass) — a presentation-only
- * nonvisual description layer over the canonical Run state. It reads exactly
- * what the canvas renderer draws: the revealed and pulse-visible tiles
- * and the always-visible Trail Twist fixtures. It never
+ * nonvisual description layer over the canonical Run state. It reads what the
+ * canvas renderer draws: in-sight tiles for live entities, remembered tiles for
+ * the map memory (ADR 0074, 0075), pulse-visible tiles, and the always-visible
+ * Trail Twist fixtures. It never
  * touches deterministic Run state and never describes Fog-hidden entities,
  * shortcuts, timing, or pathfinding.
  *
@@ -58,6 +59,48 @@ function isPulseOnly(run, key, tiles = /** @type {{ inSight?: string[] }} */ (ru
  */
 function counted(count, one, many) {
   return `${count} ${count === 1 ? one : many}`;
+}
+
+/**
+ * The tiles a generation 2 Run shows live: in sight plus Pulse. Null on generation 1.
+ *
+ * @param {GameRun} run
+ */
+function seenTiles(run) {
+  const { inSight } = /** @type {{ inSight?: string[] }} */ (run);
+  return inSight ? new Set([...inSight, ...run.pulseVisible]) : null;
+}
+
+/**
+ * ", next step west" when the Telegraph shows (same rule as drawGen2Marks); else "".
+ *
+ * @param {GameRun} run
+ * @param {{ row: number, col: number, next?: { row: number, col: number } }} warden
+ */
+function telegraphNote(run, warden) {
+  const { next } = warden;
+  const seen = seenTiles(run);
+  if (!seen || !next || (next.row === warden.row && next.col === warden.col)) return "";
+  if (!seen.has(`${warden.row},${warden.col}`) || !seen.has(`${next.row},${next.col}`)) return "";
+  const step = DIRECTIONS.find(
+    (direction) => direction.row === Math.sign(next.row - warden.row) && direction.col === Math.sign(next.col - warden.col)
+  );
+  return step ? `, next step ${step.name}` : "";
+}
+
+/**
+ * "Remembered tiles: 7 passages out of sight." on a generation 2 Run; else "".
+ *
+ * @param {GameRun} run
+ */
+function rememberedNote(run) {
+  const seen = seenTiles(run);
+  if (!seen) return "";
+  const passages = run.revealed.filter((key) => {
+    const [row, col] = key.split(",").map(Number);
+    return !seen.has(key) && run.labyrinth[row]?.[col] === 1;
+  }).length;
+  return passages > 0 ? `Remembered tiles: ${counted(passages, "passage", "passages")} out of sight.` : "";
 }
 
 /** @param {GameRun} run */
@@ -229,12 +272,14 @@ export function describeCompassState(run) {
     describeExit(run, direction)
   ).filter((exit) => exit !== null);
   sentences.push(exits.length ? `Exits: ${exits.join("; ")}.` : "No open exits.");
+  const memory = rememberedNote(run);
+  if (memory) sentences.push(memory);
 
   // Listen order: Wardens nearest first, then the Gate, then Echoes.
   for (const { kind, key, where, item } of describeListenTargets(run)) {
     const seen = isPulseOnly(run, key) ? ", seen by Pulse" : "";
     if (kind === "warden") {
-      sentences.push(`A Warden on ${item.mode} duty is ${where}${seen}.`);
+      sentences.push(`A Warden on ${item.mode} duty is ${where}${telegraphNote(run, item)}${seen}.`);
     } else if (kind === "gate") {
       const state = run.gate.open
         ? run.gate.sealed
@@ -322,7 +367,9 @@ function pulseNote(run) {
     onPulse(run.gate) && "the Gate",
     wardens > 0 && counted(wardens, "Warden", "Wardens")
   ].filter(Boolean);
-  return `In range: ${found.length ? found.join(", ") : "nothing new"}.`;
+  // Formula copied from the generation 2 engine so the Compass never imports it (as in looks/popup/motion.js).
+  const range = seenTiles(run) ? `Pulse range: ${Math.floor(run.labyrinth.length / 2) - 1} tiles. ` : "";
+  return `${range}In range: ${found.length ? found.join(", ") : "nothing new"}.`;
 }
 
 /**
@@ -381,7 +428,7 @@ export function describeCompassAction(run, previous) {
     (target) => target.kind === "warden"
   );
   if (nearest) {
-    sentences.push(`Nearest Warden: ${nearest.item.mode}, ${nearest.where}.`);
+    sentences.push(`Nearest Warden: ${nearest.item.mode}, ${nearest.where}${telegraphNote(run, nearest.item)}.`);
   }
   return sentences.filter(Boolean).join(" ");
 }
