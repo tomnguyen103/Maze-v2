@@ -466,7 +466,8 @@ describe("Player Profile dialog", () => {
         runId: "access_01J1MOSSWATCH",
         seed: "MOSS-WATCH-11",
         levelId: "trail-scout",
-        labyrinthNumber: 4
+        labyrinthNumber: 4,
+        rulesetRevision: "classic-v1"
       })
     ).resolves.toMatchObject({
       allowed: true,
@@ -476,7 +477,8 @@ describe("Player Profile dialog", () => {
       runId: "access_01J1MOSSWATCH",
       seed: "MOSS-WATCH-11",
       levelId: "trail-scout",
-      labyrinthNumber: 4
+      labyrinthNumber: 4,
+      rulesetRevision: "classic-v1"
     });
   });
 
@@ -487,6 +489,7 @@ describe("Player Profile dialog", () => {
       seed: "MOSS-WATCH-11",
       levelId: "trail-scout",
       labyrinthNumber: 4,
+      rulesetRevision: "classic-v1",
       questId: "quest_ii_player_controller_123"
     };
 
@@ -722,7 +725,8 @@ describe("Player Profile dialog", () => {
       runId: "access_01J1MOSSWATCH",
       seed: "MOSS-WATCH-11",
       levelId: "trail-scout",
-      labyrinthNumber: 4
+      labyrinthNumber: 4,
+      rulesetRevision: "classic-v1"
     });
     const submitPromise = controller.submitEscapedRun(
       {
@@ -776,7 +780,8 @@ describe("Player Profile dialog", () => {
         runId: "access_01J1MOSSWATCH",
         seed: "MOSS-WATCH-11",
         levelId: "trail-scout",
-        labyrinthNumber: 4
+        labyrinthNumber: 4,
+        rulesetRevision: "classic-v1"
       })
     ).resolves.toMatchObject({ allowed: true });
   });

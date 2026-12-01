@@ -16,7 +16,7 @@ import { OFFLINE_DEVICE_BINDING_KEY } from "./offline-local-scrub.js";
  * @param {{
  *   playerController: {
  *     issueOfflineReceipt: (
- *       run: { runId: string, seed: string, levelId: string, labyrinthNumber: number, questId: string },
+ *       run: { runId: string, seed: string, levelId: string, labyrinthNumber: number, rulesetRevision: string, questId: string },
  *       deviceInstallationNonce: string
  *     ) => Promise<{ receipt: unknown, assetPackage: OfflineAssetPackage }>
  *   },

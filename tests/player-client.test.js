@@ -388,7 +388,8 @@ describe("player client", () => {
       questId: "quest_ii_client_test_123",
       seed: "MOSS-WATCH-11",
       levelId: "trail-scout",
-      labyrinthNumber: 4
+      labyrinthNumber: 4,
+      rulesetRevision: "echo-hush-v1"
     };
 
     await expect(
@@ -404,6 +405,7 @@ describe("player client", () => {
         })
       })
     );
+    expect(JSON.parse(/** @type {any} */ (fetchImpl.mock.calls[0])[1].body)).toMatchObject({ rulesetRevision: "echo-hush-v1" });
   });
 
   it("posts guest Run admission without waiting for a Clerk token", async () => {

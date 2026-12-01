@@ -1,0 +1,474 @@
+{
+  "id": "gen2-tide-doors-v2-wardens",
+  "revision": "tide-doors-v2",
+  "levelId": "trail-scout",
+  "labyrinthNumber": 14,
+  "seed": "G2W-TIDE-DOORS-V2",
+  "wardens": true,
+  "log": {
+    "version": 1,
+    "actions": [
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 250
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 500
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 750
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 1000
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 1250
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 1500
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 1750
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 2000
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 2250
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 2500
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 2750
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 3000
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 3250
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 3500
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 3750
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 4000
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 4250
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 4500
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 4750
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 5000
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 5250
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 5500
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 5750
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 6000
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 6250
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 6500
+      },
+      {
+        "type": "answer-question",
+        "answerId": "a",
+        "elapsedMs": 6500
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 6750
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 7000
+      },
+      {
+        "type": "answer-question",
+        "answerId": "a",
+        "elapsedMs": 7000
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 7250
+      },
+      {
+        "type": "answer-question",
+        "answerId": "a",
+        "elapsedMs": 7250
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 7500
+      },
+      {
+        "type": "answer-question",
+        "answerId": "a",
+        "elapsedMs": 7500
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 7750
+      },
+      {
+        "type": "answer-question",
+        "answerId": "a",
+        "elapsedMs": 7750
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 8000
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 8250
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 8500
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 8750
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 9000
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 9250
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 9500
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 9750
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 10000
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 10250
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 10500
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 10750
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 11000
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 11250
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 11500
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 11750
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 12000
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 12250
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 12500
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 12750
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 13000
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 13250
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 13500
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 13750
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 14000
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 14250
+      },
+      {
+        "type": "answer-question",
+        "answerId": "a",
+        "elapsedMs": 14250
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 14500
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 14750
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 15000
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 15250
+      },
+      {
+        "type": "move",
+        "direction": "left",
+        "elapsedMs": 15500
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 15750
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 16000
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 16250
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 16500
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 16750
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 17000
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 17250
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 17500
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 17750
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 18000
+      },
+      {
+        "type": "answer-question",
+        "answerId": "a",
+        "elapsedMs": 18000
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 18250
+      },
+      {
+        "type": "answer-question",
+        "answerId": "a",
+        "elapsedMs": 18250
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 18500
+      },
+      {
+        "type": "answer-question",
+        "answerId": "a",
+        "elapsedMs": 18500
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 18750
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 19000
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 19250
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 19500
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 19750
+      },
+      {
+        "type": "move",
+        "direction": "down",
+        "elapsedMs": 20000
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 20250
+      },
+      {
+        "type": "move",
+        "direction": "right",
+        "elapsedMs": 20500
+      },
+      {
+        "type": "move",
+        "direction": "up",
+        "elapsedMs": 20750
+      }
+    ]
+  },
+  "hash": "22cc7a9b81880b9b828edd252d7e4aff4311f9aaad0447efd405d85617b33a78"
+}

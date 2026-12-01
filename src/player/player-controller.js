@@ -229,13 +229,13 @@ export function createPlayerController({
       }
       return clerkBrowser.openSignUp();
     },
-    /** @param {{ runId: string, seed: string, levelId: string, labyrinthNumber: number, questId?: string }} run */
+    /** @param {{ runId: string, seed: string, levelId: string, labyrinthNumber: number, rulesetRevision?: string, questId?: string }} run */
     async authorizeRun(run) {
       await ensureClerkAvailable();
       return client.authorizeRun(run);
     },
     /**
-     * @param {{ runId: string, seed: string, levelId: string, labyrinthNumber: number, questId: string }} run
+     * @param {{ runId: string, seed: string, levelId: string, labyrinthNumber: number, rulesetRevision: string, questId: string }} run
      * @param {string} deviceInstallationNonce
      */
     async issueOfflineReceipt(run, deviceInstallationNonce) {

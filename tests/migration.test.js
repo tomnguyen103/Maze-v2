@@ -681,6 +681,41 @@ describe("Windways v2 shared-score partition migration (ADR 0053)", () => {
   });
 });
 
+describe("Generation 2 score and Daily migration (ADR 0069)", () => {
+  it("US-03.4 adds each successor to its Region, keeps every 0037 revision and widens both Daily checks", async () => {
+    const sql = await readFile(
+      new URL("../db/migrations/0038_generation_2_score_and_daily.sql", import.meta.url),
+      "utf8"
+    );
+    const code = sql.replace(/--.*$/gm, "");
+    /** @param {string} region */
+    const regionSet = (region) =>
+      code.match(new RegExp(`atlas_region_id = '${region}' AND ruleset_revision IN \\(([^)]*)\\)`))?.[1] ?? "";
+
+    expect(sql).toContain("SET lock_timeout = '3s';");
+    const expected = {
+      foundation: ["classic-v1", "echo-hush-v1", "classic-v2", "echo-hush-v2"],
+      developing: ["classic-v1", "windways-v1", "windways-v2", "classic-v2", "windways-v3"],
+      capable: ["classic-v1", "echo-bridges-v1", "classic-v2", "echo-bridges-v2"],
+      advanced: ["classic-v1", "tide-doors-v1", "classic-v2", "tide-doors-v2"],
+      mastery: ["classic-v1", "warden-bells-v1", "classic-v2", "warden-bells-v2"]
+    };
+    for (const [region, revisions] of Object.entries(expected)) {
+      expect([...regionSet(region).matchAll(/'([^']+)'/g)].map((match) => match[1])).toEqual(revisions);
+    }
+    expect(sql).toContain(") NOT VALID;");
+    expect(sql).toContain("VALIDATE CONSTRAINT score_entries_ruleset_partition_check");
+    for (const table of ["verified_daily_submissions", "verified_daily_entries"]) {
+      expect(sql).toContain(`VALIDATE CONSTRAINT ${table}_daily_version_check`);
+      expect(sql).toContain(`ADD CONSTRAINT ${table}_daily_version_check CHECK (daily_version IN (1, 2)) NOT VALID`);
+    }
+    expect(sql).toContain("pg_get_constraintdef(oid) = 'CHECK ((daily_version = 1))'");
+    expect(sql).toContain("DROP CONSTRAINT %I");
+    expect(sql).not.toMatch(/^\s*BEGIN;/m);
+    expect(code).not.toMatch(/\b(DELETE|UPDATE)\b/);
+  });
+});
+
 describe("Classroom Teacher read boundary migration", () => {
   it("projects journals into count-only rows behind one bounded definer read", async () => {
     const sql = await readFile(

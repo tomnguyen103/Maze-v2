@@ -4,6 +4,7 @@
   "levelId": "trail-scout",
   "labyrinthNumber": 6,
   "seed": "G2-WINDWAYS-V3",
+  "wardens": false,
   "log": {
     "version": 1,
     "actions": [

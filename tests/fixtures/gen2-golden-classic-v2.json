@@ -4,6 +4,7 @@
   "levelId": "trail-scout",
   "labyrinthNumber": 2,
   "seed": "G2-CLASSIC-V2",
+  "wardens": false,
   "log": {
     "version": 1,
     "actions": [

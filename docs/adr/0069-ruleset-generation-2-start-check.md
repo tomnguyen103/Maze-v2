@@ -2,7 +2,7 @@
 
 Status: Accepted (2026-11-30)
 
-The premium rebuild plan (`docs/plans/2026-11-26-premium-rebuild.md` §2.2) names this decision "ADR 0054". That number was never written. This ADR holds the decision, and each "ADR 0054" reference of §2.2 about activation means this ADR. The kept rows of #282 get their own ADR in slice Z1.
+The premium rebuild plan (`docs/plans/2026-11-26-premium-rebuild.md` §2.2) names this decision "ADR 0054". That number was never written. This ADR holds the decision, and each "ADR 0054" reference of §2.2 about activation means this ADR. ADR 0078 holds the kept rows of #282.
 
 ## Context
 
