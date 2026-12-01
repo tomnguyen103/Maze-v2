@@ -55,9 +55,12 @@ function atTile(tile, run) {
 }
 
 export default {
-  /** One ring at the Explorer tile grows to the Pulse range (4 tiles) and fades. */
+  /** One ring at the Explorer tile grows to the Pulse range and fades. */
   flapRipple(/** @type {HTMLElement} */ frame, /** @type {any} */ run) {
-    const scale = (4 * 2 + 1) / 2;
+    // Only generation 2 defines inSight; its Pulse radius is half the size, rounded down, minus 1. No engine import.
+    const radius = run.inSight ? Math.floor(run.labyrinth.length / 2) - 1 : 4;
+    // The ripple is two tiles wide, so its scale is the radius plus half a tile.
+    const scale = radius + 0.5;
     play(
       layerOf(frame),
       "motion-ripple",

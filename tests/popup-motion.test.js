@@ -87,6 +87,16 @@ describe("Popup motion", () => {
     expect(calls[1].keyframes[0].transform).toContain("scaleY(0)");
   });
 
+  it("scales the ripple to the generation 1 Pulse radius", () => {
+    motion.flapRipple(frame(), run);
+    expect(calls[0].keyframes[1].transform).toContain("scale(4.5)");
+  });
+
+  it("scales the ripple to the generation 2 Pulse radius", () => {
+    motion.flapRipple(frame(), { ...run, labyrinth: new Array(13).fill(0), inSight: [] });
+    expect(calls[0].keyframes[1].transform).toContain("scale(5.5)");
+  });
+
   it("makes exactly 12 confetti pieces and one layer", () => {
     motion.paperConfetti(frame(), run);
     expect(calls).toHaveLength(12);
@@ -128,6 +138,13 @@ describe("motion player", () => {
     document.documentElement.dataset.accessEffects = "reduced";
     const load = vi.fn();
     createMotionPlayer(load)("flapRipple");
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("never loads the chunk for a generation 2 ripple under reduced effects", () => {
+    document.documentElement.dataset.accessEffects = "reduced";
+    const load = vi.fn();
+    createMotionPlayer(load)("flapRipple", { ...run, labyrinth: new Array(13).fill(0), inSight: [] });
     expect(load).not.toHaveBeenCalled();
   });
 
