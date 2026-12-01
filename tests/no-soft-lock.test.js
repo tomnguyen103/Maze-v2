@@ -144,7 +144,9 @@ describe("US-01 sampled engine cross-check", () => {
     );
   });
 
-  describe.each(ENGINES)("$name", (engine) => {
+  // Generation 2 carries only along the Windway direction (ADR 0070), so the
+  // legacy trap of windways-v1 does not exist there.
+  describe.each(ENGINES.slice(0, 1))("$name", (engine) => {
     it("US-01.3: applyAction traps the pinned seed under windways-v1", () => {
       if (!WINDWAYS_V1) throw new Error("windways-v1 must stay known");
       const run = engine.createRun("WINDWAY-TRAP-7", {

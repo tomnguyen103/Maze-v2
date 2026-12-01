@@ -114,8 +114,9 @@ function pathBetween(run, start, goal) {
  * @param {TestRun} run
  * @param {TestPosition} start
  * @param {TestPosition} goal
+ * @param {boolean} directional
  */
-function canReachWithWindways(run, start, goal) {
+function canReachWithWindways(run, start, goal, directional) {
   const queue = [start];
   const visited = new Set([tileKey(start)]);
   for (let index = 0; index < queue.length; index += 1) {
@@ -128,8 +129,11 @@ function canReachWithWindways(run, start, goal) {
         row: current.row + move.row,
         col: current.col + move.col
       };
+      // Generation 2 carries only an entry in the Windway direction (ADR 0070).
       const windway = run.windways.find(
-        ({ source }) => tileKey(source) === tileKey(directTarget)
+        ({ source, direction }) =>
+          tileKey(source) === tileKey(directTarget) &&
+          (!directional || direction === move.name)
       );
       const next = windway?.destination ?? directTarget;
       if (!visited.has(tileKey(next))) {
@@ -250,7 +254,7 @@ describe("GameSession", () => {
     expect(createRun("WINDWAYS-05").windways).toEqual([]);
   });
 
-  describe.each(ENGINES)("$name", ({ createRun }) => {
+  describe.each(ENGINES)("$name", ({ name, createRun }) => {
     it("keeps every protected objective mutually reachable through Windways", () => {
       for (const seed of ["WIND-TRAIL-5", "WINDWAYS-05", "WIND-REPLAY-5"]) {
         const run = createRun(seed, {
@@ -267,7 +271,7 @@ describe("GameSession", () => {
         for (const start of protectedPositions) {
           for (const goal of protectedPositions) {
             expect(
-              canReachWithWindways(run, start, goal),
+              canReachWithWindways(run, start, goal, name === "generation 2"),
               `${seed}: ${tileKey(start)} cannot reach ${tileKey(goal)}`
             ).toBe(true);
           }

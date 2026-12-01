@@ -950,6 +950,35 @@ tests/echo-postcard.test.js > Echo Postcard contract ignores unrelated query dat
 tests/echo-postcard.test.js > Echo Postcard contract keeps only the invitation contract and never exposes personal or replay fields
 tests/echo-postcard.test.js > Echo Postcard contract rejects invalid values when creating a Postcard
 tests/echo-postcard.test.js > Echo Postcard contract returns null for missing or mismatched Postcard fields
+tests/engine-gen2-e4.test.js > gen2 Run immutability applyAction never writes to the previous Run of any Twist family
+tests/engine-gen2-e4.test.js > gen2 Twist carry immunity (rule 15) N-25 a Warden that reaches the Explorer after a Tide Door does not start a Challenge
+tests/engine-gen2-e4.test.js > gen2 Twist carry immunity (rule 15) N-25 a Warden that reaches the Explorer after a Windway does not start a Challenge
+tests/engine-gen2-e4.test.js > gen2 Twist carry immunity (rule 15) N-25 a plain Move still starts the Challenge on contact
+tests/engine-gen2-e4.test.js > gen2 directional Windways (rule 6) N-13 an entry across the wind is a plain Move onto the source tile
+tests/engine-gen2-e4.test.js > gen2 directional Windways (rule 6) N-13 an entry against the wind is a plain Move onto the source tile
+tests/engine-gen2-e4.test.js > gen2 directional Windways (rule 6) N-13 an entry with the wind carries the Explorer and sets lastDirection to the Windway direction
+tests/engine-gen2-e4.test.js > gen2 directional Windways (rule 6) R-27 a Warden next to a Windway source never steps onto it
+tests/engine-gen2-e4.test.js > gen2 directional Windways (rule 6) R-27 no generated Warden spawns on a Windway source
+tests/engine-gen2-e4.test.js > gen2 refused bumps (rule 7, R-29) R-29 a refused Windway keeps the Move count
+tests/engine-gen2-e4.test.js > gen2 refused bumps (rule 7, R-29) R-29 a wall bump keeps the Move count and the Tide phase
+tests/engine-gen2-e4.test.js > gen2 refused bumps (rule 7, R-29) R-29 the Run Action Log v2, Active Run Recovery and the replay readers record the sealed Gate bump
+tests/engine-gen2-e4.test.js > gen2 refused bumps (rule 7, R-29) R-29 the bump into the sealed Gate starts the Challenge and keeps the Move count and the Tide phase
+tests/engine-gen2-e4.test.js > gen2 seeded Tide Doors (rule 7) A-03 createRun draws the period from 2 and 3 and the offset below twice the period
+tests/engine-gen2-e4.test.js > gen2 seeded Tide Doors (rule 7) A-03 the event message names the new phase when the phase changes
+tests/engine-gen2-e4.test.js > gen2 seeded Tide Doors (rule 7) A-03 the phase is a pure function of the Move count
+tests/engine-gen2-e4.test.js > gen2 seeded Tide Doors (rule 7) Round 9 #1 a period of 1, the old per-Move toggle, locks the Explorer out
+tests/engine-gen2-e4.test.js > gen2 seeded Tide Doors (rule 7) Round 9 #1 the Explorer crosses a Tide Door with Moves only: period 2, offset 0
+tests/engine-gen2-e4.test.js > gen2 seeded Tide Doors (rule 7) Round 9 #1 the Explorer crosses a Tide Door with Moves only: period 2, offset 1
+tests/engine-gen2-e4.test.js > gen2 seeded Tide Doors (rule 7) Round 9 #1 the Explorer crosses a Tide Door with Moves only: period 2, offset 2
+tests/engine-gen2-e4.test.js > gen2 seeded Tide Doors (rule 7) Round 9 #1 the Explorer crosses a Tide Door with Moves only: period 2, offset 3
+tests/engine-gen2-e4.test.js > gen2 seeded Tide Doors (rule 7) Round 9 #1 the Explorer crosses a Tide Door with Moves only: period 3, offset 0
+tests/engine-gen2-e4.test.js > gen2 seeded Tide Doors (rule 7) Round 9 #1 the Explorer crosses a Tide Door with Moves only: period 3, offset 1
+tests/engine-gen2-e4.test.js > gen2 seeded Tide Doors (rule 7) Round 9 #1 the Explorer crosses a Tide Door with Moves only: period 3, offset 2
+tests/engine-gen2-e4.test.js > gen2 seeded Tide Doors (rule 7) Round 9 #1 the Explorer crosses a Tide Door with Moves only: period 3, offset 3
+tests/engine-gen2-e4.test.js > gen2 seeded Tide Doors (rule 7) Round 9 #1 the Explorer crosses a Tide Door with Moves only: period 3, offset 4
+tests/engine-gen2-e4.test.js > gen2 seeded Tide Doors (rule 7) Round 9 #1 the Explorer crosses a Tide Door with Moves only: period 3, offset 5
+tests/engine-gen2-e4.test.js > gen2 soft-lock freedom (R-03) R-03 no soft-lock on small generated Labyrinths for every Windway, Bridge, and Tide phase
+tests/engine-gen2-e4.test.js > gen2 soft-lock freedom (R-03) R-03 the sweep model finds a soft-lock on a trap Run
 tests/engine-gen2-fallback.test.js > E0e plain fallback Labyrinth (N-19) builds a perfect maze with no Twist and keeps the counts that fit
 tests/engine-gen2-fallback.test.js > E0e plain fallback Labyrinth (N-19) keeps the mark and the Labyrinth through a restart
 tests/engine-gen2-fallback.test.js > E0e plain fallback Labyrinth (N-19) never throws on the fallback path, on the client or on the server replay
@@ -1737,7 +1766,6 @@ tests/no-soft-lock.test.js > US-01 sampled engine cross-check 'generation 2' US-
 tests/no-soft-lock.test.js > US-01 sampled engine cross-check 'generation 2' US-01.1: the sampled engine cross-check finds no trapped state in tide-doors-v1
 tests/no-soft-lock.test.js > US-01 sampled engine cross-check 'generation 2' US-01.1: the sampled engine cross-check finds no trapped state in warden-bells-v1
 tests/no-soft-lock.test.js > US-01 sampled engine cross-check 'generation 2' US-01.1: the sampled engine cross-check finds no trapped state in windways-v2
-tests/no-soft-lock.test.js > US-01 sampled engine cross-check 'generation 2' US-01.3: applyAction traps the pinned seed under windways-v1
 tests/no-soft-lock.test.js > US-01 sampled engine cross-check US-01.2: windways-v2 places two Windways on every shipped Developing Labyrinth
 tests/no-soft-lock.test.js > US-01 shortcut placement check US-01.1: accepts the Labyrinth when no crossing leads into the pocket
 tests/no-soft-lock.test.js > US-01 shortcut placement check US-01.1: rejects a crossing whose far side has no base-graph path to the Gate

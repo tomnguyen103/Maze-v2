@@ -42,6 +42,22 @@ const EXPECTED = Object.freeze({
 });
 
 /**
+ * Generation 2 differs from generation 1 on two revisions (ADR 0070). The
+ * Windway acceptor reads the Windway direction, and each Tide Door draws a
+ * period and an offset. Generation 2 is not released, so these values are the
+ * first pinned ones.
+ */
+const EXPECTED_GEN2 = Object.freeze({
+  ...EXPECTED,
+  "windways-v2:bright-start": "3bfebed5164ed018",
+  "windways-v2:trail-scout": "7b8d2d23c02ab8e7",
+  "windways-v2:maze-master": "6a4361d960baa7e7",
+  "tide-doors-v1:bright-start": "7b96b4affe429803",
+  "tide-doors-v1:trail-scout": "08d829ba2b76b7ad",
+  "tide-doors-v1:maze-master": "35c5fd3057223900"
+});
+
+/**
  * Only the Developing Labyrinths play windways-v1. The Quest pass already covers the others.
  * @param {number} labyrinthNumber
  */
@@ -105,7 +121,9 @@ const captureFingerprints = (createRun) => ({
 });
 
 describe("US-01.4 replay exactness for known revisions", () => {
-  it.each(ENGINES)("keeps the Labyrinth and Twist placement of every known revision and Classic Rules ($name)", ({ createRun }) => {
-    expect(captureFingerprints(createRun)).toEqual(EXPECTED);
+  it.each(ENGINES)("keeps the Labyrinth and Twist placement of every known revision and Classic Rules ($name)", ({ name, createRun }) => {
+    expect(captureFingerprints(createRun)).toEqual(
+      name === "generation 2" ? EXPECTED_GEN2 : EXPECTED
+    );
   });
 });

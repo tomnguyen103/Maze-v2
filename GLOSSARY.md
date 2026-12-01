@@ -270,6 +270,23 @@ One of five fixed, authored, versioned gameplay rules, each associated with one
 Atlas Region across its four Labyrinths. It adds a readable regional decision
 while preserving Question, Hint, Skip, Vitality, score, and Run Access rules.
 _Avoid_: Random event, Region Theme, difficulty boost
+In a generation 2 Run, a Twist carry (a Windway, an Echo Bridge, or a Tide Door
+that carries the Explorer) causes no Warden contact in that action (ADR 0070).
+
+**Windway**:
+A one-way link from a source tile to a destination tile. In a generation 2 Run,
+a Windway carries the Explorer only when the Explorer enters the source tile in
+the Windway direction. Entry from any other direction is a plain Move. After a
+carry, the last direction is the Windway direction. A Warden never steps onto a
+Windway source (ADR 0070).
+_Avoid_: Portal, teleporter
+
+**Tide Door**:
+A passage across a wall that is open or sealed by the Tide phase. In a
+generation 2 Run, the seed sets a Tide period of 2 or 3 Moves and an offset. The
+phase is a function of the Move count only. A bump that does not move the
+Explorer adds no Move and does not change the phase (ADR 0070).
+_Avoid_: Timed door, toggle door
 
 **Objective Reachability**:
 The generation invariant that, from each tile the Explorer can reach, the Gate

@@ -10,7 +10,7 @@ import { hashRunState } from "./generate-golden-run-logs.mjs";
  * tests/fixtures/gen2-golden-<revision>.json, and the manifest of log ids and
  * final state hashes. Run `node scripts/generate-gen2-golden.mjs` only for a
  * deliberate rule change. `scripts/check-gen2-golden-allowlist.mjs` fails a
- * changed hash unless the allowlist names its id.
+ * changed hash unless the allowlist names its id and the new hash.
  *
  * @typedef {ReturnType<typeof createRun>} Run
  * @typedef {{ id: string, revision: string, levelId: string, labyrinthNumber: number, seed: string }} Gen2GoldenSpec
@@ -72,7 +72,7 @@ function firstStep(run, goals) {
     for (const [direction, dRow, dCol] of STEPS) {
       const target = { row: at.row + dRow, col: at.col + dCol };
       if (!open(target)) continue;
-      const windway = run.windways.find(({ source }) => key(source) === key(target));
+      const windway = run.windways.find(({ source, direction: wind }) => wind === direction && key(source) === key(target));
       if (windway && !open(windway.destination)) continue;
       const landing = windway?.destination ?? target;
       if (first.has(key(landing))) continue;

@@ -1,10 +1,12 @@
 {
-  "ids": [
-    "gen2-classic-v2",
-    "gen2-echo-hush-v2",
-    "gen2-windways-v3",
-    "gen2-echo-bridges-v2",
-    "gen2-tide-doors-v2",
-    "gen2-warden-bells-v2"
+  "logs": [
+    {
+      "id": "gen2-windways-v3",
+      "hash": "668680d2ebefeb7a19257e452b0382bc661d98b140c2234fd3479d64dab6caa2"
+    },
+    {
+      "id": "gen2-tide-doors-v2",
+      "hash": "3c65bc08e3354e8a198513bbd74af803f25232117dd0cfb1e9e849d232448365"
+    }
   ]
 }

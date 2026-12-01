@@ -75,7 +75,9 @@ export function actionAdvancedRun(previous, next, action) {
   ) {
     // These three spend a turn. Nothing else about the Run is required to
     // change — a Pulse into already-revealed Fog is still a legal action.
-    return next.moves === previous.moves + 1;
+    // A gen2 bump into the sealed Gate adds no Move but starts the Challenge (ADR 0070).
+    // Only that Challenge start counts: any other action without a Move is not logged.
+    return next.moves === previous.moves + 1 || (next.status === "challenge" && previous.status !== "challenge");
   }
   // Challenge actions have no single field that always moves, so the engine's
   // own signal is that it built a new Run rather than returning the old one.
@@ -175,8 +177,8 @@ export function everyReachableTileReachesObjectives(
   shortcuts
 ) {
   const destinationsBySource = new Map(
-    windways.map(({ source, destination }) => [
-      positionKey(source),
+    windways.map(({ source, destination, direction }) => [
+      `${positionKey(source)}:${direction}`,
       destination
     ])
   );
@@ -192,7 +194,7 @@ export function everyReachableTileReachesObjectives(
   }
   /**
    * @param {Position} position
-   * @param {{ row: number, col: number }} direction
+   * @param {{ name: string, row: number, col: number }} direction
    * @param {boolean} withShortcuts
    * @returns {Position | undefined}
    */
@@ -210,7 +212,7 @@ export function everyReachableTileReachesObjectives(
     if (!isPassage(labyrinth, target)) {
       return undefined;
     }
-    const destination = destinationsBySource.get(positionKey(target));
+    const destination = destinationsBySource.get(`${positionKey(target)}:${direction.name}`);
     if (!destination) {
       return target;
     }
