@@ -352,8 +352,10 @@ creates a new revision rather than changing the prior revision in place.
 _Avoid_: Mutable Question ID, provider response, generated variant
 
 **Question Skip**:
-Replacing the current Warden Question without answering it. The first Question
-Skip in each Labyrinth is free; later Question Skips each remove one Vitality.
+Replacing the current Warden Question without answering it. In generation 1, the
+first Question Skip in each Labyrinth is free; later Question Skips each remove one
+Vitality. In generation 2, `freeQuestionSkipAvailable` is false, so every Question
+Skip removes one Vitality (ADR 0076).
 _Avoid_: Reroll, pass
 
 **Question Hint**:
@@ -374,8 +376,10 @@ The Readout shows one mode for all Wardens. The rank is Intercept, Hunt, Lured, 
 _Avoid_: Difficulty level, random behavior, AI state
 
 **Telegraph**:
-The mode and next tile a Warden has planned. The Run stores it on the Warden at the end of
-each action, so the Explorer can read the next Warden step before acting.
+The mode and next tile a Warden plans. The Run stores it on the Warden at the end of
+each action, so the Explorer can read the next Warden step before an action. In
+generation 2, the board draws a paper arrow tab on the entry edge of `next` when both
+the Warden tile and `next` are in sight or Pulse sight and differ.
 _Avoid_: Prediction, intent, preview
 
 **Lured**:
@@ -433,6 +437,16 @@ _Avoid_: Fog dot, visited dot
 **Pulse range ring**:
 The dashed diamond around the Pulse origin while a Pulse is live. The Pulse origin is the Explorer tile at the Pulse action. It shows the Pulse radius. It stays on the Pulse origin when the Explorer moves.
 _Avoid_: Pulse circle, scan ring
+
+**Pulse radius**:
+The Manhattan reach of a Pulse diamond: 4 tiles in generation 1, and `floor(size / 2) - 1`
+tiles in generation 2 (ADR 0075).
+_Avoid_: scan range, Pulse distance
+
+**Pulse refusal**:
+The generation 2 rule that rejects a Pulse when its diamond adds no new tile to `revealed`.
+A refused Pulse spends no Pulse, adds no Move, and steps no Warden (ADR 0075).
+_Avoid_: empty Pulse, wasted Pulse
 
 **Chart layer**:
 The board layer that paints every Passage and every Land tile before the Fog layer
@@ -776,3 +790,31 @@ The share of generation 2 Labyrinths whose Gate sits in a dead end. The seeded
 generator seats the Gate in a dead end when a draw gives less than 0.4 (N-29). The measured share is 0.27 to 0.28. A sweep measures the share. The
 validator does not check it for one Run.
 _Avoid_: Gate hiding rate
+
+**Successor Revision**:
+One of the six frozen generation 2 ruleset revisions: `classic-v2`, `echo-hush-v2`,
+`windways-v3`, `echo-bridges-v2`, `tide-doors-v2`, and `warden-bells-v2` (ADR 0069,
+ADR 0078).
+_Avoid_: gen2 mode, v2 skin
+
+**Generation 2 Start Check**:
+The PostgreSQL catalog query in `server/generation-2-start-check.js` that returns
+`present`, `absent`, or `unknown` before Accept permits generation 2 Score Entries and
+Daily Version 2 runs (ADR 0069).
+_Avoid_: feature flag, migration probe
+
+**Daily Version 2**:
+The Daily Shared Labyrinth contract on or after `RULESET_GENERATION_2_DAILY_FROM`. It
+replays on `classic-v2` with no Questions and no Gate Warden (ADR 0069, ADR 0076).
+_Avoid_: Daily Quest, hard Daily
+
+**Fallback Labyrinth**:
+The plain perfect-maze Labyrinth (`fallback: true`, Twist `none`) that `generateRun`
+returns after 17 failed validation attempts so a seed never blocks a Run (ADR 0071,
+ADR 0073).
+_Avoid_: error map, empty Labyrinth
+
+**Signal Bell**:
+A fixed feature on the `warden-bells` Trail Twist that the Explorer rings while adjacent
+to lure visible Wardens for one Warden step (ADR 0072).
+_Avoid_: alarm, decoy

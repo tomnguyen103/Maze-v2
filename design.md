@@ -96,11 +96,15 @@ when the fill alone does not. Text reaches 4.5:1.
 | Gate | `--color-board-gate` | `--sun` | Passage |
 | Gate keyhole | `--color-board-gate-ink` | `--color-board-ink`; `Canvas` in forced colours | Gate |
 | Paused cover | `--color-board-cover` | `--card`, with `--cover-deep` ink | none |
+| Remembered corner (gen 2) | `--color-fog-soft`, `--color-fog-edge` | folded top-right corner on a remembered tile | Passage, Land |
+| Remembered dot (gen 2) | `--color-fog-edge` | bottom-left memory dot on a remembered tile | Passage, Land |
+| Warden telegraph (gen 2) | `--color-danger-line`, `--color-board-ink` | coral paper arrow tab on the entry edge of `next` | Passage |
+| Pulse range diamond (gen 2) | `--color-fog-edge` | dashed diamond at `floor(size / 2) - 1` around the Pulse origin | Passage or Land |
 
 A known tile in Pulse sight shows a peeled flap on its top edge in the Fog fold colour.
 On a Land card, the flap stays inside the Coastline. A compact Run Replay tile with
-a span inside the Coastline under half the tile width draws its Land flap as a Passage flap. The
-board draws no hatch, no Fog dot, and no Echo halo.
+a span inside the Coastline under half the tile width draws its Land flap as a Passage flap.
+The board draws no hatch, no Fog stipple dot, and no Echo halo.
 
 No board mark depends on fill colour alone. Each mark has an ink outline and a shape cue.
 
@@ -190,7 +194,9 @@ that sheet loads before the daylight and game sheets.
 - **Chart notes**: the objective, the adventure log, the map marks legend, and the
   field note as ruled rows.
 - **Legend contract**: the Map marks legend lists each mark that the board can draw. Each
-  legend entry uses the colour and the shape of its board mark.
+  legend entry uses the colour and the shape of its board mark. On generation 2 Runs, the
+  legend shows the Remembered tile and Warden telegraph entries (`#remembered-legend` and
+  `#telegraph-legend`); both stay hidden on generation 1 Runs.
 
 ## Atlas
 
@@ -220,7 +226,10 @@ The Echo Atlas is a pop-up book (`src/looks/popup/atlas.css`).
   - Unknown: a sky card with a Fog edge stroke and a folded corner.
   - Known: the Passage or the Land card, drawn from the chart layer.
   - In Pulse sight: a known tile plus a peeled flap on its top edge.
-  - Remembered (parked with the generation 2 engine): the chart tile plus a folded flap. It shows no Echo, no Gate, and no Warden.
+  - Remembered (generation 2): a known tile outside sight and Pulse sight draws the chart
+    tile with a folded corner on its top right (`--color-fog-soft` with `--color-fog-edge`
+    stroke) and a fog-edge memory dot on its bottom left. It shows Windways, and shows no
+    Echo, no Gate, and no Warden.
   The Fog layer clips to the known tiles and draws the chart layer inside them.
 - **Echo number**: the number draws at 12px or more. On a tile below 24px the board draws
   the plain Echo mark with no number.
@@ -230,14 +239,18 @@ The Echo Atlas is a pop-up book (`src/looks/popup/atlas.css`).
 - **Wardens**: Fangmoor, the wolf. The eye glow and the eye look show the Mode. A Mode
   badge keeps a shape cue, so the Mode never rests on colour alone: round for Patrol,
   Hunt, and Intercept, each with its own glyph, and a rounded square for Lured. At Bright
-  Start Fangmoor shows a closed jaw and a softer eye glow (plan D5).
+  Start Fangmoor shows a closed jaw and a softer eye glow (plan D5). In generation 2, when
+  both the Warden tile and its planned `next` tile are in sight or Pulse sight and differ,
+  a coral paper arrow tab (`--color-danger-line` with `--color-board-ink` outline) marks
+  the entry edge of `next`.
 - **Danger line**: a dotted coral ring around a Warden, under its body.
 - **Art fallback**: the figures load as one lazy art chunk. Until the chunk loads, or if
   it fails, the board draws the shape marks: the Explorer ring, and one Warden
   silhouette per Mode (Patrol round, Hunt pointed, Intercept chevron, Lured ringed).
   These marks meet the mark contract, so the Run plays the same.
-- **Pulse range ring**: one ring at the Pulse radius around the Explorer. It shows the
-  tiles that the Pulse reveals.
+- **Pulse range ring**: in generation 2, a dashed `--color-fog-edge` diamond at radius
+  `floor(size / 2) - 1` centers on the Pulse origin while a Pulse is live. It stays on
+  the Pulse origin when the Explorer moves.
 - **Paused cover**: a paused board has a full card cover with the deep cover ink. No tile
   shows under the PAUSED band.
 - **Forced colours**: under `forced-colors: active` each mark keeps its shape and takes a
@@ -245,7 +258,7 @@ The Echo Atlas is a pop-up book (`src/looks/popup/atlas.css`).
 - **Tile rule at 375px**: a size 15 board scrolls inside its frame, so a tile is never
   below 24px. The frame follows the Explorer, and a swipe stays a Move.
 - The geometry and the rules of a generation 1 revision never change. The geometry and
-  the rules of a generation 2 revision freeze at its release.
+  the rules of a generation 2 revision freeze at slice Z1 (ADR 0078).
 
 ## Chart devices
 
@@ -284,7 +297,7 @@ Popup adds four paper motions in `src/looks/popup/motion.js`. Each one plays onc
 
 | Motion | Trigger | Duration | Easing | Property |
 | :-- | :-- | :-- | :-- | :-- |
-| Flap ripple | Pulse action | 300ms | `ease-out` | ring transform and opacity |
+| Flap ripple | Pulse action | 300ms | `ease-out` | ring transform (`floor(size / 2) - 1 + 0.5` in gen2, `4.5` in gen1) and opacity |
 | Gate pop-up | Gate opens | 240ms | `ease-out` | paper tab `scaleY` and opacity |
 | Paper confetti | `escaped` event | 300ms | `ease-out` | 12 pieces, transform and opacity |
 | Ceremony pop-up | Sigil Ceremony result | 300ms | `ease-out` | panel `perspective(600px) rotateX(60deg)` to none |
@@ -318,7 +331,7 @@ Popup adds four paper motions in `src/looks/popup/motion.js`. Each one plays onc
 | :-- | :-- |
 | I1 | Theme Choice values and the storage key stay unchanged. |
 | I2 | The three bar-colour copies stay equal: the `theme-color` meta tags, `public/theme-boot.js`, and `THEME_COLORS` in `src/player/theme.js`. Each one equals the `--color-paper` value of its theme. |
-| I3 | Each generation 1 revision stays unchanged, and `windways-v1` stays for replay (ADR 0053). Each generation 2 revision (ADR 0054) freezes at slice Z1 of `docs/plans/2026-11-26-premium-rebuild.md`. |
+| I3 | Each generation 1 revision stays unchanged, and `windways-v1` stays for replay (ADR 0053). Each generation 2 revision (ADR 0069–0077) freezes at slice Z1 (ADR 0078), with golden logs pinned by `npm run check:gen2-golden`. |
 | I4 | Text contrast is at least 4.5:1, and non-text contrast is at least 3:1, in light and Night. |
 | I5 | Split sheets import only from the lazy game entry. |
 | I6 | Touch targets are at least 40px, body text is 16px, and the mobile breakpoint is 768px. |

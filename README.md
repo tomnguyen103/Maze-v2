@@ -16,36 +16,40 @@
 
 ## What it does
 
-Echo Maze is a browser maze game that turns learning questions into gameplay.
-Players explore a seeded, deterministic Labyrinth, recover Echoes, and are
-challenged by Wardens: answering a curriculum question correctly defeats the
-Warden, answering wrong costs Vitality. Questions are reviewed curriculum cards
-served straight from the database, with a bundled deterministic deck as the
-always-available fallback.
+Echo Maze is a browser maze game that turns curriculum questions into gameplay.
+Players explore a seeded, deterministic Labyrinth, recover Echoes, and face
+Wardens: a correct answer defeats the Warden, and a wrong answer or Skip costs
+Vitality. The server delivers reviewed curriculum cards directly from the
+database, and falls back to a bundled deterministic deck when offline.
 
 ## Features
 
-- Three Quest Levels (Bright Start, Trail Scout, Maze Master) across 20 Labyrinths each, with scaling mazes, Echoes, and Wardens
-- Deterministic seeded generation — share links reproduce the exact maze
-- Readable Warden AI that Patrols objectives, Hunts nearby Explorers, and Intercepts predictable movement
-- Reviewed, child-safe questions served directly, with a bundled fallback deck that works offline
-- Daily shared Labyrinth (one deterministic casual maze per UTC date), Echo Atlas progression map, and a practice Journal
-- Optional Clerk sign-in with boundary-only cloud Quest sync, conflict recovery, and a global Top-10 scoreboard
-- One-time Stripe Lifetime Membership gating Run access server-side (guest and free signed-in runs included)
-- Accessibility settings: fog contrast, larger marks, reader-friendly question text, reduced effects, touch/swipe controls
+- Three Quest Levels (Bright Start, Trail Scout, Maze Master) across 20 Labyrinths each, with scaling mazes, Echoes, Wardens, and regional Trail Twists
+- Popup storybook visual identity (`design.md`, `src/looks/popup/`) with light and Night appearances and high-contrast modes
+- Deterministic generation 1 and generation 2 rulesets (`src/game/engine-gen1/`, `src/game/engine-gen2/`) — share links and Echo Postcards reproduce the exact maze
+- Readable Warden tactics (Patrol, Hunt, Intercept, and Signal Bell Lure) with generation 2 line-of-sight Fog, Remembered tiles, and Warden telegraphs
+- First Light Tutorial, Warden Tactics Lab drills, Daily Shared Labyrinth, Echo Atlas, Lantern Journal, and Offline Run Continuity
+- Optional Clerk sign-in with boundary-only cloud Quest sync, conflict recovery, Class Play, and a ruleset-partitioned Global Scoreboard
+- One-time Stripe Lifetime Membership gating Run Access server-side (guest and free signed-in runs included)
+- Accessibility settings: fog contrast, larger marks, reader-friendly question text, reduced effects, Trail Compass, Read Aloud, Quiet Expedition, and touch/swipe controls
 
 ## How it works
 
 The Vite front end renders the maze on a Canvas from pure, deterministic game
 rules in `src/game/`. An Express server (local dev and `api/` serverless
-functions on Vercel) owns question generation, run admission, scores, and
-payments, backed by Neon PostgreSQL — the browser never holds secrets or
-authoritative state. Game-rule decisions are recorded in `docs/adr/`.
+functions on Vercel) owns question serving, run admission, replay verification,
+scores, and payments, backed by Neon PostgreSQL — the browser never holds
+secrets or authoritative state.
+
+## Documentation and setup
+
+- Setup, migrations, and validation: [docs/SETUP.md](docs/SETUP.md)
+- Documentation index and ADRs: [docs/README.md](docs/README.md)
+- Domain glossary: [GLOSSARY.md](GLOSSARY.md)
+- Visual design system: [design.md](design.md)
 
 ## Tech stack
 
 Vanilla JavaScript (ES modules, strict `tsc` checking) · Canvas · Vite · Express 5 · PostgreSQL (Neon) · Clerk · Stripe · Vitest · Playwright
-
-Setup instructions: see [docs/SETUP.md](docs/SETUP.md)
 
 The original project is preserved at [tomnguyen103/Maze](https://github.com/tomnguyen103/Maze).
