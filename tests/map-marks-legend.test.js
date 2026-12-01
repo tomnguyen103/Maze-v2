@@ -21,10 +21,11 @@ describe("Map marks legend", () => {
     expect(items).toContainEqual({ mark: "legend-mark--pulse", label: "Pulse tiles" });
   });
 
-  it("lists the terrain marks and lists no telegraph or Memory dot", () => {
+  it("lists the terrain marks and hides the generation 2 telegraph and Remembered entries by default", () => {
     const labels = items.map((item) => item.label);
     expect(labels).toEqual(expect.arrayContaining(["Passage", "Land", "Coastline", "Fog"]));
-    expect(legend).not.toMatch(/telegraph|memory/i);
+    expect(legend).toMatch(/<li id="remembered-legend" hidden>/);
+    expect(legend).toMatch(/<li id="telegraph-legend" hidden>/);
   });
 
   it("gives each swatch a rule in the shared styles", () => {

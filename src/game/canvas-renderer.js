@@ -208,7 +208,8 @@ export function createCanvasRenderer(
     const tile = canvas.width / size;
     const revealed = new Set([...run.revealed, ...run.pulseVisible]);
     // A generation 2 Run draws an Echo, the Gate, and a Warden only on a tile in sight (rule 1).
-    const seen = new Set([...(/** @type {{ inSight?: string[] }} */ (run).inSight ?? run.revealed), ...run.pulseVisible]);
+    const { inSight } = /** @type {{ inSight?: string[] }} */ (run);
+    const seen = new Set([...(inSight ?? run.revealed), ...run.pulseVisible]);
     const ratio = deviceRatio;
     context.clearRect(0, 0, canvas.width, canvas.height);
     if (run.status === "paused") {
@@ -281,6 +282,9 @@ export function createCanvasRenderer(
       }
     }
     if (!challenge) drawExplorer(run.explorer, tile);
+    // Only a generation 2 Run (inSight) draws the Remembered tile, the Warden telegraph and the Pulse range ring.
+    // They draw after the Explorer and the Wardens, so a sprite never hides a telegraph.
+    if (inSight) drawLate((marks) => marks.drawGen2Marks(kit(), run, seen, tile));
 
     if (challenge) drawLate((marks) => marks.drawChallengeBand(kit(), run));
     drawNeatline(size);
@@ -412,8 +416,8 @@ export function createCanvasRenderer(
   });
 
   /**
-   * The Pulse flaps and the Challenge band load on first need, never at Run start.
-   * Only an action after `data-game-ready` reaches either state, so the chunk stays out of the game row.
+   * The chunk holds the Pulse flaps, the Challenge band and the generation 2 board marks.
+   * It loads on first need. A generation 2 Run needs it at its first paint; the import is async, so the chunk stays out of the game row.
    * @param {(marks: typeof import("./canvas-late-marks.js")) => void} draw
    */
   function drawLate(draw) {

@@ -181,6 +181,8 @@ const elements = {
   echoBridgeLegend: requiredElement("echo-bridge-legend", HTMLLIElement),
   tideDoorLegend: requiredElement("tide-door-legend", HTMLLIElement),
   signalBellLegend: requiredElement("signal-bell-legend", HTMLLIElement),
+  rememberedLegend: requiredElement("remembered-legend", HTMLLIElement),
+  telegraphLegend: requiredElement("telegraph-legend", HTMLLIElement),
   windwayLegend: requiredElement("windway-legend", HTMLLIElement)
 };
 

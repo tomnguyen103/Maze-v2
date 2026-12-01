@@ -471,6 +471,16 @@ tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity un
 tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) on a gen2 Run (inSight) a remembered-only tile shows no entity R-06 an Echo still paints in sight
 tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) on a gen2 Run (inSight) a remembered-only tile shows no entity R-07 a Warden paints nothing on a remembered tile
 tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) on a gen2 Run (inSight) a remembered-only tile shows no entity R-07 a Warden still paints in sight
+tests/canvas-renderer.test.js > Canvas renderer US-01.1 and US-01.2 generation 2 board marks R-05 the Gate paints nothing on a remembered-only tile once the marks load
+tests/canvas-renderer.test.js > Canvas renderer US-01.1 and US-01.2 generation 2 board marks R-06 an Echo paints nothing on a remembered-only tile once the marks load
+tests/canvas-renderer.test.js > Canvas renderer US-01.1 and US-01.2 generation 2 board marks R-07 a Warden paints nothing on a remembered-only tile once the marks load
+tests/canvas-renderer.test.js > Canvas renderer US-01.1 and US-01.2 generation 2 board marks a generation 1 Run draws no telegraph, no Memory dot and no ring
+tests/canvas-renderer.test.js > Canvas renderer US-01.1 and US-01.2 generation 2 board marks draws a Memory dot on a remembered-only tile and not on a tile in sight
+tests/canvas-renderer.test.js > Canvas renderer US-01.1 and US-01.2 generation 2 board marks draws the Pulse range ring only while a Pulse is live
+tests/canvas-renderer.test.js > Canvas renderer US-01.1 and US-01.2 generation 2 board marks draws the Warden telegraph after the Warden, so a sprite never hides it
+tests/canvas-renderer.test.js > Canvas renderer US-01.1 and US-01.2 generation 2 board marks draws the Warden telegraph on next when both tiles are in sight
+tests/canvas-renderer.test.js > Canvas renderer US-01.1 and US-01.2 generation 2 board marks finds the Pulse origin of a diamond that the board edge clips
+tests/canvas-renderer.test.js > Canvas renderer US-01.1 and US-01.2 generation 2 board marks keeps the Pulse range ring on the Pulse origin after the Explorer moves, in the Fog-edge colour
 tests/canvas-renderer.test.js > Canvas renderer US-01.2 doubles the Coastline where Land is paper: each daylight.css mode that sets Land to paper, and not forced colours
 tests/canvas-renderer.test.js > Canvas renderer US-01.2 snaps Land cards and Passages to the tile edges at a fractional tile size
 tests/canvas-renderer.test.js > Canvas renderer US-02.1 clamps the Warden danger ring inside its tile at the large mark scale
@@ -1786,7 +1796,7 @@ tests/logger.test.js > structured logger writes JSON lines at info level by defa
 tests/map-marks-legend.test.js > Map marks legend B-12 and B-48 list the Danger line and the Pulse tiles
 tests/map-marks-legend.test.js > Map marks legend B-12 lists one item per Warden Mode, each with its own mark
 tests/map-marks-legend.test.js > Map marks legend gives each swatch a rule in the shared styles
-tests/map-marks-legend.test.js > Map marks legend lists the terrain marks and lists no telegraph or Memory dot
+tests/map-marks-legend.test.js > Map marks legend lists the terrain marks and hides the generation 2 telegraph and Remembered entries by default
 tests/migration-ledger.test.js > Migration ledger check US-05.1 holds one row per migration from 0018 in file order
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks 0018_verified_daily_entries.sql by names its migration file creates
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks 0019_score_entry_ruleset_partitions.sql by names its migration file creates

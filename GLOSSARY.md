@@ -423,8 +423,16 @@ The tiles that the Explorer sees from the current tile in generation 2. A radius
 _Avoid_: Visible tiles, lit tiles
 
 **Remembered tile**:
-A tile that was in sight earlier in the Run and is not in sight now. Fog shows its passage. An Echo, the Gate, or a Warden shows on it only when the Pulse shows the tile.
+A tile that was in sight or was a Pulse tile earlier in the Run, and is neither in sight nor a Pulse tile now. Fog shows its passage. A folded corner and a Memory dot mark it on the board. An Echo, the Gate, or a Warden shows on it only when the Pulse shows the tile.
 _Avoid_: Explored tile, seen tile
+
+**Memory dot**:
+The small Fog-edge dot on the bottom left of a Remembered tile.
+_Avoid_: Fog dot, visited dot
+
+**Pulse range ring**:
+The dashed diamond around the Pulse origin while a Pulse is live. The Pulse origin is the Explorer tile at the Pulse action. It shows the Pulse radius. It stays on the Pulse origin when the Explorer moves.
+_Avoid_: Pulse circle, scan ring
 
 **Chart layer**:
 The board layer that paints every Passage and every Land tile before the Fog layer

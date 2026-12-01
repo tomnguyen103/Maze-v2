@@ -310,6 +310,8 @@ function updateInterface() {
   elements.tideDoorLegend.hidden = shellState.run.tideDoors.length === 0;
   elements.signalBellLegend.hidden = shellState.run.signalBells.length === 0;
   elements.windwayLegend.hidden = shellState.run.windways.length === 0;
+  // Only a generation 2 Run (inSight) draws the Remembered tile and the Warden telegraph.
+  elements.rememberedLegend.hidden = elements.telegraphLegend.hidden = !(/** @type {{ inSight?: string[] }} */ (shellState.run).inSight);
   elements.fieldNote.textContent = formatShellEventMessage(
     runEventMessage(shellState.run),
     shellState.activeFirstLight
