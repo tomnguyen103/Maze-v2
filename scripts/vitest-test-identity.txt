@@ -1383,6 +1383,7 @@ tests/gen2-golden.test.js > E0e gen2 golden allowlist gate fails a removed id
 tests/gen2-golden.test.js > E0e gen2 golden allowlist gate fails every changed id when main is frozen
 tests/gen2-golden.test.js > E0e gen2 golden allowlist gate lets an entry that main already holds permit nothing
 tests/gen2-golden.test.js > E0e gen2 golden allowlist gate passes a changed id that this branch adds to the allowlist
+tests/gen2-golden.test.js > E0e gen2 golden allowlist gate passes a new id when main is frozen, because a new id is not a changed id
 tests/gen2-golden.test.js > E0e gen2 golden allowlist gate passes when no hash changed, and when the branch adds an id
 tests/gen2-golden.test.js > E0e gen2 golden allowlist gate passes when the manifest is absent on main
 tests/gen2-golden.test.js > E0e gen2 golden gate base reader fails when no base ref exists
@@ -1393,13 +1394,19 @@ tests/gen2-golden.test.js > E0e gen2 golden gate base reader throws on a git fai
 tests/gen2-golden.test.js > E0e gen2 golden gate base reader throws on malformed JSON on the base ref
 tests/gen2-golden.test.js > E0e gen2 golden gate base reader throws when no base ref exists
 tests/gen2-golden.test.js > E0e gen2 golden logs 'gen2-classic-v2': the stored log replays to the stored final state hash
+tests/gen2-golden.test.js > E0e gen2 golden logs 'gen2-classic-v2-wardens': the stored log replays to the stored final state hash
 tests/gen2-golden.test.js > E0e gen2 golden logs 'gen2-echo-bridges-v2': the stored log replays to the stored final state hash
+tests/gen2-golden.test.js > E0e gen2 golden logs 'gen2-echo-bridges-v2-wardens': the stored log replays to the stored final state hash
 tests/gen2-golden.test.js > E0e gen2 golden logs 'gen2-echo-hush-v2': the stored log replays to the stored final state hash
+tests/gen2-golden.test.js > E0e gen2 golden logs 'gen2-echo-hush-v2-wardens': the stored log replays to the stored final state hash
 tests/gen2-golden.test.js > E0e gen2 golden logs 'gen2-tide-doors-v2': the stored log replays to the stored final state hash
+tests/gen2-golden.test.js > E0e gen2 golden logs 'gen2-tide-doors-v2-wardens': the stored log replays to the stored final state hash
 tests/gen2-golden.test.js > E0e gen2 golden logs 'gen2-warden-bells-v2': the stored log replays to the stored final state hash
+tests/gen2-golden.test.js > E0e gen2 golden logs 'gen2-warden-bells-v2-wardens': the stored log replays to the stored final state hash
 tests/gen2-golden.test.js > E0e gen2 golden logs 'gen2-windways-v3': the stored log replays to the stored final state hash
+tests/gen2-golden.test.js > E0e gen2 golden logs 'gen2-windways-v3-wardens': the stored log replays to the stored final state hash
 tests/gen2-golden.test.js > E0e gen2 golden logs holds an allowlist whose ids each name a manifest log
-tests/gen2-golden.test.js > E0e gen2 golden logs names one log per successor revision, and the manifest holds each hash
+tests/gen2-golden.test.js > E0e gen2 golden logs names a Wardenless and a Warden log per successor revision, and the manifest holds each hash
 tests/gen2-golden.test.js > E0e gen2 golden logs records the same log again from the engine
 tests/generation-2-start-check.integration.test.js > Generation 2 start check on PostgreSQL reads absent on a database at migration 0037 [skip]
 tests/generation-2-start-check.test.js > GENERATION_2_START_CHECK_SQL equals the sql block of ADR 0069
@@ -1818,6 +1825,7 @@ tests/migration-ledger.test.js > Migration ledger check US-05.2 checks 0034_funn
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks 0035_financial_fact_partial_refunds.sql by names its migration file creates
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks 0036_erase_membership_authority_versions.sql by names its migration file creates
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks 0037_windways_v2_score_partition.sql by names its migration file creates
+tests/migration-ledger.test.js > Migration ledger check US-05.2 checks 0038_generation_2_score_and_daily.sql by names its migration file creates
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks the last step of 0018_verified_daily_entries.sql
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks the last step of 0019_score_entry_ruleset_partitions.sql
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks the last step of 0020_learning_deck_quest_identity.sql
@@ -1827,6 +1835,7 @@ tests/migration-ledger.test.js > Migration ledger check US-05.2 checks the last 
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks the last step of 0034_funnel_counter_shards.sql
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks the last step of 0035_financial_fact_partial_refunds.sql
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks the last step of 0037_windways_v2_score_partition.sql
+tests/migration-ledger.test.js > Migration ledger check US-05.2 checks the last step of 0038_generation_2_score_and_daily.sql
 tests/migration-ledger.test.js > Migration ledger check US-05.2 counts the concurrent index of 0019_score_entry_ruleset_partitions.sql only when it is valid
 tests/migration-ledger.test.js > Migration ledger check US-05.2 counts the concurrent index of 0030_domain_autojoin_and_leaderboard_index.sql only when it is valid
 tests/migration-ledger.test.js > Migration ledger check US-05.2 counts the concurrent index of 0031_billing_mode.sql only when it is valid
@@ -1870,6 +1879,7 @@ tests/migration.test.js > Daily Trail Constellation migration takes the totals r
 tests/migration.test.js > Daily Trail Constellation migration validates every input the runtime can reach
 tests/migration.test.js > Daily Trail Constellation migration wraps the whole migration in one transaction
 tests/migration.test.js > Explorer Access Settings sync migration stores one bounded revisioned presentation record per Clerk identity
+tests/migration.test.js > Generation 2 score and Daily migration (ADR 0069) US-03.4 adds each successor to its Region, keeps every 0037 revision and widens both Daily checks
 tests/migration.test.js > Question bank migration stores versioned cards with exactly one published version each
 tests/migration.test.js > Regional shared-score partition migration backfills legacy rows into Classic Rules without touching Verified Daily
 tests/migration.test.js > Run Access migration accepts exactly the Deck revisions the authored roster publishes

@@ -162,6 +162,17 @@ under `SHARE UPDATE EXCLUSIVE`, and reads and writes continue. **No quiesce
 window is needed.** Apply 0037 before a release that starts windways-v2 Runs:
 until then, each escaped windways-v2 score insert fails the check.
 
+### 0038 — generation 2 score and Daily checks (ADR 0069, not applied)
+
+The file replaces `score_entries_ruleset_partition_check` with the 0037 set
+plus one successor per Region. It then replaces the unnamed 0018 check
+`CHECK (daily_version = 1)` on both Verified Daily tables with a named check
+that allows 1 and 2. A `DO` block finds the old check by its definition, so a
+re-run is safe. Each `NOT VALID` ADD holds `ACCESS EXCLUSIVE` for a catalogue
+change only, and each `VALIDATE CONSTRAINT` runs as its own statement. **No
+quiesce window is needed.** Apply 0038 with `DATABASE_ADMIN_URL` after 0037
+and before the generation 2 start check can give "present".
+
 ### 0020, 0022 and 0025 — the same defect, found by the guard
 
 `tests/migration-locking.test.js` derives the live tables from the applied

@@ -32,7 +32,7 @@ import { selectOfflineLearningDeckQuestion } from "../questions/offline-deck-sel
      *   playerController: {
      *     getAuthenticatedUserId: () => string | null,
      *     auth?: () => boolean,
-     *     issueOfflineReceipt: (run: { runId: string, seed: string, levelId: string, labyrinthNumber: number, questId: string }, nonce: string) => Promise<{ receipt: unknown, assetPackage: OfflineAssetPackage }>
+     *     issueOfflineReceipt: (run: { runId: string, seed: string, levelId: string, labyrinthNumber: number, rulesetRevision: string, questId: string }, nonce: string) => Promise<{ receipt: unknown, assetPackage: OfflineAssetPackage }>
      *     retryLanternJournalSync: () => Promise<void>,
      *     submitOfflineRun: (submission: {
  *       idempotencyKey: string,

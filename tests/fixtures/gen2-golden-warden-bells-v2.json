@@ -4,6 +4,7 @@
   "levelId": "trail-scout",
   "labyrinthNumber": 18,
   "seed": "G2-WARDEN-BELLS-V2",
+  "wardens": false,
   "log": {
     "version": 1,
     "actions": [

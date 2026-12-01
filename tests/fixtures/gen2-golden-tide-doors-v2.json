@@ -4,6 +4,7 @@
   "levelId": "trail-scout",
   "labyrinthNumber": 14,
   "seed": "G2-TIDE-DOORS-V2",
+  "wardens": false,
   "log": {
     "version": 1,
     "actions": [

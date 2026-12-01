@@ -144,6 +144,13 @@ describe("Migration ledger check", () => {
       ]
     ],
     [
+      "0038_generation_2_score_and_daily.sql",
+      [
+        /conrelid = to_regclass\('public\.verified_daily_entries'\)\s+AND conname = 'verified_daily_entries_daily_version_check'\s+AND convalidated/,
+        /conname = 'score_entries_ruleset_partition_check'\s+AND convalidated\s+AND pg_get_constraintdef\(oid\) LIKE '%warden-bells-v2%'/
+      ]
+    ],
+    [
       "0035_financial_fact_partial_refunds.sql",
       [
         /attrelid = to_regclass\('public\.financial_facts'\)\s+AND attname = 'partial_refunded_cents' AND NOT attisdropped/

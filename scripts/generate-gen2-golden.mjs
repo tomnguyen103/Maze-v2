@@ -3,17 +3,20 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { applyAction, createRun } from "../src/game/engine-gen2/entry.js";
 import { SUCCESSOR_REVISIONS } from "../src/game/engine-gen2/successor-revisions.js";
 import { offlineReplayConfigFor } from "../server/run-replay.js";
-import { hashRunState } from "./generate-golden-run-logs.mjs";
+import { GOLDEN_QUESTION, hashRunState } from "./generate-golden-run-logs.mjs";
+
+export { GOLDEN_QUESTION };
 
 /**
  * Records one golden Run Action Log per generation 2 revision under
- * tests/fixtures/gen2-golden-<revision>.json, and the manifest of log ids and
+ * tests/fixtures/gen2-golden-<revision>[-wardens].json, and the manifest of log ids and
  * final state hashes. Run `node scripts/generate-gen2-golden.mjs` only for a
  * deliberate rule change. `scripts/check-gen2-golden-allowlist.mjs` fails a
- * changed hash unless the allowlist names its id and the new hash.
+ * changed hash unless the allowlist names its id and the new hash. Since slice Z1
+ * the manifest holds `frozen: true`, so a later rule change needs a new successor revision.
  *
  * @typedef {ReturnType<typeof createRun>} Run
- * @typedef {{ id: string, revision: string, levelId: string, labyrinthNumber: number, seed: string }} Gen2GoldenSpec
+ * @typedef {{ id: string, revision: string, levelId: string, labyrinthNumber: number, seed: string, wardens?: boolean }} Gen2GoldenSpec
  */
 
 export const FIXTURE_DIR = fileURLToPath(new URL("../tests/fixtures/", import.meta.url));
@@ -31,19 +34,37 @@ const BAND_OF = {
   "warden-bells-v2": "mastery"
 };
 
+/** @param {string} revision */
+const labyrinthNumberOf = (revision) =>
+  FIRST_LABYRINTH[/** @type {keyof typeof FIRST_LABYRINTH} */ (BAND_OF[/** @type {keyof typeof BAND_OF} */ (revision)])] + 1;
+
+/**
+ * A Warden seed other than `G2W-<REVISION>`. The first seed of a revision gives no Warden contact that the bot survives
+ * with a Challenge. Classic holds no Question, so its log shows a contact as lost Vitality and holds no answer.
+ * @type {Record<string, string>}
+ */
+const WARDEN_SEEDS = { "classic-v2": "G2W-CLASSIC-V2-2" };
+
 /** @type {Gen2GoldenSpec[]} */
-export const GEN2_GOLDEN_SPECS = SUCCESSOR_REVISIONS.map((revision) => ({
-  id: `gen2-${revision}`,
-  revision,
-  levelId: "trail-scout",
-  labyrinthNumber: FIRST_LABYRINTH[/** @type {keyof typeof FIRST_LABYRINTH} */ (BAND_OF[/** @type {keyof typeof BAND_OF} */ (revision)])] + 1,
-  seed: `G2-${revision.toUpperCase()}`
-}));
+export const GEN2_GOLDEN_SPECS = [false, true].flatMap((wardens) =>
+  SUCCESSOR_REVISIONS.map((revision) => ({
+    id: `gen2-${revision}${wardens ? "-wardens" : ""}`,
+    revision,
+    levelId: "trail-scout",
+    labyrinthNumber: labyrinthNumberOf(revision),
+    seed: wardens ? (WARDEN_SEEDS[revision] ?? `G2W-${revision.toUpperCase()}`) : `G2-${revision.toUpperCase()}`,
+    wardens
+  }))
+);
+
+/** @param {Gen2GoldenSpec} spec */
+export const fixtureName = (spec) => `gen2-golden-${spec.revision}${spec.wardens ? "-wardens" : ""}.json`;
 
 /** @param {Gen2GoldenSpec} spec */
 export function goldenConfig(spec) {
+  const config = offlineReplayConfigFor(spec.levelId, spec.labyrinthNumber, spec.revision);
   // A Wardenless row keeps the log free of Questions.
-  return { ...offlineReplayConfigFor(spec.levelId, spec.labyrinthNumber, spec.revision), wardenCount: 0 };
+  return spec.wardens ? config : { ...config, wardenCount: 0 };
 }
 
 const STEPS = /** @type {const} */ ([
@@ -92,8 +113,14 @@ function firstStep(run, goals) {
 export function recordGen2Golden(spec, config = goldenConfig(spec)) {
   let run = createRun(spec.seed, config);
   const actions = [];
-  while (run.status === "active") {
+  while (run.status === "active" || run.status === "challenge") {
     if (actions.length > 2000) throw new Error(`Golden bot did not finish ${spec.id}.`);
+    if (run.status === "challenge") {
+      run = applyAction(run, { type: "provide-question", question: GOLDEN_QUESTION });
+      actions.push({ type: "answer-question", answerId: GOLDEN_QUESTION.answerId, elapsedMs: Math.round(run.elapsedMs) });
+      run = applyAction(run, { type: "answer-question", answerId: GOLDEN_QUESTION.answerId });
+      continue;
+    }
     const echoes = run.echoes.filter((echo) => !echo.collected);
     const direction = /** @type {"up" | "right" | "down" | "left"} */ (
       firstStep(run, echoes.length > 0 ? echoes : [run.gate])
@@ -114,11 +141,11 @@ export function writeGen2Goldens() {
   mkdirSync(FIXTURE_DIR, { recursive: true });
   const goldens = GEN2_GOLDEN_SPECS.map((spec) => recordGen2Golden(spec));
   for (const golden of goldens) {
-    writeFileSync(`${FIXTURE_DIR}gen2-golden-${golden.revision}.json`, formatJson(golden));
+    writeFileSync(`${FIXTURE_DIR}${fixtureName(golden)}`, formatJson(golden));
   }
   writeFileSync(
     `${FIXTURE_DIR}${MANIFEST_FILE}`,
-    formatJson({ frozen: false, logs: goldens.map(({ id, hash }) => ({ id, hash })) })
+    formatJson({ frozen: true, logs: goldens.map(({ id, hash }) => ({ id, hash })) })
   );
   return goldens;
 }

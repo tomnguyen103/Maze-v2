@@ -345,6 +345,8 @@ describe("score route Accept gate", () => {
       try {
         const seed = `ROUTE-${index}`;
         const { log } = recordGen2Golden({ ...spec, seed }, offlineReplayConfigFor(spec.levelId, spec.labyrinthNumber, spec.revision));
+        // A Challenge answer has the version 1 shape; a version 2 log needs a Reviewed Question Revision, so the seed moves on.
+        if (log.actions.some((action) => action.type === "answer-question")) continue;
         return { ...REPLAY_SCORE_BODY, seed, rulesetRevision: spec.revision, actionLog: { ...log, version: 2 } };
       } catch (error) {
         // Only a seed that the bot cannot win moves on; any other error is a real failure.
