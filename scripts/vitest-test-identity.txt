@@ -1005,6 +1005,36 @@ tests/engine-gen2-e5.test.js > gen2 Pulse memory and refusal (ADR 0075) N-14 a P
 tests/engine-gen2-e5.test.js > gen2 Pulse memory and refusal (ADR 0075) N-21 the median unknown share after 8 Moves and 1 Pulse is at most 0.70
 tests/engine-gen2-e5.test.js > gen2 Pulse memory and refusal (ADR 0075) Rule 8 the radius follows the Labyrinth size
 tests/engine-gen2-e5.test.js > gen2 Pulse memory and refusal (ADR 0075) a Pulse at 0 Pulses still gives pulse-empty
+tests/engine-gen2-e6.test.js > Active Run Recovery needs spawn and par drops a Run whose Warden has no spawn
+tests/engine-gen2-e6.test.js > Active Run Recovery needs spawn and par drops a Run whose checkpoint has no par
+tests/engine-gen2-e6.test.js > Active Run Recovery needs spawn and par recovers an untouched checkpoint
+tests/engine-gen2-e6.test.js > B-128 wardensDefeated is at most wardenCount + 1 one Warden counts once however often it is answered
+tests/engine-gen2-e6.test.js > B-128 wardensDefeated is at most wardenCount + 1 the replay score bound still covers the best escape score
+tests/engine-gen2-e6.test.js > B-128 wardensDefeated is at most wardenCount + 1 the server accepts wardenCount + 1 with a Gate Warden and refuses one more
+tests/engine-gen2-e6.test.js > N-04 a Classic Run holds no Question (rule 9, rule 10) an occupied spawn sends the Warden to the nearest free tile
+tests/engine-gen2-e6.test.js > N-04 a Classic Run holds no Question (rule 9, rule 10) contact costs 1 Vitality, sends the Warden to its spawn and keeps the Run active
+tests/engine-gen2-e6.test.js > N-04 a Classic Run holds no Question (rule 9, rule 10) holdsQuestions follows the twist of the rules row
+tests/engine-gen2-e6.test.js > N-04 a Classic Run holds no Question (rule 9, rule 10) the Run is lost at 0 Vitality
+tests/engine-gen2-e6.test.js > N-04 a Quest Run holds Questions a Skip costs 1 Vitality and there is no free Skip
+tests/engine-gen2-e6.test.js > N-04 a Quest Run holds Questions a correct answer costs no Vitality and returns the Warden to its spawn
+tests/engine-gen2-e6.test.js > N-04 a Quest Run holds Questions a wrong answer costs 1 Vitality and gives a fresh Question
+tests/engine-gen2-e6.test.js > N-04 a Quest Run holds Questions answering the same Warden twice plans a fresh telegraph from its spawn
+tests/engine-gen2-e6.test.js > N-04 a Quest Run holds Questions contact starts a Challenge and costs nothing yet
+tests/engine-gen2-e6.test.js > N-04 a Quest Run holds Questions the Run is lost when a wrong answer takes the last Vitality
+tests/engine-gen2-e6.test.js > N-05 a Question action never changes a Classic Run a Classic Run never enters a Challenge
+tests/engine-gen2-e6.test.js > N-05 a Question action never changes a Classic Run the engine returns the same state for 'answer-question'
+tests/engine-gen2-e6.test.js > N-05 a Question action never changes a Classic Run the engine returns the same state for 'provide-question'
+tests/engine-gen2-e6.test.js > N-05 a Question action never changes a Classic Run the engine returns the same state for 'skip-question'
+tests/engine-gen2-e6.test.js > N-05 a Question action never changes a Classic Run the server replay rejects an answer entry in a Classic log
+tests/engine-gen2-e6.test.js > N-11 escape score (rule 11) is 1000 + 100 * Vitality, less 10 per Move over par, never below 500
+tests/engine-gen2-e6.test.js > N-11 escape score (rule 11) the server replay of a golden Classic Run and a Quest Run returns the formula
+tests/engine-gen2-e6.test.js > N-22 an action reports each event in order a plain Move gives one event
+tests/engine-gen2-e6.test.js > N-22 an action reports each event in order an Echo and a Challenge in one Move give both events, the Challenge last
+tests/engine-gen2-e6.test.js > N-23 provide-question while a Question is active is refused and keeps the hint state
+tests/engine-gen2-e6.test.js > R-26 the Gate Warden is extra to wardenCount in a Quest Run a Classic Run ignores the Gate Warden flag
+tests/engine-gen2-e6.test.js > R-26 the Gate Warden is extra to wardenCount in a Quest Run holds wardenCount Wardens plus one Gate Warden
+tests/engine-gen2-e6.test.js > every Challenge of a Quest Run with the Gate Warden gets a Question from each shipped Deck mixed-trail
+tests/engine-gen2-e6.test.js > every Challenge of a Quest Run with the Gate Warden gets a Question from each shipped Deck number-trail
 tests/engine-gen2-fallback.test.js > E0e plain fallback Labyrinth (N-19) builds a perfect maze with no Twist and keeps the counts that fit
 tests/engine-gen2-fallback.test.js > E0e plain fallback Labyrinth (N-19) keeps the mark and the Labyrinth through a restart
 tests/engine-gen2-fallback.test.js > E0e plain fallback Labyrinth (N-19) never throws on the fallback path, on the client or on the server replay

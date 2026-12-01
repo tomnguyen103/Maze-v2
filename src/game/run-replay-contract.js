@@ -6,15 +6,17 @@ export const RUN_REPLAY_MAX_BYTES = 192 * 1024;
 export const RUN_REPLAY_MAX_ECHOES = Math.max(
   ...QUEST_LEVELS.flatMap((level) => level.progression.echoCounts)
 );
-const MAX_WARDENS = Math.max(
-  ...QUEST_LEVELS.flatMap((level) => level.progression.wardenCounts)
-);
+// B-128: a generation 2 Quest Run holds the Gate Warden besides the Wardens of its row.
+const MAX_WARDENS =
+  1 + Math.max(...QUEST_LEVELS.flatMap((level) => level.progression.wardenCounts));
 const MAX_VITALITY = Math.max(
   ...QUEST_LEVELS.map((level) => level.config.vitality)
 );
-// 50 per Echo, 100 per Warden and 500 for the Gate, as the engine scores them.
-export const RUN_REPLAY_MAX_SCORE =
-  RUN_REPLAY_MAX_ECHOES * 50 + MAX_WARDENS * 100 + 500;
+// Generation 1: 50 per Echo, 100 per Warden and 500 for the Gate. Generation 2 (rule 11) tops out at 1000 + 100 per Vitality.
+export const RUN_REPLAY_MAX_SCORE = Math.max(
+  RUN_REPLAY_MAX_ECHOES * 50 + (MAX_WARDENS - 1) * 100 + 500,
+  1000 + 100 * Math.max(...QUEST_LEVELS.map((level) => level.config.vitality))
+);
 
 const REPLAY_KEYS = ["version", "actions", "terminal"];
 const TERMINAL_KEYS = [

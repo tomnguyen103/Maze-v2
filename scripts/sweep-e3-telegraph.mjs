@@ -98,6 +98,7 @@ export function sweep(runs) {
       if (run.status !== "active" && run.status !== "challenge") continue;
       if (run.wardens.some((warden) => !warden.next)) fail("missing next");
       if (before.status !== "active") continue;
+      if (run.event.type === "warden-contact") continue; // Rule 9: the Warden goes back to its spawn, not along its Telegraph.
       const spent = run.moves !== before.moves;
       const hushed = run.event.type === "echo-collected" && run.rules.twist === "echo-hush";
       const contact = run.status === "challenge" && (run.event.type === "gate-warden-challenge" || before.wardens.some((warden) => same(warden, run.explorer)));

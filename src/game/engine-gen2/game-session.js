@@ -2,8 +2,10 @@ import { compareKeys } from "../compare-keys.js";
 import {
   DIRECTIONS,
   distancesFrom,
+  escapeScore,
   everyReachableTileReachesObjectives,
   getOpenTiles,
+  holdsQuestions,
   isPassage,
   normalizeSeed,
   openShortcutAcrossWall,
@@ -41,7 +43,7 @@ import {
  *   spent: boolean
  * }} SignalBell
  * @typedef {"patrol" | "hunt" | "intercept" | "lured"} WardenMode
- * @typedef {Position & { id: number, mode: WardenMode, next: Position }} Warden
+ * @typedef {Position & { id: number, mode: WardenMode, next: Position, spawn: Position, defeated?: true }} Warden
  * @typedef {{
  *   id: string,
  *   prompt: string,
@@ -128,6 +130,8 @@ import {
  *   tideOffset?: number,
  *   signalBells: SignalBell[],
  *   gateWarden?: { id: number, defeated: boolean },
+ *   par: number,
+ *   events: RunEvent[],
  *   attempt?: number,
  *   fallback?: true,
  *   challenge: WardenChallenge | null,
@@ -234,13 +238,12 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
     config.wardenCount,
     random,
     config.rules.spawnMinimum
-  ).map((position, id) => ({ ...position, id, mode: "patrol", next: { ...position } }));
-  const gateWarden = config.gateWarden
-    ? generatedWardens.at(-1)
+  ).map((position, id) => ({ ...position, id, mode: "patrol", next: { ...position }, spawn: { ...position } }));
+  // Rule 10 (ADR 0076): the Gate Warden is extra to the count and exists only in a Question Run.
+  const gateWarden = config.gateWarden && holdsQuestions(config)
+    ? { id: config.wardenCount, defeated: false }
     : undefined;
-  const wardens = gateWarden
-    ? generatedWardens.slice(0, -1)
-    : generatedWardens;
+  const wardens = generatedWardens;
   const objectives = [gatePosition, ...echoes];
   /** @param {Windway[]} candidate */
   const acceptsWindways = (candidate) =>
@@ -293,7 +296,8 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
   };
   const inSight = revealKeys(labyrinth, explorer, 2, true);
 
-  return planWardens({
+  /** @type {GameRun} */
+  const run = {
     version: 1,
     seed,
     config,
@@ -311,9 +315,8 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
     tideDoors,
     ...(tidePeriod ? { tidePeriod, tideOffset } : {}),
     signalBells,
-    ...(gateWarden
-      ? { gateWarden: { id: gateWarden.id, defeated: false } }
-      : {}),
+    ...(gateWarden ? { gateWarden } : {}),
+    par: 0,
     challenge: null,
     revealed: inSight,
     inSight,
@@ -322,7 +325,7 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
     pulses: config.pulses,
     score: 0,
     wardensDefeated: 0,
-    freeQuestionSkipAvailable: true,
+    freeQuestionSkipAvailable: false,
     moves: 0,
     lastDirection: null,
     elapsedMs: 0,
@@ -330,9 +333,12 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
     event: {
       type: "started",
       message:
-        `Recover ${config.echoCount} ${config.echoCount === 1 ? "Echo" : "Echoes"}, then reach the Gate. Answer correctly to defeat Wardens.`
-    }
-  });
+        `Recover ${config.echoCount} ${config.echoCount === 1 ? "Echo" : "Echoes"}, then reach the Gate.`
+    },
+    events: []
+  };
+  run.events = [run.event];
+  return planWardens(run);
 }
 
 /**
@@ -356,10 +362,14 @@ export function isCorrectAnswer(question, answerId) {
  * @returns {GameRun}
  */
 export function applyAction(run, action) {
-  const next = resolveAction(run, action);
-  // Rule 4 (ADR 0072): a spent turn or a defeated Warden changes the plan. A restart and a ring plan inside.
-  const replan =
-    next.moves !== run.moves || (action.type === "answer-question" && next.wardensDefeated !== run.wardensDefeated);
+  const base = { ...run, events: [] };
+  const resolved = resolveAction(base, action);
+  // A refusal keeps the object, so the replay sees no advance.
+  if (resolved === base) return run;
+  // Rule 14: each action lists its events in order; `event` is the last.
+  const next = { ...resolved, events: [...resolved.events, resolved.event] };
+  // Rule 4 (ADR 0072): a spent turn or an answer (a Warden returns to its post) changes the plan. A restart and a ring plan inside.
+  const replan = next.moves !== run.moves || action.type === "answer-question";
   return replan && action.type !== "ring-bell" && (next.status === "active" || next.status === "challenge")
     ? planWardens(next)
     : next;
@@ -372,7 +382,7 @@ export function applyAction(run, action) {
  */
 function resolveAction(run, action) {
   if (action.type === "restart") {
-    return createRun(run.seed, { ...run.config, attempt: run.attempt, fallback: run.fallback });
+    return { ...createRun(run.seed, { ...run.config, attempt: run.attempt, fallback: run.fallback }), par: run.par, events: [] };
   }
 
   if (action.type === "pause") {
@@ -406,7 +416,8 @@ function resolveAction(run, action) {
   if (
     action.type === "provide-question" &&
     run.status === "challenge" &&
-    run.challenge
+    run.challenge &&
+    !run.challenge.question
   ) {
     return {
       ...run,
@@ -415,8 +426,7 @@ function resolveAction(run, action) {
         question: {
           ...action.question,
           choices: action.question.choices.map((choice) => ({ ...choice }))
-        },
-        hintRevealed: false
+        }
       },
       event: {
         type: "question-ready",
@@ -444,141 +454,52 @@ function resolveAction(run, action) {
     };
   }
 
-  if (
-    action.type === "skip-question" &&
-    run.status === "challenge" &&
-    run.challenge?.question
-  ) {
-    if (run.freeQuestionSkipAvailable) {
-      return {
-        ...run,
-        freeQuestionSkipAvailable: false,
-        challenge: {
-          ...run.challenge,
-          question: null,
-          attempt: run.challenge.attempt + 1,
-          feedback: {
-            kind: "skipped",
-            message: "Free Question Skip used.",
-            explanation: "The Warden prepares a different Question."
-          },
-          hintRevealed: false
-        },
-        event: {
-          type: "question-skipped-free",
-          message: "Free Question Skip used. The Warden prepares another Question."
-        }
-      };
+  const question = run.status === "challenge" ? run.challenge?.question : null;
+  const skip = action.type === "skip-question";
+  if (question && run.challenge && (skip || (action.type === "answer-question" && !isCorrectAnswer(question, action.answerId)))) {
+    // A-07: a wrong answer and a paid Skip each cost 1 Vitality and give a fresh Question.
+    const vitality = run.explorer.vitality - 1;
+    const explorer = { ...run.explorer, vitality };
+    if (!vitality) {
+      return lose(
+        run,
+        explorer,
+        `${skip ? "Question skipped." : `Not this time. ${question.explanation}`} No Vitality remains.`
+      );
     }
-
-    const vitality = Math.max(0, run.explorer.vitality - 1);
-    if (vitality === 0) {
-      return {
-        ...run,
-        explorer: { ...run.explorer, vitality },
-        challenge: null,
-        status: "lost",
-        event: {
-          type: "defeated",
-          message:
-            "The Question Skip spent the Explorer's final Vitality. This Labyrinth attempt ends."
-        }
-      };
-    }
+    const feedback = {
+      kind: /** @type {"skipped" | "wrong"} */ (skip ? "skipped" : "wrong"),
+      message: `${skip ? "Question skipped" : "Good try"}. ${vitality} Vitality ${vitality === 1 ? "remains" : "remain"}.`,
+      explanation: skip ? "The Warden prepares a different Question." : question.explanation
+    };
     return {
       ...run,
-      explorer: { ...run.explorer, vitality },
-      challenge: {
-        ...run.challenge,
-        question: null,
-        attempt: run.challenge.attempt + 1,
-        feedback: {
-          kind: "skipped",
-          message: `Question skipped. ${vitality} Vitality ${vitality === 1 ? "remains" : "remain"}.`,
-          explanation: "The Warden prepares a different Question."
-        },
-        hintRevealed: false
-      },
+      explorer,
+      challenge: { ...run.challenge, question: null, attempt: run.challenge.attempt + 1, feedback, hintRevealed: false },
       event: {
-        type: "question-skipped-paid",
-        message: `Question skipped for 1 Vitality. ${vitality} remain.`
+        type: skip ? "question-skipped-paid" : "wrong-answer",
+        message: `${feedback.message} ${feedback.explanation}`
       }
     };
   }
 
-  if (
-    action.type === "answer-question" &&
-    run.status === "challenge" &&
-    run.challenge?.question
-  ) {
-    const question = run.challenge.question;
-    if (!isCorrectAnswer(question, action.answerId)) {
-      const vitality = Math.max(0, run.explorer.vitality - 1);
-      if (vitality === 0) {
-        return {
-          ...run,
-          explorer: { ...run.explorer, vitality },
-          challenge: null,
-          status: "lost",
-          event: {
-            type: "defeated",
-            message: `Not this time. ${question.explanation} The Explorer's Vitality is gone.`
-          }
-        };
-      }
-      return {
-        ...run,
-        explorer: { ...run.explorer, vitality },
-        challenge: {
-          ...run.challenge,
-          question: null,
-          attempt: run.challenge.attempt + 1,
-          feedback: {
-            kind: "wrong",
-            message: `Good try. ${vitality} Vitality ${vitality === 1 ? "remains" : "remain"}.`,
-            explanation: question.explanation
-          },
-          hintRevealed: false
-        },
-        event: {
-          type: "wrong-answer",
-          message: `Good try. ${question.explanation} The Warden prepares another Question.`
-        }
-      };
-    }
-    if (run.challenge.kind === "gate-warden") {
-      return {
-        ...run,
-        gate: { ...run.gate, sealed: false },
-        gateWarden: run.gateWarden
-          ? { ...run.gateWarden, defeated: true }
-          : undefined,
-        challenge: null,
-        pulses: run.pulses + 1,
-        score: run.score + 100,
-        wardensDefeated: run.wardensDefeated + 1,
-        status: "active",
-        event: {
-          type: "gate-warden-defeated",
-          message: `Correct! ${question.explanation} The Gate Warden yields. The seal breaks, and you earned 1 Pulse and 100 score.`
-        }
-      };
-    }
-    return {
+  if (action.type === "answer-question" && question && run.challenge) {
+    // A-20: a correct answer gives no Pulse and no score. A Warden goes back to its post (rule 9).
+    const gate = run.challenge.kind === "gate-warden";
+    const answered = {
       ...run,
-      wardens: run.wardens.filter(
-        (warden) => warden.id !== run.challenge?.wardenId
-      ),
       challenge: null,
-      pulses: run.pulses + 1,
-      score: run.score + 100,
-      wardensDefeated: run.wardensDefeated + 1,
-      status: "active",
+      status: /** @type {const} */ ("active"),
       event: {
-        type: "warden-defeated",
-        message: `Correct! ${question.explanation} The Warden fades from the Labyrinth. You earned 1 Pulse and 100 score.`
+        type: gate ? "gate-warden-defeated" : "warden-defeated",
+        message: `Correct! ${question.explanation} ${gate ? "The Gate Warden yields." : "The Warden returns to its post."}`
       }
     };
+    const done = gate
+      ? { ...answered, gate: { ...run.gate, sealed: false }, gateWarden: { id: run.challenge.wardenId, defeated: true } }
+      : returnToPost(answered, run.challenge.wardenId, { defeated: true });
+    // B-128: each distinct Warden counts once, and the Gate Warden counts once.
+    return { ...done, wardensDefeated: [...done.wardens, done.gateWarden].filter((warden) => warden?.defeated).length };
   }
 
   if (run.status === "paused") {
@@ -753,13 +674,14 @@ function resolveMove(run, directionName) {
 
   if (samePosition(next.explorer, next.gate)) {
     if (next.gate.open) {
+      const score = escapeScore(next.explorer.vitality, next.moves, next.par);
       return {
         ...next,
-        score: next.score + 500,
+        score,
         status: "won",
         event: {
           type: "escaped",
-          message: "Run complete. Gate reached. You earned 500 score."
+          message: `Run complete. Gate reached. You earned ${score} score.`
         }
       };
     }
@@ -922,15 +844,14 @@ function collectEcho(run) {
     ...run,
     echoes,
     echoBridges,
-    score: run.score + 50,
     gate: { ...run.gate, open: allCollected },
     event: {
       type: "echo-collected",
       message: allCollected
         ? run.gate.sealed
-          ? `Final Echo recovered.${bridgeMessage} The Gate is open but sealed. The Gate Warden waits. You earned 50 score.`
-          : `Final Echo recovered.${bridgeMessage} The Gate is open. You earned 50 score.`
-        : `Echo recovered.${bridgeMessage} ${echoes.filter((echo) => !echo.collected).length} remain. You earned 50 score.`
+          ? `Final Echo recovered.${bridgeMessage} The Gate is open but sealed. The Gate Warden waits.`
+          : `Final Echo recovered.${bridgeMessage} The Gate is open.`
+        : `Echo recovered.${bridgeMessage} ${echoes.filter((echo) => !echo.collected).length} remain.`
     }
   };
 }
@@ -1032,37 +953,71 @@ export function planWardens(run, bell = null) {
  * @returns {GameRun}
  */
 function resolveWardenContact(run) {
-  const wardenIndex = run.wardens.findIndex((warden) =>
-    samePosition(warden, run.explorer)
-  );
-  if (wardenIndex === -1) {
+  const warden = run.wardens.find((candidate) => samePosition(candidate, run.explorer));
+  if (!warden) {
     return run;
   }
-
-  const warden = run.wardens[wardenIndex];
-  return {
-    ...run,
-    status: "challenge",
-    challenge: {
-      wardenId: warden.id,
-      question: null,
-      attempt: 0,
-      feedback: null,
-      hintRevealed: false
-    },
-    event: {
-      type: "challenge-started",
-      message: "A Warden blocks the path. Answer its Question to defeat it."
-    }
-  };
+  const events = run.event.type === "moved" ? run.events : [...run.events, run.event];
+  if (holdsQuestions(run)) {
+    return {
+      ...run,
+      status: "challenge",
+      challenge: {
+        wardenId: warden.id,
+        question: null,
+        attempt: 0,
+        feedback: null,
+        hintRevealed: false
+      },
+      events,
+      event: {
+        type: "challenge-started",
+        message: "A Warden blocks the path. Answer its Question to defeat it."
+      }
+    };
+  }
+  // Rule 9 (N-04): contact costs exactly 1 Vitality, and the Warden goes back to its post.
+  const vitality = run.explorer.vitality - 1;
+  const explorer = { ...run.explorer, vitality };
+  return vitality
+    ? {
+        ...returnToPost({ ...run, explorer, events }, warden.id),
+        event: { type: "warden-contact", message: "A Warden caught you. 1 Vitality lost. The Warden returns to its post." }
+      }
+    : lose({ ...run, events }, explorer, "A Warden caught you. No Vitality remains.");
 }
 
 /**
  * @param {GameRun} run
- * @param {Warden} warden
- * @param {number} wardenIndex
- * @returns {Warden}
+ * @param {GameRun["explorer"]} explorer
+ * @param {string} message
+ * @returns {GameRun}
  */
+const lose = (run, explorer, message) => ({ ...run, explorer, challenge: null, status: "lost", event: { type: "defeated", message } });
+
+/**
+ * Rule 9 (ADR 0076): a Warden goes back to its spawn. The spawn tile may hold the
+ * Explorer or another Warden. Then the Warden takes the nearest free tile of the
+ * spawn (breadth-first, ties in DIRECTIONS order).
+ *
+ * @param {GameRun} run
+ * @param {number} id
+ * @param {{ defeated?: true }} [mark]
+ * @returns {GameRun}
+ */
+function returnToPost(run, id, mark = {}) {
+  const taken = new Set([run.explorer, ...run.wardens.filter((warden) => warden.id !== id)].map(positionKey));
+  const warden = /** @type {Warden} */ (run.wardens.find((candidate) => candidate.id === id));
+  const key = [...distancesFrom(run.labyrinth, warden.spawn).keys()].find((tile) => !taken.has(tile));
+  const [row, col] = /** @type {string} */ (key).split(",").map(Number);
+  return {
+    ...run,
+    wardens: run.wardens.map((candidate) =>
+      candidate === warden ? { ...warden, row, col, next: { row, col }, ...mark } : candidate
+    )
+  };
+}
+
 /**
  * @param {GameRun} run
  * @returns {Position}

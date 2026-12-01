@@ -210,8 +210,8 @@ describe("GameSession", () => {
       expect(first.wardens).toEqual(
         gen2
           ? [
-              { row: 7, col: 10, id: 0, mode: "patrol", next: { row: 7, col: 9 } },
-              { row: 3, col: 10, id: 1, mode: "patrol", next: { row: 3, col: 11 } }
+              { row: 7, col: 10, id: 0, mode: "patrol", next: { row: 7, col: 9 }, spawn: { row: 7, col: 10 } },
+              { row: 3, col: 10, id: 1, mode: "patrol", next: { row: 3, col: 11 }, spawn: { row: 3, col: 10 } }
             ]
           : [
               { row: 5, col: 8, id: 0, mode: "patrol" },
@@ -1445,7 +1445,9 @@ describe("GameSession", () => {
 
   describe.each(ENGINES)("$name", ({ createRun, applyAction }) => {
     it("ends the Run with the milestone Gate still sealed after final Vitality", () => {
+      // Rule 10: the Gate Warden exists only in a Quest Run, so the Run takes a Quest ruleset.
       const run = createRun("GATE-LAST-LIGHT-4", {
+        ruleset: getQuestRunRuleset(5),
         echoCount: 0,
         gateWarden: true,
         vitality: 1,

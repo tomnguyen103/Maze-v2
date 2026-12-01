@@ -1029,6 +1029,8 @@ function checkpointForRun(run) {
     echoes: run.echoes,
     gate: run.gate,
     ...(run.gateWarden ? { gateWarden: run.gateWarden } : {}),
+    // Rule 11: a generation 2 Run stores its par, and a stored checkpoint without it diverges.
+    ...("par" in run ? { par: run.par } : {}),
     wardens: run.wardens,
     challenge: run.challenge
       ? {

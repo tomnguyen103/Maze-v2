@@ -1,4 +1,4 @@
-import { everyReachableTileReachesObjectives, countsMatch, findPar, wardenNearStart } from "./helpers.js";
+import { everyReachableTileReachesObjectives, countsMatch, distancesFrom, findPar, positionKey } from "./helpers.js";
 
 /** @typedef {import("./game-session.js").GameRun} GameRun */
 
@@ -16,8 +16,7 @@ const ROUTE_SHARE = 0.1;
  * Labyrinth. R-03 and R-21: every tile that the Explorer reaches with the
  * Windways and shortcuts of the Run still reaches each objective; a Bridge or
  * Tide Door Run reports R-21. R-30: the Run holds exactly the counts of its
- * config row. Until E6 makes the Gate Warden extra, a row with a Gate Warden
- * and 0 Wardens holds no Gate Warden, and the count rule expects that.
+ * config row, and the Gate Warden is extra to the Warden count in a Question Run (ADR 0076).
  * N-01: par lies inside the par band. N-16: the loop count lies inside the
  * loop band. N-17: the Echo tour is longer than the direct route by the route
  * share. The bands come from ADR 0071. R-17: no ordinary Warden starts within
@@ -46,7 +45,7 @@ export function validateRun(run) {
   }
   // Rule 12 bands of ADR 0071, as shares of the area. A fallback Run never reaches this check.
   const area = config.size ** 2;
-  const par = findPar(run, 0);
+  const { par } = run;
   if (par < PAR_MIN * area || par > PAR_MAX * area) failures.push("N-01");
   // A perfect maze holds (size - 1)^2 / 2 - 1 open tiles; each extra open tile is one loop.
   if (labyrinth.flat().reduce((sum, tile) => sum + tile) !== (area / 40 | 0) + (config.size - 1) ** 2 / 2 - 1) failures.push("N-16");
@@ -54,4 +53,14 @@ export function validateRun(run) {
   if (echoes.length && par <= findPar(run, (1 << echoes.length) - 1) * (1 + ROUTE_SHARE)) failures.push("N-17");
   if (wardenNearStart(run)) failures.push("R-17");
   return failures;
+}
+
+/**
+ * R-17 (ADR 0072): an ordinary Warden stands within the Intercept radius of the start.
+ *
+ * @param {Pick<GameRun, "labyrinth" | "explorer" | "wardens" | "rules">} run
+ */
+export function wardenNearStart({ labyrinth, explorer, wardens, rules }) {
+  const fromStart = distancesFrom(labyrinth, explorer);
+  return wardens.some((warden) => /** @type {number} */ (fromStart.get(positionKey(warden))) <= rules.interceptRadius);
 }

@@ -379,14 +379,20 @@ export function passageNeighbors(labyrinth, position, shortcuts = []) {
 }
 
 /**
- * R-17 (ADR 0072): an ordinary Warden stands within the Intercept radius of the start.
+ * Rule 10 (ADR 0076): only a Run with a Twist holds Questions. Classic Rules and Daily hold none.
  *
- * @param {Pick<GameRun, "labyrinth" | "explorer" | "wardens" | "rules">} run
+ * @param {{ rules: { twist: string } }} run
  */
-export function wardenNearStart({ labyrinth, explorer, wardens, rules }) {
-  const fromStart = distancesFrom(labyrinth, explorer);
-  return wardens.some((warden) => /** @type {number} */ (fromStart.get(positionKey(warden))) <= rules.interceptRadius);
-}
+export const holdsQuestions = (run) => run.rules.twist !== "none";
+
+/**
+ * Rule 11 (ADR 0076): the escape score. A Run that does not escape scores 0.
+ *
+ * @param {number} vitality
+ * @param {number} moves
+ * @param {number} par
+ */
+export const escapeScore = (vitality, moves, par) => Math.max(500, 1000 + 100 * vitality - 10 * Math.max(0, moves - par));
 
 /**
  * R-30: the Run holds exactly the counts of its config row.
@@ -395,11 +401,11 @@ export function wardenNearStart({ labyrinth, explorer, wardens, rules }) {
  */
 export function countsMatch(run) {
   const { echoes, rules, config } = run;
-  const wardens = run.wardens.length + (run.gateWarden ? 1 : 0);
   const { windways, tideDoors, signalBells } = rules.twistCounts;
   const expected = {
     echoes: config.echoCount,
     wardens: config.wardenCount,
+    gateWardens: config.gateWarden && holdsQuestions(run) ? 1 : 0,
     windways: rules.twist === "windways" ? windways : 0,
     echoBridges: rules.twist === "echo-bridges" ? config.echoCount : 0,
     tideDoors: rules.twist === "tide-doors" ? tideDoors : 0,
@@ -407,7 +413,8 @@ export function countsMatch(run) {
   };
   const actual = {
     echoes: echoes.length,
-    wardens,
+    wardens: run.wardens.length,
+    gateWardens: run.gateWarden ? 1 : 0,
     windways: run.windways.length,
     echoBridges: run.echoBridges.length,
     tideDoors: run.tideDoors.length,
