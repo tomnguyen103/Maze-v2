@@ -37,6 +37,9 @@ export const MOVES = /** @type {const} */ ([
  *
  * Generation 2 carries the Explorer only on an entry in the Windway direction
  * (ADR 0070, rule 6), so `directional` keys each Windway by that direction.
+ * Generation 2 also sets the Tide phase from the Move count (ADR 0070, rule 7).
+ * For such a Run the phase is `(moves + tideOffset) % (2 * tidePeriod)`, and each
+ * Move or Pulse adds 1. Generation 1 flips its two phases on each Move or Pulse.
  *
  * @param {TestRun} run
  * @param {boolean} [directional]
@@ -57,7 +60,13 @@ export function exploreStates(run, directional = false) {
       : []
   );
   const bridges = revision === "echo-bridges-v1" ? run.echoBridges : [];
-  const tides = revision === "tide-doors-v1" ? run.tideDoors : [];
+  const tides = revision.startsWith("tide-doors-") ? run.tideDoors : [];
+  const { tidePeriod: period = 0, tideOffset = 0 } = tideClock(run);
+  const cycle = tides.length === 0 ? 1 : period > 0 ? 2 * period : 2;
+  /** @type {(door: { open: boolean }, phase: number) => boolean} */
+  const tideOpen = period > 0
+    ? (_door, phase) => Math.floor(phase / period) % 2 === 0
+    : (door, phase) => (phase === 0 ? door.open : !door.open);
   const isPassage = (/** @type {number} */ row, /** @type {number} */ col) =>
     run.labyrinth[row]?.[col] === 1;
 
@@ -100,7 +109,7 @@ export function exploreStates(run, directional = false) {
     );
     const tide = crossing(
       tides,
-      (shortcut) => (phase === 0 ? shortcut.open : !shortcut.open),
+      (shortcut) => tideOpen(shortcut, phase),
       row,
       col,
       targetRow,
@@ -114,13 +123,13 @@ export function exploreStates(run, directional = false) {
     const destination = bridge ?? tide ?? windway ?? { row: targetRow, col: targetCol };
     const echoIndex = echoKeys.indexOf(key(destination.row, destination.col));
     const nextMask = echoIndex >= 0 ? mask | (1 << echoIndex) : mask;
-    return [destination.row, destination.col, nextMask, tides.length > 0 ? 1 - phase : 0];
+    return [destination.row, destination.col, nextMask, (phase + 1) % cycle];
   };
 
   const stateKey = (/** @type {OracleState} */ [row, col, mask, phase]) =>
-    (key(row, col) * 512 + mask) * 2 + phase;
+    (key(row, col) * 512 + mask) * cycle + phase;
   /** @type {OracleState} */
-  const start = [run.explorer.row, run.explorer.col, 0, 0];
+  const start = [run.explorer.row, run.explorer.col, 0, period > 0 ? tideOffset % cycle : 0];
   /** @type {Map<number, { state: OracleState, parent: number | null, direction: string | null }>} */
   const seen = new Map([[stateKey(start), { state: start, parent: null, direction: null }]]);
   /** @type {Map<number, number[]>} */
@@ -150,7 +159,7 @@ export function exploreStates(run, directional = false) {
     }
     if (tides.length > 0) {
       /** @type {OracleState} */
-      const pulsed = [state[0], state[1], state[2], 1 - state[3]];
+      const pulsed = [state[0], state[1], state[2], (state[3] + 1) % cycle];
       const pulsedKey = stateKey(pulsed);
       if (!seen.has(pulsedKey)) {
         seen.set(pulsedKey, { state: pulsed, parent: current, direction: null });
@@ -181,6 +190,20 @@ export function exploreStates(run, directional = false) {
   }
   return { trap: null, path: [], states: seen.size };
 }
+
+/**
+ * Generation 2 Runs carry the Tide clock (ADR 0070, rule 7). Generation 1 Runs do not.
+ *
+ * @param {TestRun} run
+ * @returns {{ tidePeriod?: number, tideOffset?: number }}
+ */
+const tideClock = (run) => /** @type {any} */ (run);
+
+/** @param {TestRun} run */
+const tidePosition = (run) => {
+  const { tidePeriod = 0, tideOffset = 0 } = tideClock(run);
+  return tidePeriod ? (run.moves + tideOffset) % (2 * tidePeriod) : 0;
+};
 
 export const WINDWAYS_V1 = normalizeKnownRunRuleset({
   atlasRegionId: "developing",
@@ -261,6 +284,8 @@ export function engineTrap(start, engine = GENERATION_ONE) {
       run.echoes.map((echo) => echo.collected),
       run.gate,
       run.tideDoors.map((door) => door.open),
+      // Generation 2 Tide position: the same open doors can close after a different number of Moves.
+      tidePosition(run),
       run.echoBridges,
       run.status,
       Boolean(run.challenge),
