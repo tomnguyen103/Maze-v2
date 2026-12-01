@@ -106,7 +106,14 @@ function diamondKeys(labyrinth, center) {
  * @param {{ seed: string, log: { actions: Record<string, unknown>[] } } & Parameters<typeof trustedConfig>[0]} golden
  */
 function replayOnGenerationTwo(golden) {
+  // Rule 7 and the refused bump (E4) change the Tide phase and the Gate bump on
+  // purpose. A period of 1 gives the generation 1 toggle, and `bumps` adds back
+  // the Move that the generation 1 Gate bump counted.
   let run = createRun(golden.seed, parityConfig(trustedConfig(golden)));
+  if (run.tidePeriod) {
+    run = { ...run, tidePeriod: 1, tideOffset: 0, tideDoors: run.tideDoors.map((door) => ({ ...door, open: true })) };
+  }
+  let bumps = 0;
   let elapsedMs = 0;
   const diamond = new Set(diamondKeys(run.labyrinth, run.explorer));
   const states = [];
@@ -117,9 +124,27 @@ function replayOnGenerationTwo(golden) {
     if (run.status === "challenge" && !run.challenge?.question) {
       run = applyAction(run, { type: "provide-question", question: GOLDEN_QUESTION });
     }
+    const before = run;
     run = applyAction(run, replayAction(entry));
+    if (run.event.type === "gate-warden-challenge" && before.status !== "challenge") {
+      bumps += 1;
+      // The generation 1 bump also flipped the Tide phase.
+      if (run.tidePeriod) {
+        run = { ...run, tideOffset: /** @type {number} */ (run.tideOffset) + 1, tideDoors: run.tideDoors.map((door) => ({ ...door, open: !door.open })) };
+      }
+    }
     for (const key of diamondKeys(run.labyrinth, run.explorer)) diamond.add(key);
-    states.push({ ...run, revealed: [...diamond] });
+    const state = { ...run };
+    delete state.tidePeriod;
+    delete state.tideOffset;
+    states.push({
+      ...state,
+      moves: run.moves + bumps,
+      ...(run.event.type === "gate-warden-challenge" && entry.type === "move"
+        ? { lastDirection: /** @type {any} */ (entry.direction) }
+        : {}),
+      revealed: [...diamond]
+    });
   }
   return states;
 }
@@ -156,6 +181,9 @@ describe("E0d1 engine generation 2", () => {
     expect(files.length).toBeGreaterThan(0);
     for (const file of files) {
       const golden = JSON.parse(readFileSync(join(FIXTURE_DIR, file), "utf8"));
+      // Rule 6 (E4) makes a Windway directional on purpose, so a generation 1
+      // Windway log cannot replay here. The E4 tests cover the new rule.
+      if (golden.revision.startsWith("windways-")) continue;
       const states = replayOnGenerationTwo(golden);
       expect(states, golden.name).toHaveLength(golden.log.actions.length);
       for (const checkpoint of golden.checkpoints) {

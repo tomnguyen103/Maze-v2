@@ -41,4 +41,4 @@ The generator code (entry, validator, generator, config rows) loads in the chunk
 
 - A seed never blocks a Run, on the client or on the server.
 - A fallback Run has no Twist. The result card and the Score Entry still name the revision of the Run.
-- The golden logs of `tests/fixtures/gen2-golden-*.json` pin the first valid Run of each revision. The allowlist gate of `scripts/check-gen2-golden-allowlist.mjs` fails a changed hash that the branch allowlist does not name.
+- The golden logs of `tests/fixtures/gen2-golden-*.json` pin the first valid Run of each revision. The allowlist gate of `scripts/check-gen2-golden-allowlist.mjs` fails a changed hash unless the branch allowlist names the log id with the new hash (ADR 0070).

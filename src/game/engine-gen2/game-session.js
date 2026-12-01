@@ -118,6 +118,8 @@ import {
  *   windways: Windway[],
  *   echoBridges: EchoBridge[],
  *   tideDoors: TideDoor[],
+ *   tidePeriod?: number,
+ *   tideOffset?: number,
  *   signalBells: SignalBell[],
  *   gateWarden?: { id: number, defeated: boolean },
  *   attempt?: number,
@@ -287,6 +289,10 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
   const tideDoors = rules.twist === "tide-doors"
     ? createTideDoors(labyrinth, occupied, rules.twistCounts.tideDoors, random, acceptsShortcuts)
     : [];
+  // Rule 7 (ADR 0070): the seed draws the Tide period and offset after the doors, so no other draw moves.
+  const tidePeriod = rules.twist === "tide-doors" ? 2 + Math.floor(random() * 2) : 0;
+  const tideOffset = tidePeriod ? Math.floor(random() * 2 * tidePeriod) : 0;
+  for (const door of tideDoors) door.open = tidePhaseOpen(0, tidePeriod, tideOffset);
   const signalBells = rules.twist === "warden-bells"
     ? createSignalBells(openTiles, distances, occupied, rules.twistCounts.signalBells, random)
     : [];
@@ -314,6 +320,7 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
     windways,
     echoBridges,
     tideDoors,
+    ...(tidePeriod ? { tidePeriod, tideOffset } : {}),
     signalBells,
     ...(gateWarden
       ? { gateWarden: { id: gateWarden.id, defeated: false } }
@@ -597,6 +604,17 @@ export function applyAction(run, action) {
 }
 
 /**
+ * Rule 7 (ADR 0070): the Tide phase is a pure function of the Move count.
+ *
+ * @param {number} moves
+ * @param {number} period
+ * @param {number} offset
+ */
+function tidePhaseOpen(moves, period, offset) {
+  return Math.floor((moves + offset) / period) % 2 === 0;
+}
+
+/**
  * Tide Doors keep one visible phase for the entire action, including Warden
  * movement, and change only after a Move or Pulse spends a turn.
  *
@@ -607,30 +625,25 @@ export function applyAction(run, action) {
 function resolveTidePhase(previous, next) {
   if (
     previous.rules.twist !== "tide-doors" ||
-    next.moves !== previous.moves + 1 ||
+    next.moves === previous.moves ||
     next.tideDoors.length === 0
   ) {
     return next;
   }
-  const tideDoors = next.tideDoors.map((door) => ({
-    ...door,
-    open: !door.open
-  }));
-  const open = tideDoors[0]?.open ?? false;
+  const open = tidePhaseOpen(next.moves, /** @type {number} */ (previous.tidePeriod), /** @type {number} */ (previous.tideOffset));
   const phased = {
     ...next,
-    tideDoors
+    tideDoors: next.tideDoors.map((door) => ({ ...door, open }))
   };
-  if (next.status !== "active") {
-    return phased;
-  }
-  return {
-    ...phased,
-    event: {
-      ...next.event,
-      message: `${next.event.message} Tide Doors are now ${open ? "open" : "sealed"}.`
-    }
-  };
+  return next.status !== "active" || open === previous.tideDoors[0].open
+    ? phased
+    : {
+        ...phased,
+        event: {
+          ...next.event,
+          message: `${next.event.message} Tide Doors are now ${open ? "open" : "sealed"}.`
+        }
+      };
 }
 
 /**
@@ -665,7 +678,9 @@ function resolveMove(run, directionName) {
   }
 
   const windway = run.rules.twist === "windways"
-    ? run.windways.find(({ source }) => samePosition(source, directTarget))
+    ? run.windways.find(
+        ({ source, direction }) => direction === directionName && samePosition(source, directTarget)
+      )
     : undefined;
   if (windway && !isPassage(run.labyrinth, windway.destination)) {
     return {
@@ -689,10 +704,9 @@ function resolveMove(run, directionName) {
     run.gateWarden &&
     !run.gateWarden.defeated
   ) {
+    // A bump does not move the Explorer, so it adds no Move (rule 7, R-29).
     return expirePulse({
       ...cloneRun(run),
-      moves: nextMoves,
-      lastDirection: directionName,
       status: "challenge",
       challenge: {
         kind: "gate-warden",
@@ -736,7 +750,9 @@ function resolveMove(run, directionName) {
   next = revealExplorerArea(next);
   next = collectEcho(next);
 
-  const directContact = resolveWardenContact(next);
+  // Rule 15 (ADR 0070): a Twist carry skips Warden contact for this action.
+  const carried = echoBridge ?? tideDoor ?? windway;
+  const directContact = carried ? next : resolveWardenContact(next);
   if (directContact.status !== "active") {
     return directContact;
   }
@@ -777,7 +793,7 @@ function resolveMove(run, directionName) {
   }
 
   next = moveWardens(next);
-  return resolveWardenContact(next);
+  return carried ? next : resolveWardenContact(next);
 }
 
 /**
@@ -968,8 +984,10 @@ function collectEcho(run) {
  */
 function moveWardens(run) {
   const shortcuts = [...run.echoBridges, ...run.tideDoors];
+  // Rule 6 (ADR 0070): a Warden never steps onto a Windway source.
   const reserved = new Set([
     positionKey(run.gate),
+    ...run.windways.map(({ source }) => positionKey(source)),
     ...run.echoes
       .filter((echo) => !echo.collected)
       .map((echo) => positionKey(echo))
@@ -1141,32 +1159,6 @@ function patrolTarget(run, warden) {
 function cloneRun(run) {
   return {
     ...run,
-    config: { ...run.config },
-    explorer: { ...run.explorer },
-    gate: { ...run.gate },
-    echoes: run.echoes.map((echo) => ({ ...echo })),
-    wardens: run.wardens.map((warden) => ({ ...warden })),
-    windways: run.windways.map((windway) => ({
-      source: { ...windway.source },
-      destination: { ...windway.destination },
-      direction: windway.direction
-    })),
-    echoBridges: run.echoBridges.map((bridge) => ({
-      echoIndex: bridge.echoIndex,
-      from: { ...bridge.from },
-      to: { ...bridge.to },
-      open: bridge.open
-    })),
-    tideDoors: run.tideDoors.map((door) => ({
-      id: door.id,
-      from: { ...door.from },
-      to: { ...door.to },
-      open: door.open
-    })),
-    signalBells: run.signalBells.map((bell) => ({ ...bell })),
-    ...(run.gateWarden
-      ? { gateWarden: { ...run.gateWarden } }
-      : {}),
     challenge: run.challenge
       ? {
           ...run.challenge,

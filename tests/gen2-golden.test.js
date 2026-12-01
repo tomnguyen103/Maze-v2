@@ -45,54 +45,57 @@ describe("E0e gen2 golden logs", () => {
 
   // The allowlist content changes with each approved golden update, so the test checks its shape only.
   it("holds an allowlist whose ids each name a manifest log", () => {
-    const { ids } = readFixture(ALLOWLIST_FILE);
+    const { logs } = readFixture(ALLOWLIST_FILE);
     const logIds = manifest.logs.map((/** @type {{ id: string }} */ log) => log.id);
-    expect(Array.isArray(ids)).toBe(true);
-    for (const id of ids) expect(logIds).toContain(id);
+    expect(Array.isArray(logs)).toBe(true);
+    for (const { id, hash } of logs) {
+      expect(logIds).toContain(id);
+      expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    }
   });
 });
 
 describe("E0e gen2 golden allowlist gate", () => {
   const main = { frozen: false, logs: [{ id: "a", hash: "1" }, { id: "b", hash: "2" }] };
-  const same = { ids: [] };
+  const same = { logs: [] };
 
   it("passes when no hash changed, and when the branch adds an id", () => {
     const added = { frozen: false, logs: [...main.logs, { id: "c", hash: "3" }] };
-    expect(check({ mainManifest: main, mainAllowlist: same, manifest: added, allowlist: same })).toEqual([]);
+    expect(check({ mainManifest: main, manifest: added, allowlist: same })).toEqual([]);
   });
 
   it("passes when the manifest is absent on main", () => {
-    expect(check({ mainManifest: null, mainAllowlist: null, manifest: main, allowlist: same })).toEqual([]);
+    expect(check({ mainManifest: null, manifest: main, allowlist: same })).toEqual([]);
   });
 
   it("fails a changed id that the allowlist does not name", () => {
     const changed = { frozen: false, logs: [{ id: "a", hash: "9" }, main.logs[1]] };
-    expect(check({ mainManifest: main, mainAllowlist: same, manifest: changed, allowlist: same })).toEqual([
+    expect(check({ mainManifest: main, manifest: changed, allowlist: same })).toEqual([
       "a: the hash changed and the allowlist does not name it."
     ]);
   });
 
   it("passes a changed id that this branch adds to the allowlist", () => {
     const changed = { frozen: false, logs: [{ id: "a", hash: "9" }, main.logs[1]] };
-    expect(check({ mainManifest: main, mainAllowlist: same, manifest: changed, allowlist: { ids: ["a"] } })).toEqual([]);
+    expect(check({ mainManifest: main, manifest: changed, allowlist: { logs: [{ id: "a", hash: "9" }] } })).toEqual([]);
   });
 
   it("fails a removed id", () => {
     const removed = { frozen: false, logs: [main.logs[1]] };
-    expect(check({ mainManifest: main, mainAllowlist: same, manifest: removed, allowlist: same })).toHaveLength(1);
+    expect(check({ mainManifest: main, manifest: removed, allowlist: same })).toHaveLength(1);
   });
 
   it("lets an entry that main already holds permit nothing", () => {
     const changed = { frozen: false, logs: [{ id: "a", hash: "9" }, main.logs[1]] };
     expect(
-      check({ mainManifest: main, mainAllowlist: { ids: ["a"] }, manifest: changed, allowlist: { ids: ["a"] } })
+      check({ mainManifest: main, manifest: changed, allowlist: { logs: [main.logs[0]] } })
     ).toHaveLength(1);
   });
 
   it("fails every changed id when main is frozen", () => {
     const frozen = { ...main, frozen: true };
     const changed = { frozen: true, logs: [{ id: "a", hash: "9" }, main.logs[1]] };
-    expect(check({ mainManifest: frozen, mainAllowlist: same, manifest: changed, allowlist: { ids: ["a"] } })).toEqual([
+    expect(check({ mainManifest: frozen, manifest: changed, allowlist: { logs: [{ id: "a", hash: "9" }] } })).toEqual([
       "a: the golden logs on main are frozen."
     ]);
   });

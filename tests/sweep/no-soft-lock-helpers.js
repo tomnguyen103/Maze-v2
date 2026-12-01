@@ -35,9 +35,13 @@ export const MOVES = /** @type {const} */ ([
  * A state that the forward search reaches and the rescue search misses is a
  * trap.
  *
+ * Generation 2 carries the Explorer only on an entry in the Windway direction
+ * (ADR 0070, rule 6), so `directional` keys each Windway by that direction.
+ *
  * @param {TestRun} run
+ * @param {boolean} [directional]
  */
-export function exploreStates(run) {
+export function exploreStates(run, directional = false) {
   const revision = run.ruleset.revision;
   const width = run.labyrinth[0].length;
   const key = (/** @type {number} */ row, /** @type {number} */ col) =>
@@ -47,7 +51,7 @@ export function exploreStates(run) {
   const windways = new Map(
     revision.startsWith("windways-")
       ? run.windways.map((windway) => [
-          key(windway.source.row, windway.source.col),
+          key(windway.source.row, windway.source.col) + (directional ? `:${windway.direction}` : ""),
           windway.destination
         ])
       : []
@@ -81,7 +85,8 @@ export function exploreStates(run) {
   const move = (
     /** @type {OracleState} */ [row, col, mask, phase],
     /** @type {number} */ dRow,
-    /** @type {number} */ dCol
+    /** @type {number} */ dCol,
+    /** @type {string} */ name
   ) => {
     const targetRow = row + dRow;
     const targetCol = col + dCol;
@@ -102,7 +107,7 @@ export function exploreStates(run) {
       targetCol
     );
     if (!isPassage(targetRow, targetCol) && !bridge && !tide) return null;
-    const windway = windways.get(key(targetRow, targetCol));
+    const windway = windways.get(key(targetRow, targetCol) + (directional ? `:${name}` : ""));
     if (!bridge && !tide && windway && !isPassage(windway.row, windway.col)) {
       return null;
     }
@@ -132,7 +137,7 @@ export function exploreStates(run) {
       continue;
     }
     for (const [direction, dRow, dCol] of MOVES) {
-      const next = move(state, dRow, dCol);
+      const next = move(state, dRow, dCol, direction);
       if (!next) continue;
       const nextKey = stateKey(next);
       const list = predecessors.get(nextKey) ?? [];
@@ -219,7 +224,7 @@ export function sweep(groups, seedsPerSize, engine = GENERATION_ONE) {
       const seed = `NSL-${levelId}-${labyrinthNumber}-${seedIndex}`;
       const run = engine.createRun(seed, { ...config, ruleset: group.ruleset });
       runs += 1;
-      const { trap } = exploreStates(run);
+      const { trap } = exploreStates(run, engine.createRun !== createRun);
       if (trap) {
         traps.push(
           `${group.ruleset.revision} size ${group.size} seed ${seed} trap ${JSON.stringify(trap)}`

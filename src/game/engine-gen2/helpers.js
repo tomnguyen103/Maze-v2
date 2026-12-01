@@ -175,8 +175,8 @@ export function everyReachableTileReachesObjectives(
   shortcuts
 ) {
   const destinationsBySource = new Map(
-    windways.map(({ source, destination }) => [
-      positionKey(source),
+    windways.map(({ source, destination, direction }) => [
+      `${positionKey(source)}:${direction}`,
       destination
     ])
   );
@@ -192,7 +192,7 @@ export function everyReachableTileReachesObjectives(
   }
   /**
    * @param {Position} position
-   * @param {{ row: number, col: number }} direction
+   * @param {{ name: string, row: number, col: number }} direction
    * @param {boolean} withShortcuts
    * @returns {Position | undefined}
    */
@@ -210,7 +210,7 @@ export function everyReachableTileReachesObjectives(
     if (!isPassage(labyrinth, target)) {
       return undefined;
     }
-    const destination = destinationsBySource.get(positionKey(target));
+    const destination = destinationsBySource.get(`${positionKey(target)}:${direction.name}`);
     if (!destination) {
       return target;
     }
