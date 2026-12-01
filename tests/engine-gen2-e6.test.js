@@ -26,7 +26,7 @@ const SPAWN = { row: 4, col: 9 };
  * @param {Record<string, any>} [overrides]
  */
 function hand(revision, overrides = {}) {
-  const config = { ...offlineReplayConfigFor("trail-scout", revision === "warden-bells-v2" ? 20 : 2, revision), wardenCount: 0, gateWarden: false };
+  const config = { ...offlineReplayConfigFor("trail-scout", { "warden-bells-v2": 20, "windways-v3": 6 }[revision] ?? 2, revision), wardenCount: 0, gateWarden: false };
   const base = createRun("G2-E6", config);
   const labyrinth = Array.from({ length: 11 }, (_, row) =>
     Array.from({ length: 11 }, (_, col) => (row === 4 && col >= 1 && col <= 9 ? 1 : 0))
@@ -112,6 +112,18 @@ describe("N-05 a Question action never changes a Classic Run", () => {
     const golden = JSON.parse(readFileSync(`${FIXTURE_DIR}gen2-golden-classic-v2.json`, "utf8"));
     const log = { ...golden.log, actions: [{ type: "answer-question", answerId: "a", elapsedMs: 0 }, ...golden.log.actions] };
     expect(() => verifyRunReplay(log, { seed: golden.seed, config: goldenConfig(spec), questionFor: () => QUESTION })).toThrow(ReplayInputError);
+  });
+});
+
+describe("rule 14 events keep each step of one action", () => {
+  it("a Windway carry onto an Echo reports the carry and the Echo", () => {
+    const run = hand("windways-v3", {
+      wardens: [],
+      echoes: [{ row: 4, col: 2, collected: false }],
+      windways: [{ source: { row: 4, col: 4 }, direction: "left", destination: { row: 4, col: 2 } }]
+    });
+    const next = applyAction(run, { type: "move", direction: "left" });
+    expect(next.events.map((/** @type {any} */ event) => event.type)).toEqual(["windway-travel", "echo-collected"]);
   });
 });
 

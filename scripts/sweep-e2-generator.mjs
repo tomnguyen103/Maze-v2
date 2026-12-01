@@ -91,7 +91,7 @@ export function sweep(seeds) {
       bySize.route.push(tour / direct - 1);
       const near = [[0, 1], [1, 0], [0, -1], [-1, 0]].filter(([dRow, dCol]) => run.labyrinth[run.gate.row + dRow][run.gate.col + dCol] === 1);
       deadEnd.push(near.length === 1 ? 1 : 0);
-      const failures = validateRun(run);
+      const failures = validateRun({ ...run, par: tour });
       if (failures.length === 0) continue;
       bySize.firstTryFailures += 1;
       for (const id of failures) failedRules[id] = (failedRules[id] ?? 0) + 1;

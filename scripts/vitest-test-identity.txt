@@ -1035,6 +1035,7 @@ tests/engine-gen2-e6.test.js > R-26 the Gate Warden is extra to wardenCount in a
 tests/engine-gen2-e6.test.js > R-26 the Gate Warden is extra to wardenCount in a Quest Run holds wardenCount Wardens plus one Gate Warden
 tests/engine-gen2-e6.test.js > every Challenge of a Quest Run with the Gate Warden gets a Question from each shipped Deck mixed-trail
 tests/engine-gen2-e6.test.js > every Challenge of a Quest Run with the Gate Warden gets a Question from each shipped Deck number-trail
+tests/engine-gen2-e6.test.js > rule 14 events keep each step of one action a Windway carry onto an Echo reports the carry and the Echo
 tests/engine-gen2-fallback.test.js > E0e plain fallback Labyrinth (N-19) builds a perfect maze with no Twist and keeps the counts that fit
 tests/engine-gen2-fallback.test.js > E0e plain fallback Labyrinth (N-19) keeps the mark and the Labyrinth through a restart
 tests/engine-gen2-fallback.test.js > E0e plain fallback Labyrinth (N-19) never throws on the fallback path, on the client or on the server replay
@@ -2617,6 +2618,7 @@ tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the 
 tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs echoTotal 1 is accepted: true
 tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs echoTotal 8 is accepted: true
 tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs echoTotal 9 is accepted: false
+tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs keeps a Warden Bells terminal at 5 Vitality (Advanced band +1)
 tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs keeps a maximum-score Run on the largest shipped config within the constants
 tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs score -1 is accepted: false
 tests/restriction-guards.test.js > B-132 normalizeTerminal bounds come from the ruleset configs score 0 is accepted: true

@@ -455,11 +455,11 @@ Generation 1 gives 100 for each defeated Warden, 50 for each recovered Echo, and
 Generation 2 gives points only for the escape: the larger of 500 and
 1000 + 100 for each remaining Vitality - 10 for each Move over par. A lost Run scores 0.
 Par is the fewest Moves that collect every Echo and reach the Gate. The Run stores par at creation (rule 11, ADR 0076).
+_Avoid_: Run Record rank, Quest progress, lifetime points
 
 **wardensDefeated**:
 The count of distinct Wardens that a correct answer returned to their spawn, plus 1 for a
 defeated Gate Warden. Each Warden counts once. The value is at most the Warden count plus 1 (B-128).
-_Avoid_: Run Record rank, Quest progress, lifetime points
 
 **Score Entry**:
 One authenticated escaped Run submitted to the shared database for one exact

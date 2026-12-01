@@ -73,6 +73,6 @@ A fallback Quest Run forces `twist: none`. It therefore holds no Question and no
 
 The new fields `spawn`, `par`, and `events` are part of a persisted Run. Active Run Recovery rejects a generation 2 Run with no `spawn` or no `par`, and drops it as for any invalid shape.
 
-The score range is 500 to 1,900 at 12 Vitality or less. It fits the stored CHECK of 500 to 3,500.
+The score range is 500 to 1,900, the top at 9 Vitality. It fits the stored CHECK of 500 to 3,500.
 
 The golden logs of generation 2 change. Each changed log is regenerated and added to the allowlist.

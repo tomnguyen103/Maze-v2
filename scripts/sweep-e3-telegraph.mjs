@@ -96,9 +96,10 @@ export function sweep(runs) {
       actions += 1;
       const fail = (/** @type {string} */ rule) => mismatches.push(`${label} turn ${turn} ${action.type}: ${rule}`);
       if (run.status !== "active" && run.status !== "challenge") continue;
+      if (run.wardensDefeated > run.config.wardenCount + (run.gateWarden ? 1 : 0)) fail("wardensDefeated over bound");
       if (run.wardens.some((warden) => !warden.next)) fail("missing next");
       if (before.status !== "active") continue;
-      if (run.event.type === "warden-contact") continue; // Rule 9: the Warden goes back to its spawn, not along its Telegraph.
+      if (run.events.some((/** @type {any} */ event) => event.type === "warden-contact")) continue; // Rule 9: the Warden goes back to its spawn, not along its Telegraph.
       const spent = run.moves !== before.moves;
       const hushed = run.event.type === "echo-collected" && run.rules.twist === "echo-hush";
       const contact = run.status === "challenge" && (run.event.type === "gate-warden-challenge" || before.wardens.some((warden) => same(warden, run.explorer)));

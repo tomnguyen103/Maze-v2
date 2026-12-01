@@ -679,6 +679,7 @@ function resolveMove(run, directionName) {
         ...next,
         score,
         status: "won",
+        events: logged(next),
         event: {
           type: "escaped",
           message: `Run complete. Gate reached. You earned ${score} score.`
@@ -687,6 +688,7 @@ function resolveMove(run, directionName) {
     }
     next = {
       ...next,
+      events: logged(next),
       event: {
         type: "gate-locked",
         message: `${remainingEchoes(next)} ${remainingEchoes(next) === 1 ? "Echo remains" : "Echoes remain"}. Gate locked.`
@@ -845,6 +847,7 @@ function collectEcho(run) {
     echoes,
     echoBridges,
     gate: { ...run.gate, open: allCollected },
+    events: logged(run),
     event: {
       type: "echo-collected",
       message: allCollected
@@ -957,7 +960,7 @@ function resolveWardenContact(run) {
   if (!warden) {
     return run;
   }
-  const events = run.event.type === "moved" ? run.events : [...run.events, run.event];
+  const events = logged(run);
   if (holdsQuestions(run)) {
     return {
       ...run,
@@ -986,6 +989,12 @@ function resolveWardenContact(run) {
       }
     : lose({ ...run, events }, explorer, "A Warden caught you. No Vitality remains.");
 }
+
+/**
+ * Rule 14: moves the current event into the action's list before a later step replaces it. A plain Move is not listed.
+ * @param {GameRun} run
+ */
+const logged = (run) => (run.event.type === "moved" ? run.events : [...run.events, run.event]);
 
 /**
  * @param {GameRun} run
