@@ -1051,6 +1051,10 @@ tests/engine-gen2-e7.test.js > Offer off keeps the generation 1 Run (N-07) Trail
 tests/engine-gen2-e7.test.js > Offer off keeps the generation 1 Run (N-07) drill hunt is the generation 1 Run
 tests/engine-gen2-e7.test.js > Offer off keeps the generation 1 Run (N-07) drill intercept is the generation 1 Run
 tests/engine-gen2-e7.test.js > Offer off keeps the generation 1 Run (N-07) drill patrol is the generation 1 Run
+tests/engine-gen2-e7.test.js > replay parity flagged row first-light rebuilds and replays the same way each time
+tests/engine-gen2-e7.test.js > replay parity flagged row hunt rebuilds and replays the same way each time
+tests/engine-gen2-e7.test.js > replay parity flagged row intercept rebuilds and replays the same way each time
+tests/engine-gen2-e7.test.js > replay parity flagged row patrol rebuilds and replays the same way each time
 tests/engine-gen2-e7.test.js > replay parity server replay of a scripted log matches the client for echo-bridges-v1
 tests/engine-gen2-e7.test.js > replay parity server replay of a scripted log matches the client for echo-hush-v1
 tests/engine-gen2-e7.test.js > replay parity server replay of a scripted log matches the client for tide-doors-v1
@@ -3048,6 +3052,10 @@ tests/successor-table.test.js > successor table refuses a twisted successor outs
 tests/successor-table.test.js > successor table refuses a twisted successor with no level, but builds classic-v2 without one
 tests/successor-table.test.js > successor table rejects an unknown successor id
 tests/successor-table.test.js > successor table returns null for an unknown id
+tests/tactics-lab-view-offer.test.js > Tactics Lab with Offer on drops a pending drill start when the Explorer leaves the Lab
+tests/tactics-lab-view-offer.test.js > Tactics Lab with Offer on shows a visible reload notice in the catalog when the engine fails to load
+tests/tactics-lab-view-offer.test.js > Tactics Lab with Offer on starts only the later drill when the Explorer picks again during a load
+tests/tactics-lab-view-offer.test.js > Tactics Lab with Offer on starts the drill on the generation 2 successor row after the engine loads
 tests/tactics-lab-view.test.js > Warden Tactics Lab view does not use network or browser persistence while a drill runs
 tests/tactics-lab-view.test.js > Warden Tactics Lab view ignores a second Pulse while a Pulse is active
 tests/tactics-lab-view.test.js > Warden Tactics Lab view offers all five accepted Trail Twist revisions

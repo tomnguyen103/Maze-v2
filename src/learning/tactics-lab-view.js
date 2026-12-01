@@ -63,6 +63,8 @@ export function createTacticsLabView({ onExit = () => {} } = {}) {
   let session = null;
   /** @type {ReturnType<typeof listTacticsDrills>[number] | null} */
   let drill = null;
+  // Each exit, catalog view, or drill choice ends a pending drill start.
+  let startToken = 0;
 
   elements.catalog.addEventListener("click", (event) => {
     const button = closestButton(event, "[data-tactics-drill]");
@@ -120,6 +122,7 @@ export function createTacticsLabView({ onExit = () => {} } = {}) {
   }
 
   function hide() {
+    startToken += 1;
     session = null;
     drill = null;
     clearPresentation();
@@ -131,6 +134,7 @@ export function createTacticsLabView({ onExit = () => {} } = {}) {
   }
 
   function renderCatalog() {
+    startToken += 1;
     session = null;
     drill = null;
     elements.catalog.replaceChildren(
@@ -154,6 +158,19 @@ export function createTacticsLabView({ onExit = () => {} } = {}) {
     elements.intro.hidden = false;
     elements.exit.hidden = false;
     elements.title.focus({ preventScroll: true });
+  }
+
+  /** The catalog or the Twist list stays visible, so the notice goes there. A browser keeps a failed module URL failed until a reload. */
+  function showEngineLoadFailure() {
+    const notice = document.createElement("p");
+    const reload = document.createElement("button");
+    notice.setAttribute("role", "alert");
+    notice.textContent = "The Run engine did not load. Check your connection, then reload the page. ";
+    reload.type = "button";
+    reload.textContent = "Reload";
+    reload.addEventListener("click", () => globalThis.location.reload());
+    notice.append(reload);
+    (elements.catalog.hidden ? elements.twistList : elements.catalog).prepend(notice);
   }
 
   function renderTwistChoices() {
@@ -181,13 +198,15 @@ export function createTacticsLabView({ onExit = () => {} } = {}) {
   async function startDrill(drillId, twistRevision) {
     // N-07: Offer on starts the successor row, so its engine loads first.
     const { offer } = offerFacts();
+    const token = ++startToken;
     if (offer) {
       try {
         await loadEngineForRevision(tacticsLabRevision(drillId, twistRevision, true));
       } catch {
-        elements.status.textContent = "The Run engine did not load. Check your connection, then choose the drill again.";
+        if (token === startToken) showEngineLoadFailure();
         return;
       }
+      if (token !== startToken) return;
     }
     session = createTacticsLabSession(drillId, twistRevision, { offer });
     drill = listTacticsDrills().find((entry) => entry.id === drillId) ?? null;

@@ -74,8 +74,10 @@ describe("Offer off keeps the generation 1 Run (N-07)", () => {
 
   it.each(TACTICS_TRAIL_TWIST_IDS)("Trail Twist %s stays on its generation 1 revision", (twist) => {
     const run = rowRun(twist, "trail-twists", twist, false);
+    const seed = listTacticsDrills().find((drill) => drill.id === "trail-twists")?.seed;
     expect(run.ruleset.revision).toBe(twist);
     expect(run.rules).toBeUndefined();
+    expect(run).toEqual(generationOne.createRun(`${seed}-${twist}`, { ...run.config, ruleset: run.ruleset }));
   });
 });
 
@@ -223,6 +225,21 @@ describe("replay parity", () => {
       // A log that does not end in a terminal state is the only expected refusal.
       expect(String(/** @type {Error} */ (error).message)).toMatch(/terminal state/);
     }
-    expect(JSON.stringify(last.explorer)).toBe(JSON.stringify(client.explorer));
+    expect(JSON.stringify(last)).toBe(JSON.stringify(client));
+  });
+
+  // The client replay reads its config from the Atlas, so it cannot carry `rules`. These rows never reach Score Entry (ADR 0077), so the check is determinism.
+  it.each([["first-light", ""], ...DRILL_IDS.map((id) => [id, id])])("flagged row %s rebuilds and replays the same way each time", (name, drillId) => {
+    const run = rowRun(name, drillId, undefined, true);
+    const row = name === "first-light" ? FIRST_LIGHT_SUCCESSOR_ROW : TACTICS_SUCCESSOR_ROWS[name];
+    expect(generationTwo.createRun(row.seed, /** @type {any} */ ({ ...run.config, ruleset: run.ruleset, rules: row.rules }))).toEqual(run);
+    const play = () => {
+      let state = /** @type {any} */ (rowRun(name, drillId, undefined, true));
+      for (const direction of ["up", "right", "down", "left", "right", "down"]) {
+        state = generationTwo.applyAction(generationTwo.applyAction(state, { type: "tick", deltaMs: 100 }), { type: "move", direction: /** @type {any} */ (direction) });
+      }
+      return JSON.stringify(state);
+    };
+    expect(play()).toBe(play());
   });
 });

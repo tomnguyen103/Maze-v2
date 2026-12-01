@@ -1130,8 +1130,8 @@ function normalizeRuleset(identity, row) {
     [atlasRegionId, revision, label].some((part) => typeof part !== "string") ||
     !"none echo-hush windways echo-bridges tide-doors warden-bells".split(" ").includes(twist) ||
     windwayAcceptor !== "current" ||
-    // Each count and huntDistance is a positive integer. The placement loops
-    // test the count only after they accept a candidate, so a zero count never reaches them.
+    // Each count and huntDistance is a positive integer. The createWindways loop
+    // tests the count only after it accepts a candidate, so a zero count never reaches it.
     ![windways, tideDoors, signalBells, huntDistance, interceptRadius, spawnMinimum].every((n) => Number.isInteger(n) && n > 0) ||
     // R-17: an ordinary Warden spawns beyond the Intercept radius.
     spawnMinimum <= interceptRadius

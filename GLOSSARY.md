@@ -19,8 +19,8 @@ _Avoid_: Game, session, round
 **First Light Tutorial**:
 An optional, replayable introduction to the real Echo, Warden Challenge, and
 Gate rules that consumes no Run Access and writes no Quest or learning state.
-_Avoid_: First Light Expedition, tutorial Quest, demo Run
 When Offer is on, it runs on a generation 2 successor row that holds the Question flag (ADR 0077).
+_Avoid_: First Light Expedition, tutorial Quest, demo Run
 
 **Run Access**:
 The account-bound permission to start a distinct Personal Run. A Personal Run
