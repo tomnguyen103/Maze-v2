@@ -112,13 +112,20 @@ FROM (
         AND conname = 'score_entries_ruleset_partition_check'
         AND convalidated
         AND pg_get_constraintdef(oid) LIKE '%windways-v2%')),
-  -- Outside a transaction: the last step validates the named Daily check. The
-  -- score check must hold the last successor and be validated.
+  -- Outside a transaction: 0018 already holds checks with the same names, so
+  -- each Daily check must be validated and must no longer allow version 1 only.
+  -- The score check must hold the last successor and be validated.
   ('0038_generation_2_score_and_daily.sql',
     EXISTS (SELECT 1 FROM pg_catalog.pg_constraint
+      WHERE conrelid = to_regclass('public.verified_daily_submissions')
+        AND conname = 'verified_daily_submissions_daily_version_check'
+        AND convalidated
+        AND pg_get_constraintdef(oid) NOT LIKE '%(daily_version = 1)%')
+    AND EXISTS (SELECT 1 FROM pg_catalog.pg_constraint
       WHERE conrelid = to_regclass('public.verified_daily_entries')
         AND conname = 'verified_daily_entries_daily_version_check'
-        AND convalidated)
+        AND convalidated
+        AND pg_get_constraintdef(oid) NOT LIKE '%(daily_version = 1)%')
     AND EXISTS (SELECT 1 FROM pg_catalog.pg_constraint
       WHERE conrelid = to_regclass('public.score_entries')
         AND conname = 'score_entries_ruleset_partition_check'

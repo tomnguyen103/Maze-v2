@@ -86,6 +86,13 @@ BEGIN
   ) THEN
     ALTER TABLE public.verified_daily_submissions
       ADD CONSTRAINT verified_daily_submissions_daily_version_check CHECK (daily_version IN (1, 2)) NOT VALID;
+  ELSIF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_constraint
+    WHERE conrelid = 'public.verified_daily_submissions'::regclass
+      AND conname = 'verified_daily_submissions_daily_version_check'
+      AND pg_get_constraintdef(oid) LIKE '%(daily_version = 1)%'
+  ) THEN
+    RAISE EXCEPTION 'verified_daily_submissions_daily_version_check still allows version 1 only; its definition did not match.';
   END IF;
 END
 $$;
@@ -111,6 +118,13 @@ BEGIN
   ) THEN
     ALTER TABLE public.verified_daily_entries
       ADD CONSTRAINT verified_daily_entries_daily_version_check CHECK (daily_version IN (1, 2)) NOT VALID;
+  ELSIF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_constraint
+    WHERE conrelid = 'public.verified_daily_entries'::regclass
+      AND conname = 'verified_daily_entries_daily_version_check'
+      AND pg_get_constraintdef(oid) LIKE '%(daily_version = 1)%'
+  ) THEN
+    RAISE EXCEPTION 'verified_daily_entries_daily_version_check still allows version 1 only; its definition did not match.';
   END IF;
 END
 $$;

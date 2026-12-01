@@ -39,8 +39,8 @@ const labyrinthNumberOf = (revision) =>
   FIRST_LABYRINTH[/** @type {keyof typeof FIRST_LABYRINTH} */ (BAND_OF[/** @type {keyof typeof BAND_OF} */ (revision)])] + 1;
 
 /**
- * A Warden seed other than `G2W-<REVISION>`. The first seed of a revision gives no Warden contact that the bot survives
- * with a Challenge. Classic holds no Question, so its log shows a contact as lost Vitality and holds no answer.
+ * A Warden seed other than `G2W-<REVISION>`. The first Classic seed gives no Warden contact.
+ * Classic holds no Question, so its log shows a contact as lost Vitality and holds no answer.
  * @type {Record<string, string>}
  */
 const WARDEN_SEEDS = { "classic-v2": "G2W-CLASSIC-V2-2" };

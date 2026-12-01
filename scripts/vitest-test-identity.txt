@@ -1379,6 +1379,7 @@ tests/game-session.test.js > GameSession uses Pulse once and reveals a temporary
 tests/game-session.test.js > GameSession uses open Echo Bridges for Warden movement
 tests/gate-legend.test.js > Gate legend names distinct non-color marks for locked, sealed, and open Gates
 tests/gen2-golden.test.js > E0e gen2 golden allowlist gate fails a changed id that the allowlist does not name
+tests/gen2-golden.test.js > E0e gen2 golden allowlist gate fails a manifest that unfreezes when main is frozen
 tests/gen2-golden.test.js > E0e gen2 golden allowlist gate fails a removed id
 tests/gen2-golden.test.js > E0e gen2 golden allowlist gate fails every changed id when main is frozen
 tests/gen2-golden.test.js > E0e gen2 golden allowlist gate lets an entry that main already holds permit nothing

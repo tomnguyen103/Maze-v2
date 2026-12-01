@@ -24,10 +24,11 @@ export function check({ mainManifest, manifest, allowlist }) {
   const after = new Map(manifest.logs.map(({ id, hash }) => [id, hash]));
   const changed = [...before].filter(([id, hash]) => after.get(id) !== hash).map(([id]) => id);
   const allowed = new Set(allowlist.logs.map(({ id, hash }) => `${id}@${hash}`));
-  return changed.flatMap((id) => {
+  const unfrozen = mainManifest?.frozen === true && manifest.frozen !== true ? ["frozen: the golden logs on main are frozen, so the manifest cannot unfreeze."] : [];
+  return [...unfrozen, ...changed.flatMap((id) => {
     if (mainManifest?.frozen === true) return [`${id}: the golden logs on main are frozen.`];
     return allowed.has(`${id}@${after.get(id)}`) ? [] : [`${id}: the hash changed and the allowlist does not name it.`];
-  });
+  })];
 }
 
 /** @typedef {(args: string[]) => string} Git runs `git` with the arguments and returns stdout; it throws on a non-zero exit. */

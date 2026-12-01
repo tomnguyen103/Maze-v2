@@ -77,6 +77,13 @@ describe("E0e gen2 golden allowlist gate", () => {
     expect(check({ mainManifest: frozen, manifest: added, allowlist: same })).toEqual([]);
   });
 
+  it("fails a manifest that unfreezes when main is frozen", () => {
+    const frozen = { ...main, frozen: true };
+    expect(check({ mainManifest: frozen, manifest: main, allowlist: same })).toEqual([
+      "frozen: the golden logs on main are frozen, so the manifest cannot unfreeze."
+    ]);
+  });
+
   it("passes when the manifest is absent on main", () => {
     expect(check({ mainManifest: null, manifest: main, allowlist: same })).toEqual([]);
   });
