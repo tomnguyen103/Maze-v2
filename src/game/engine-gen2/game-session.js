@@ -691,7 +691,7 @@ function resolveMove(run, directionName) {
       events: logged(next),
       event: {
         type: "gate-locked",
-        message: `${remainingEchoes(next)} ${remainingEchoes(next) === 1 ? "Echo remains" : "Echoes remain"}. Gate locked.`
+        message: `${remainingEchoes(next)} Echo${remainingEchoes(next) === 1 ? " remains" : "es remain"}. Gate locked.`
       }
     };
   }
@@ -780,12 +780,12 @@ function resolveRingBell(run) {
       {
         ...run,
         signalBells: run.signalBells.map((candidate) =>
-          candidate.id === bell.id ? { ...candidate, spent: true } : { ...candidate }
+          candidate.id === bell.id ? { ...candidate, spent: true } : candidate
         ),
         moves: run.moves + 1,
         event: {
           type: "signal-bell-rung",
-          message: "Signal Bell rung. Revealed ordinary Wardens are Lured for this action."
+          message: "Signal Bell rung. Revealed Wardens are Lured."
         }
       },
       bell
@@ -854,7 +854,7 @@ function collectEcho(run) {
         ? run.gate.sealed
           ? `Final Echo recovered.${bridgeMessage} The Gate is open but sealed. The Gate Warden waits.`
           : `Final Echo recovered.${bridgeMessage} The Gate is open.`
-        : `Echo recovered.${bridgeMessage} ${echoes.filter((echo) => !echo.collected).length} remain.`
+        : `Echo recovered.${bridgeMessage} ${remainingEchoes({ echoes })} remain.`
     }
   };
 }
@@ -975,7 +975,7 @@ function resolveWardenContact(run) {
       events,
       event: {
         type: "challenge-started",
-        message: "A Warden blocks the path. Answer its Question to defeat it."
+        message: "A Warden blocks the path. Answer its Question."
       }
     };
   }
@@ -1039,7 +1039,7 @@ function predictedExplorerPosition(run) {
     return run.explorer;
   }
 
-  let target = { row: run.explorer.row, col: run.explorer.col };
+  let target = /** @type {Position} */ (run.explorer);
   for (let step = 0; step < INTERCEPT_STEPS; step += 1) {
     const next = {
       row: target.row + direction.row,
@@ -1069,7 +1069,7 @@ function patrolTarget(run, warden) {
     warden,
     [...run.echoBridges, ...run.tideDoors]
   );
-  return [...targets].sort(
+  return targets.sort(
     (left, right) =>
       (distances.get(positionKey(left)) ?? Infinity) -
       (distances.get(positionKey(right)) ?? Infinity)
@@ -1456,7 +1456,7 @@ function revealKeys(labyrinth, center, radius, sight) {
 }
 
 /**
- * @param {GameRun} run
+ * @param {Pick<GameRun, "echoes">} run
  */
 function remainingEchoes(run) {
   return run.echoes.filter((echo) => !echo.collected).length;
