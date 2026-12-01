@@ -1,8 +1,7 @@
 /**
- * Board marks the first paint never needs: the Pulse flaps and the Challenge band.
- * The renderer loads this chunk on the first paint that needs one, which only an
- * Explorer's action after `data-game-ready` causes. Keeping the code out of the
- * Run start chunk frees game row bytes (rule 12 telegraph work, ADR 0072).
+ * Board marks that the Run start chunk leaves out: the Pulse flaps, the Challenge band and the generation 2 marks.
+ * A generation 2 Run loads this chunk on its first paint. A generation 1 Run loads it only for a Pulse or a Challenge.
+ * Keeping the code out of the Run start chunk frees game row bytes (rule 12 telegraph work, ADR 0072).
  */
 
 /**
