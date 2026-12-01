@@ -31,7 +31,7 @@ describe("gen2 Pulse memory and refusal (ADR 0075)", () => {
     const first = applyAction(hand(), { type: "pulse" });
     const known = { ...first, pulseVisible: [], pulseExpiresAt: null };
     const refused = applyAction(known, { type: "pulse" });
-    expect(refused).toEqual({ ...known, event: { type: "pulse-refused", message: "The Pulse finds no new tile." } });
+    expect(refused).toEqual({ ...known, event: { type: "pulse-refused", message: "The Pulse finds no new tile." }, events: [{ type: "pulse-refused", message: "The Pulse finds no new tile." }] });
     expect(refused.pulses).toBe(known.pulses);
     expect(refused.moves).toBe(known.moves);
   });

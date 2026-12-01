@@ -310,6 +310,9 @@ _Avoid_: Test suite (alone), CI, QA
 **Gate Warden**:
 One configured Warden reserved at Labyrinths 4, 8, 12, 16, and 20. It seals the
 open Gate until defeated through the normal Warden Challenge rules.
+In generation 2, the Gate Warden exists only in a Quest Run. It is extra to the
+Warden count of the row, so a Quest Run holds that count plus one Gate Warden.
+A Classic Rules or Daily Run has no Gate Warden (rule 10, R-26, ADR 0076).
 _Avoid_: Boss, raid, premium Warden
 
 **Echo**:
@@ -323,6 +326,11 @@ _Avoid_: Destination, goal, finish
 **Warden**:
 A hostile presence that moves through the labyrinth after the Explorer acts.
 Each Warden shows its next step as a Telegraph before the Explorer acts.
+In generation 2, each Warden keeps its spawn tile. Warden contact (rule 9) sends the
+Warden back to the spawn, or to the nearest free tile when the spawn is taken. A Run
+that holds no Question charges 1 Vitality for contact and stays active, unless no
+Vitality remains: then the Run is lost. In a Quest
+Run, contact starts a Warden Challenge (ADR 0076).
 _Avoid_: Monster, enemy, ghost
 
 **Warden Challenge**:
@@ -389,6 +397,7 @@ _Avoid_: Warden test, generated scenario, adaptive exercise
 
 **Vitality**:
 The Explorer's remaining capacity to survive contact with Wardens.
+In generation 2, a wrong answer, a Skip, and contact in a Run with no Question each cost 1 Vitality. Nothing recovers it.
 _Avoid_: Hit points, health, lives
 
 **Pulse**:
@@ -442,10 +451,16 @@ database. It contains one public username and cosmetic color preferences.
 _Avoid_: Account record, Run Record, character
 
 **Run Score**:
-Points earned inside the current Labyrinth: 100 for each defeated Warden, 50
-for each recovered Echo, and 500 for escaping through the Gate. It resets when
-a new Labyrinth begins.
+Points earned inside the current Labyrinth. It resets when a new Labyrinth begins.
+Generation 1 gives 100 for each defeated Warden, 50 for each recovered Echo, and 500 for escaping.
+Generation 2 gives points only for the escape: the larger of 500 and
+1000 + 100 for each remaining Vitality - 10 for each Move over par. A lost Run scores 0.
+Par is the fewest Moves that collect every Echo and reach the Gate. The Run stores par at creation (rule 11, ADR 0076).
 _Avoid_: Run Record rank, Quest progress, lifetime points
+
+**wardensDefeated**:
+The count of distinct Wardens that a correct answer returned to their spawn, plus 1 for a
+defeated Gate Warden. Each Warden counts once. The value is at most the Warden count plus 1 (B-128).
 
 **Score Entry**:
 One authenticated escaped Run submitted to the shared database for one exact

@@ -111,9 +111,12 @@ function syncChallengeDialog() {
   elements.challengeTitle.textContent = isGateWarden
     ? "The Gate Warden seals the way."
     : "A Warden blocks the path.";
-  elements.challengePromise.textContent = isGateWarden
-    ? "Answer correctly to break the seal. Then step through the Gate."
-    : "Answer correctly and the Warden is defeated.";
+  // A-43: the copy states the cost. Generation 1 keeps one free Skip.
+  elements.challengePromise.textContent = `${
+    isGateWarden
+      ? "Answer correctly to break the seal. Then step through the Gate."
+      : "Answer correctly and the Warden stands down."
+  } A wrong answer ${shellState.run.freeQuestionSkipAvailable ? "" : "or a Skip "}costs 1 Vitality.`;
 
   const { question, feedback } = shellState.run.challenge;
   elements.challengeFeedback.classList.toggle(

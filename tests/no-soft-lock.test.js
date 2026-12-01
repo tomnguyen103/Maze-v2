@@ -139,7 +139,10 @@ describe("US-01 sampled engine cross-check", () => {
         ).map(({ group, configs }) => engineCrossCheck(group, configs, ENGINE_SEEDS_PER_CONFIG, engine));
         expect(results.flatMap((result) => result.traps)).toEqual([]);
         // Each revision ships Gate Warden milestones, so the sample reaches the Challenge branch.
-        expect(results.reduce((sum, result) => sum + result.challenges, 0)).toBeGreaterThan(0);
+        // A generation 2 Classic Run holds no Question (rule 9), so it never starts a Challenge.
+        const challenges = results.reduce((sum, result) => sum + result.challenges, 0);
+        if (engine.name === "generation 2" && revision === "classic-v1") expect(challenges).toBe(0);
+        else expect(challenges).toBeGreaterThan(0);
       },
       30_000
     );

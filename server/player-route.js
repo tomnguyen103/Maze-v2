@@ -1,7 +1,6 @@
 import {
   ClientOutdatedError,
   InputError,
-  computeRunScore,
   validateProfileInput,
   validateScorePartition,
   validateScoreSubmission
@@ -296,7 +295,8 @@ export function createPlayerApiHandler({
       atlasRegionId: submission.atlasRegionId,
       rulesetRevision: submission.rulesetRevision
     };
-    return { ...run, score: computeRunScore(run) };
+    // The engine owns the score: gen1 sums Echoes, Wardens and the Gate, gen2 uses the rule 11 formula.
+    return { ...run, score: replay.score };
   }
   /**
    * @param {import("node:http").IncomingMessage} request

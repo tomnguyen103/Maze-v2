@@ -9,6 +9,7 @@ import {
   formatRunRulesetLabel,
   formatShellEventMessage,
   formatTime,
+  runEventMessage,
   wardenModeLabel
 } from "./helpers.js";
 import { currentLearningDeckOption, playerController } from "./player.js";
@@ -310,7 +311,7 @@ function updateInterface() {
   elements.signalBellLegend.hidden = shellState.run.signalBells.length === 0;
   elements.windwayLegend.hidden = shellState.run.windways.length === 0;
   elements.fieldNote.textContent = formatShellEventMessage(
-    shellState.run.event.message,
+    runEventMessage(shellState.run),
     shellState.activeFirstLight
   );
   renderPips(elements.echoMeter, shellState.run.echoes.length, collected, "echo-pip");

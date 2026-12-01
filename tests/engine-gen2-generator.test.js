@@ -133,6 +133,7 @@ describe("E2 independent BFS par (N-01)", () => {
   it("N-01: a Run with an unreachable Echo breaks the par band", () => {
     const run = structuredClone(createRun("E2-PAR", configOf("classic-v2", 1, 0)));
     run.labyrinth[run.echoes[0].row][run.echoes[0].col] = 0;
+    run.par = findPar(run, 0);
     expect(validateRun(run)).toContain("N-01");
   });
 });
@@ -165,6 +166,7 @@ describe("E2 loops, Echo placement, Gate, and Bridges", () => {
     const run = structuredClone(createRun("E2-ROUTE-0", configOf("classic-v2", 1, 0)));
     // One Echo on the Gate tile lies on every route to the Gate.
     run.echoes = [{ row: run.gate.row, col: run.gate.col, collected: false }];
+    run.par = findPar(run, 0);
     expect(validateRun(run)).toContain("N-17");
   });
 

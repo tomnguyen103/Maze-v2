@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createRun as createCoreRun } from "../src/game/engine-gen2/game-session.js";
+import { createRun as createBareRun } from "../src/game/engine-gen2/game-session.js";
+import { findPar } from "../src/game/engine-gen2/helpers.js";
 import { createRun } from "../src/game/engine-gen2/entry.js";
 import { validateRun } from "../src/game/engine-gen2/validator.js";
 import { SUCCESSOR_REVISIONS, successorRulesRow } from "../src/game/engine-gen2/successor-table.js";
@@ -24,6 +25,13 @@ function numberFor(revision) {
   const family = twistFamily(revision);
   return [1, 5, 9, 13, 17].find((n) => family === "none" || twistFamily(getQuestRunRuleset(n).revision) === family) ?? 1;
 }
+
+/** The generator stores par on the Run; the core engine alone leaves it at 0. */
+const createCoreRun = (/** @type {string} */ seed, /** @type {any} */ config) => {
+  const run = createBareRun(seed, config);
+  run.par = findPar(run, 0);
+  return run;
+};
 
 /** @param {ReturnType<typeof createCoreRun>} run */
 function clone(run) {

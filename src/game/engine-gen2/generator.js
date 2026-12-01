@@ -1,10 +1,19 @@
-import { createRun } from "./game-session.js";
+import { createRun as createCore } from "./game-session.js";
+import { findPar } from "./helpers.js";
 import { validateRun } from "./validator.js";
 
 /** @typedef {import("./game-session.js").RunConfigInput} RunConfigInput */
 
 /** The first seed and 16 derived seeds (ADR 0073). */
 export const MAX_ATTEMPTS = 17;
+
+// Rule 11: par is computed once per Run, here. The validator and the score read it.
+/** @type {typeof createCore} */
+const createRun = (seed, input) => {
+  const run = createCore(seed, input);
+  run.par = findPar(run, 0);
+  return run;
+};
 
 /**
  * Build a Run that passes the validator. A failed seed retries with the

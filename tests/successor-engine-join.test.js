@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { verifyOfflineRunReplay, verifyRunReplay } from "../server/run-replay.js";
 import { createRun } from "../src/game/engine-gen2/entry.js";
+import { escapeScore } from "../src/game/engine-gen2/helpers.js";
 import { successorConfigRow } from "../src/game/engine-gen2/config-rows.js";
 import { successorRules } from "../src/game/engine-gen2/successor-rules.js";
 import { SUCCESSOR_REVISIONS } from "../src/game/engine-gen2/successor-revisions.js";
@@ -78,12 +79,12 @@ describe("E0c (g) server replay of a successor Run", () => {
     return { spec: /** @type {NonNullable<typeof spec>} */ (spec), golden: loadGolden(`gen2-golden-${revision}`) };
   };
 
-  // The golden bot spends one Move per action and collects each Echo, and a Wardenless win scores 500 plus 50 per Echo.
-  /** @param {{ log: { actions: unknown[] } }} golden @param {{ echoCount: number }} config */
+  // The golden bot spends one Move per action and collects each Echo. A Wardenless win scores by rule 11: Vitality and par.
+  /** @param {{ seed: string, log: { actions: unknown[] } }} golden @param {any} config */
   const wonBy = (golden, config) => ({
     status: "won",
     moves: golden.log.actions.length,
-    score: 500 + 50 * config.echoCount,
+    score: escapeScore(config.vitality, golden.log.actions.length, createRun(golden.seed, config).par),
     echoesCollected: config.echoCount,
     wardensDefeated: 0
   });

@@ -187,6 +187,12 @@ export function echoesRemain(count) {
 }
 
 /**
+ * Rule 14: a generation 2 action reports each event in order. Generation 1 reports one.
+ * @param {{ event: { message: string }, events?: { message: string }[] }} run
+ */
+export const runEventMessage = (run) => (run.events ?? [run.event]).map((event) => event.message).join(" ");
+
+/**
  * Removes Quest point reward copy when showing an event inside First Light.
  * @param {string} message
  * @param {boolean} activeFirstLight

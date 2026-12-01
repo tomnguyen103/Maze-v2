@@ -539,6 +539,11 @@ describe("B-132 normalizeTerminal bounds come from the ruleset configs", () => {
     expect(RUN_REPLAY_MAX_SCORE).toBe(1500);
   });
 
+  it("keeps a Warden Bells terminal at 5 Vitality (Advanced band +1)", () => {
+    expect(normalize({ vitality: 5 })?.terminal.vitality).toBe(5);
+    expect(normalize({ vitality: 6 })).toBeNull();
+  });
+
   it("keeps a maximum-score Run on the largest shipped config within the constants", () => {
     const level = QUEST_LEVELS.at(-1);
     const labyrinthNumber = 20; // the last Difficulty Band, and a Gate Warden milestone

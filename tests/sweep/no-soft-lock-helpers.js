@@ -288,7 +288,7 @@ export function engineTrap(start, engine = GENERATION_ONE) {
       tidePosition(run),
       run.echoBridges,
       run.status,
-      Boolean(run.challenge),
+      run.challenge ? (run.challenge.kind ?? "warden") : "",
       run.pulses
     ]);
   const startKey = stateKey(start);

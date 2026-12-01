@@ -45,6 +45,7 @@ import {
   formatShellEventMessage,
   formatTime,
   labyrinthFingerprint,
+  runEventMessage,
   rulesetIdentityFromLocator,
   wardenModeLabel
 } from "./helpers.js";
@@ -663,7 +664,7 @@ function transition(action) {
     .catch(() => {});
   const eventType = shellState.run.event.type;
   const eventMessage = formatShellEventMessage(
-    shellState.run.event.message,
+    runEventMessage(shellState.run),
     shellState.activeFirstLight
   );
   const wardenMode = summarizeWardenMode(shellState.run);
@@ -692,6 +693,7 @@ function transition(action) {
         "gate-warden-challenge",
         "gate-warden-defeated",
         "challenge-started",
+        "warden-contact",
         "question-skipped-free",
         "question-skipped-paid",
         "wrong-answer",

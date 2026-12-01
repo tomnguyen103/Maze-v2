@@ -267,7 +267,8 @@ export function validateScoreInput(value) {
       "Echo count does not match the selected Labyrinth."
     );
   }
-  if (run.wardensDefeated > config.wardenCount) {
+  // B-128: a Quest Run with a Gate Warden milestone holds one Gate Warden besides the ordinary Wardens.
+  if (run.wardensDefeated > config.wardenCount + ("gateWarden" in config && config.gateWarden ? 1 : 0)) {
     throw new InputError(
       "Warden count exceeds the selected Labyrinth."
     );
