@@ -1,6 +1,9 @@
 import { advanceQuest, saveQuestProgress } from "../quest-progress.js";
 import { GUEST_REPLAY_OWNER_ID, saveRunRecord } from "../storage.js";
 
+/** The Run whose Run Record and Quest progress are already written. */
+let progressWrittenRun = /** @type {object | null} */ (null);
+
 /**
  * Writes a finished Run's local and server records. It lives in its own chunk
  * because only a won or lost Run reaches it, long after `data-game-ready`.
@@ -89,7 +92,11 @@ export async function persistOutcome(currentRun, finished, shell) {
   }
   const replayToSave = shellState.pendingRunReplay;
   const actionLogToSubmit = shellState.pendingRunActionLogV2;
-  const recordSave = saveRunRecord(
+  // A retry after a later failure must not store a second Run Record or advance the Quest twice.
+  const alreadyWritten = progressWrittenRun === currentRun;
+  const recordSave = alreadyWritten
+    ? { saved: true, records: shellState.runRecords }
+    : saveRunRecord(
     {
       elapsedMs: currentRun.elapsedMs,
       moves: currentRun.moves,
@@ -141,13 +148,16 @@ export async function persistOutcome(currentRun, finished, shell) {
           finishedLabyrinthNumber
         );
       }
-      questSave = saveQuestProgress(advanceQuest(currentProgress));
-      shellState.questProgress = questSave.progress;
+      if (!alreadyWritten) {
+        questSave = saveQuestProgress(advanceQuest(currentProgress));
+        shellState.questProgress = questSave.progress;
+      }
     } else {
       shellState.activeRunLocator = null;
       clearActiveRunLocator();
     }
   }
+  progressWrittenRun = currentRun;
   let storageWarning = "";
   if (!recordSave.saved || (questSave && !questSave.saved)) {
     const failedSubject =

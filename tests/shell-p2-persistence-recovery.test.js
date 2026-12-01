@@ -1214,6 +1214,55 @@ describe("P2 shell storage, recovery, and access contracts", () => {
     }
   });
 
+  it("persistOutcome writes the Run Record and the Quest progress once for one Run", async () => {
+    vi.resetModules();
+    setupP2Dom();
+    const { createQuestProgress } = await import("../src/game/quest-progress.js");
+    const { getQuestLevel } = await import("../src/questions/quest-levels.js");
+    const { shellState } = await import("../src/game/shell/state.js");
+    const { persistOutcome } = await import("../src/game/shell/terminal-outcome.js");
+    const currentProgress = createQuestProgress("bright-start", 1, "quest_guest_test");
+    const run = {
+      ...createRun("GUEST-ONCE", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 }),
+      status: /** @type {const} */ ("won")
+    };
+    shellState.run = run;
+    shellState.questProgress = currentProgress;
+    shellState.runRecords = [];
+    const finished = {
+      activeFirstLight: false,
+      activeDaily: null,
+      currentLabyrinthNumber: 1,
+      currentLevel: getQuestLevel("bright-start"),
+      questProgress: currentProgress,
+      activeRunLocator: null,
+      replayOwnerId: null
+    };
+    const shell = {
+      shellState,
+      bestEscape: () => null,
+      loadClassExpeditionPlay: () => null,
+      applyPendingDeferredCloudQuest: async () => false,
+      saveNextBoundaryLocator: async () => {},
+      loadQuestContinuityController: async () => null,
+      formatStorageSaveWarning: () => "storage warning",
+      markGuestDemoPendingAuthentication: () => {},
+      markGuestDemoComplete: () => {},
+      clearPendingGuestDemo: () => {},
+      activeRegionTheme: () => "foundation",
+      runLoopDeps: { syncDemoAccountAction: () => {} },
+      playerController: { hasAuthenticatedUser: () => true, submitEscapedRun: vi.fn() }
+    };
+
+    await persistOutcome(run, finished, /** @type {any} */ (shell));
+    const retried = await persistOutcome(run, finished, /** @type {any} */ (shell));
+
+    expect(shellState.runRecords).toHaveLength(1);
+    expect(shellState.questProgress.labyrinthNumber).toBe(2);
+    expect(retried).toMatchObject({ kind: "quest", progress: { labyrinthNumber: 2 } });
+    expect(retried).not.toHaveProperty("storageWarning");
+  });
+
   it("finishRun reports an unavailable Run summary when both outcome imports fail", async () => {
     vi.resetModules();
     vi.doUnmock("../src/game/active-run-recovery.js");
@@ -1241,7 +1290,9 @@ describe("P2 shell storage, recovery, and access contracts", () => {
         status: "won"
       };
 
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
       await expect(runLoop.finishRun()).resolves.toBeUndefined();
+      expect(errorSpy).toHaveBeenCalledWith(expect.any(Error));
       expect(document.getElementById("event-ribbon")?.textContent).toBe("Run summary is unavailable. Try again.");
       expect(shellState.terminalPresentationPending).toBe(false);
       expect(shellState.terminalOutcomePromise).toBeNull();

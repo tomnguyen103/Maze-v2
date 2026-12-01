@@ -1,5 +1,6 @@
 import { pathToFileURL } from "node:url";
 import { applyAction, createRun } from "../src/game/engine-gen2/entry.js";
+import { distancesFrom, positionKey } from "../src/game/engine-gen2/helpers.js";
 import { planWardens } from "../src/game/engine-gen2/game-session.js";
 import { SUCCESSOR_REVISIONS } from "../src/game/engine-gen2/successor-revisions.js";
 import { offlineReplayConfigFor } from "../server/run-replay.js";
@@ -18,8 +19,10 @@ import { offlineReplayConfigFor } from "../server/run-replay.js";
  * Run `node scripts/sweep-e3-telegraph.mjs [runs]`. The default is 10,000
  * Runs. It is not part of `npm run test`. It exits 1 on any mismatch.
  *
- * shortcut: the acted mode is not read, since the plan overwrites `mode` after
- * the step; the staleness check covers the plan instead.
+ * - N-12: a Lured Warden's step never lowers its distance to the Explorer of
+ *   the state before the step. The sweep reads the mode from that state.
+ * - After a Challenge step that leaves the Run active, every Warden carries a
+ *   `next` tile and the stored plan equals a fresh plan.
  *
  * @typedef {import("../src/game/engine-gen2/entry.js").GameRun} Run
  */
@@ -73,7 +76,7 @@ function randomAction(run, random) {
 
 /**
  * @param {number} runs
- * @returns {{ runs: number, actions: number, steps: number, rings: number, mismatches: string[] }}
+ * @returns {{ runs: number, actions: number, steps: number, rings: number, lured: number, challenged: number, mismatches: string[] }}
  */
 export function sweep(runs) {
   /** @type {string[]} */
@@ -81,6 +84,8 @@ export function sweep(runs) {
   let actions = 0;
   let steps = 0;
   let rings = 0;
+  let lured = 0;
+  let challenged = 0;
   for (let index = 0; index < runs; index += 1) {
     const revision = SUCCESSOR_REVISIONS[index % SUCCESSOR_REVISIONS.length];
     const level = LEVELS[Math.floor(index / SUCCESSOR_REVISIONS.length) % LEVELS.length];
@@ -98,6 +103,10 @@ export function sweep(runs) {
       if (run.status !== "active" && run.status !== "challenge") continue;
       if (run.wardensDefeated > run.config.wardenCount + (run.gateWarden ? 1 : 0)) fail("wardensDefeated over bound");
       if (run.wardens.some((warden) => !warden.next)) fail("missing next");
+      if (before.status === "challenge" && run.status === "active") {
+        challenged += 1;
+        if (JSON.stringify(planWardens(run).wardens) !== JSON.stringify(run.wardens)) fail("stale plan after Challenge");
+      }
       if (before.status !== "active") continue;
       if (run.events.some((/** @type {any} */ event) => event.type === "warden-contact")) continue; // Rule 9: the Warden goes back to its spawn, not along its Telegraph.
       const spent = run.moves !== before.moves;
@@ -113,10 +122,26 @@ export function sweep(runs) {
         const after = run.wardens.find((candidate) => candidate.id === warden.id);
         if (!after || !same(after, warden.next)) fail(`Warden ${warden.id} left its telegraph`);
       }
+      const luredWardens = before.wardens.filter((warden) => warden.mode === "lured");
+      if (luredWardens.length > 0) {
+        // The same shortcuts and reserved tiles as `planWardens` (N-27).
+        const reserved = new Set([
+          ...(same(before.explorer, before.gate) ? [] : [positionKey(before.gate)]),
+          ...before.windways.map(({ source }) => positionKey(source)),
+          ...before.echoes.filter((echo) => !echo.collected).map((echo) => positionKey(echo))
+        ]);
+        const distances = distancesFrom(before.labyrinth, before.explorer, [...before.echoBridges, ...before.tideDoors], reserved);
+        const at = (/** @type {{ row: number, col: number }} */ tile) => distances.get(positionKey(tile)) ?? Infinity;
+        for (const warden of luredWardens) {
+          const after = run.wardens.find((candidate) => candidate.id === warden.id);
+          lured += 1;
+          if (after && at(after) < at(warden)) fail(`Lured Warden ${warden.id} got closer`);
+        }
+      }
       if (JSON.stringify(planWardens(run).wardens) !== JSON.stringify(run.wardens)) fail("stale plan");
     }
   }
-  return { runs, actions, steps, rings, mismatches };
+  return { runs, actions, steps, rings, lured, challenged, mismatches };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
@@ -130,7 +155,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const seconds = ((performance.now() - started) / 1000).toFixed(1);
   for (const line of report.mismatches.slice(0, 10)) console.log(line);
   console.log(
-    `E3 sweep: ${report.runs} Runs, ${report.actions} actions, ${report.steps} Warden steps, ${report.rings} rings, mismatches ${report.mismatches.length}, ${seconds}s`
+    `E3 sweep: ${report.runs} Runs, ${report.actions} actions, ${report.steps} Warden steps, ${report.rings} rings, ${report.lured} lured checks, ${report.challenged} post-Challenge checks, mismatches ${report.mismatches.length}, ${seconds}s`
   );
   process.exit(report.mismatches.length === 0 ? 0 : 1);
 }

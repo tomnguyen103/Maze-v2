@@ -855,7 +855,8 @@ async function finishRun() {
     let persisted;
     try {
       persisted = await persistTerminalOutcome();
-    } catch {
+    } catch (error) {
+      console.error(error);
       showEvent("Run summary is unavailable. Try again.");
       return;
     }
