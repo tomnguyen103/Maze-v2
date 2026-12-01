@@ -16,6 +16,15 @@ export const DIRECTIONS = Object.freeze([
 ]);
 
 /**
+ * Rule 8 (ADR 0075): the Pulse radius grows with the Labyrinth row count.
+ *
+ * @param {number} size
+ */
+export function pulseRadius(size) {
+  return Math.floor(size / 2) - 1;
+}
+
+/**
  * @param {Position} position
  */
 export function positionKey(position) {

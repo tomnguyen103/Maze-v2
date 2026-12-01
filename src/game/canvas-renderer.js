@@ -349,7 +349,8 @@ export function createCanvasRenderer(
           continue;
         }
         traceTile(row, col, tile);
-        if (run.pulseVisible.includes(key) && !run.revealed.includes(key)) pulseCells.push([row, col]);
+        // A generation 2 Pulse joins the memory, so its flap marks tiles out of sight (ADR 0075).
+        if (run.pulseVisible.includes(key) && !(/** @type {{ inSight?: string[] }} */ (run).inSight ?? run.revealed).includes(key)) pulseCells.push([row, col]);
       }
     }
     context.clip();
