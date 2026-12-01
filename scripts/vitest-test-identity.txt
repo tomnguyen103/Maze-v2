@@ -2353,8 +2353,11 @@ tests/popup-motion.test.js > Popup motion paperConfetti makes hidden elements wi
 tests/popup-motion.test.js > Popup motion paperConfetti removes each element on finish and on cancel
 tests/popup-motion.test.js > Popup motion places the ripple on the Explorer tile and the tab on the Gate tile
 tests/popup-motion.test.js > Popup motion pops the ceremony panel up from the bottom edge
+tests/popup-motion.test.js > Popup motion scales the ripple to the generation 1 Pulse radius
+tests/popup-motion.test.js > Popup motion scales the ripple to the generation 2 Pulse radius
 tests/popup-motion.test.js > motion player does nothing for a null module and swallows a throwing motion
 tests/popup-motion.test.js > motion player loads once and calls the named motion
+tests/popup-motion.test.js > motion player never loads the chunk for a generation 2 ripple under reduced effects
 tests/popup-motion.test.js > motion player never loads the chunk under reduced effects
 tests/popup-motion.test.js > motion player retries after one rejection and stops after the second
 tests/popup-motion.test.js > motion player skips a queued motion when reduced effects turn on during the load
