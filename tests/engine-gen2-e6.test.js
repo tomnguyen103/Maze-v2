@@ -91,6 +91,17 @@ describe("N-04 a Classic Run holds no Question (rule 9, rule 10)", () => {
     expect(hit.explorer).toMatchObject({ row: 4, col: 6 });
     expect(hit.wardens[0]).toMatchObject({ row: 4, col: 7 });
   });
+
+  it("a returned Warden never takes the next tile of another Warden", () => {
+    const run = classic({});
+    // Warden 1 telegraphs a step onto the spawn of Warden 0.
+    const other = { id: 1, row: 4, col: 8, mode: /** @type {const} */ ("patrol"), next: { ...SPAWN }, spawn: { row: 4, col: 8 } };
+    const hit = touch({ ...run, wardens: [run.wardens[0], other] });
+    expect(hit.status).toBe("active");
+    const tiles = hit.wardens.map((/** @type {any} */ warden) => `${warden.row},${warden.col}`);
+    expect(new Set(tiles).size).toBe(tiles.length);
+    expect(hit.wardens[1]).toMatchObject(SPAWN);
+  });
 });
 
 describe("N-05 a Question action never changes a Classic Run", () => {

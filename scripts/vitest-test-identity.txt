@@ -1011,6 +1011,7 @@ tests/engine-gen2-e6.test.js > Active Run Recovery needs spawn and par recovers 
 tests/engine-gen2-e6.test.js > B-128 wardensDefeated is at most wardenCount + 1 one Warden counts once however often it is answered
 tests/engine-gen2-e6.test.js > B-128 wardensDefeated is at most wardenCount + 1 the replay score bound still covers the best escape score
 tests/engine-gen2-e6.test.js > B-128 wardensDefeated is at most wardenCount + 1 the server accepts wardenCount + 1 with a Gate Warden and refuses one more
+tests/engine-gen2-e6.test.js > N-04 a Classic Run holds no Question (rule 9, rule 10) a returned Warden never takes the next tile of another Warden
 tests/engine-gen2-e6.test.js > N-04 a Classic Run holds no Question (rule 9, rule 10) an occupied spawn sends the Warden to the nearest free tile
 tests/engine-gen2-e6.test.js > N-04 a Classic Run holds no Question (rule 9, rule 10) contact costs 1 Vitality, sends the Warden to its spawn and keeps the Run active
 tests/engine-gen2-e6.test.js > N-04 a Classic Run holds no Question (rule 9, rule 10) holdsQuestions follows the twist of the rules row

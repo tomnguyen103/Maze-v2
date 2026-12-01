@@ -328,7 +328,8 @@ A hostile presence that moves through the labyrinth after the Explorer acts.
 Each Warden shows its next step as a Telegraph before the Explorer acts.
 In generation 2, each Warden keeps its spawn tile. Warden contact (rule 9) sends the
 Warden back to the spawn, or to the nearest free tile when the spawn is taken. A Run
-that holds no Question charges 1 Vitality for contact and stays active. In a Quest
+that holds no Question charges 1 Vitality for contact and stays active, unless no
+Vitality remains: then the Run is lost. In a Quest
 Run, contact starts a Warden Challenge (ADR 0076).
 _Avoid_: Monster, enemy, ghost
 

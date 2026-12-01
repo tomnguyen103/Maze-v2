@@ -1006,7 +1006,7 @@ const lose = (run, explorer, message) => ({ ...run, explorer, challenge: null, s
 
 /**
  * Rule 9 (ADR 0076): a Warden goes back to its spawn. The spawn tile may hold the
- * Explorer or another Warden. Then the Warden takes the nearest free tile of the
+ * Explorer, another Warden, or the next tile of another Warden. Then the Warden takes the nearest free tile of the
  * spawn (breadth-first, ties in DIRECTIONS order).
  *
  * @param {GameRun} run
@@ -1015,8 +1015,9 @@ const lose = (run, explorer, message) => ({ ...run, explorer, challenge: null, s
  * @returns {GameRun}
  */
 function returnToPost(run, id, mark = {}) {
-  const taken = new Set([run.explorer, ...run.wardens.filter((warden) => warden.id !== id)].map(positionKey));
   const warden = /** @type {Warden} */ (run.wardens.find((candidate) => candidate.id === id));
+  // Another Warden still steps to its next tile in this action, so that tile counts as taken.
+  const taken = new Set([run.explorer, ...run.wardens.flatMap((other) => (other === warden ? [] : [other, other.next]))].map(positionKey));
   const key = [...distancesFrom(run.labyrinth, warden.spawn).keys()].find((tile) => !taken.has(tile));
   const [row, col] = /** @type {string} */ (key).split(",").map(Number);
   return {
