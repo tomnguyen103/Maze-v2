@@ -464,6 +464,12 @@ tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity un
 tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) R-06 numbers an Echo only once its tile is revealed
 tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) R-07 a Warden paints nothing while its tile is in Fog
 tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) R-07 a Warden paints once its tile is revealed
+tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) on a gen2 Run (inSight) a remembered-only tile shows no entity R-05 the Gate paints nothing on a remembered tile
+tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) on a gen2 Run (inSight) a remembered-only tile shows no entity R-05 the Gate still paints in sight
+tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) on a gen2 Run (inSight) a remembered-only tile shows no entity R-06 an Echo paints nothing on a remembered tile
+tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) on a gen2 Run (inSight) a remembered-only tile shows no entity R-06 an Echo still paints in sight
+tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) on a gen2 Run (inSight) a remembered-only tile shows no entity R-07 a Warden paints nothing on a remembered tile
+tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) on a gen2 Run (inSight) a remembered-only tile shows no entity R-07 a Warden still paints in sight
 tests/canvas-renderer.test.js > Canvas renderer US-01.2 doubles the Coastline where Land is paper: each daylight.css mode that sets Land to paper, and not forced colours
 tests/canvas-renderer.test.js > Canvas renderer US-01.2 snaps Land cards and Passages to the tile edges at a fractional tile size
 tests/canvas-renderer.test.js > Canvas renderer US-02.1 clamps the Warden danger ring inside its tile at the large mark scale
@@ -950,6 +956,13 @@ tests/engine-gen2-fallback.test.js > E0e plain fallback Labyrinth (N-19) never t
 tests/engine-gen2-fallback.test.js > E0e plain fallback Labyrinth (N-19) returns the first valid derived seed and marks the attempt
 tests/engine-gen2-fallback.test.js > E0e plain fallback Labyrinth (N-19) returns the same Labyrinth for the same seed and size
 tests/engine-gen2-fallback.test.js > E0e plain fallback Labyrinth (N-19) tries the seed once and 16 derived seeds, then returns the fallback
+tests/engine-gen2-fog.test.js > gen2 Fog line of sight (rule 1) A-05 a Pulse, a Signal Bell, and a tick keep inSight unchanged
+tests/engine-gen2-fog.test.js > gen2 Fog line of sight (rule 1) A-05 a tile that leaves sight stays revealed and leaves inSight
+tests/engine-gen2-fog.test.js > gen2 Fog line of sight (rule 1) A-05 revealed only grows across Moves
+tests/engine-gen2-fog.test.js > gen2 Fog line of sight (rule 1) N-10 a Move reveals no tile behind a wall
+tests/engine-gen2-fog.test.js > gen2 Fog line of sight (rule 1) N-10 a Move shows the wall face and a tile past an open tile
+tests/engine-gen2-fog.test.js > gen2 Lure reads inSight a Warden in sight moves toward the Bell
+tests/engine-gen2-fog.test.js > gen2 Lure reads inSight a Warden on a remembered-only tile does not move when a Bell rings
 tests/engine-gen2-seed.test.js > E0e seed rule (N-18, #297) N-18 10,000 random texts: each output matches the stored seed pattern or is a refusal, and is repeatable
 tests/engine-gen2-seed.test.js > E0e seed rule (N-18, #297) N-18 keeps a 24-character seed and a seed from the shell producer
 tests/engine-gen2-seed.test.js > E0e seed rule (N-18, #297) N-18 refuses a lowercase seed
@@ -2917,6 +2930,9 @@ tests/trail-compass.test.js > Trail Compass Listen and Bell status a new Listen,
 tests/trail-compass.test.js > Trail Compass Listen and Bell status says every Signal Bell has rung
 tests/trail-compass.test.js > Trail Compass controller describes on demand, listens on demand, and dispatches no Run action
 tests/trail-compass.test.js > Trail Compass controller returns focus to #maze-canvas after pointer click on Describe or Listen while keeping Enter/Space focus on button (B-01)
+tests/trail-compass.test.js > Trail Compass descriptions R-08 on a gen2 Run (inSight) the Compass skips a remembered-only tile does not name the Echo on a remembered tile, and names it in sight
+tests/trail-compass.test.js > Trail Compass descriptions R-08 on a gen2 Run (inSight) the Compass skips a remembered-only tile does not name the Gate on a remembered tile, and names it in sight
+tests/trail-compass.test.js > Trail Compass descriptions R-08 on a gen2 Run (inSight) the Compass skips a remembered-only tile does not name the Warden on a remembered tile, and names it in sight
 tests/trail-compass.test.js > Trail Compass descriptions R-08 the Trail Compass names an entity only on a revealed tile (B-05) hides the Echo under Fog and names it once revealed
 tests/trail-compass.test.js > Trail Compass descriptions R-08 the Trail Compass names an entity only on a revealed tile (B-05) hides the Gate under Fog and names it once revealed
 tests/trail-compass.test.js > Trail Compass descriptions R-08 the Trail Compass names an entity only on a revealed tile (B-05) hides the Warden under Fog and names it once revealed
@@ -2926,6 +2942,8 @@ tests/trail-compass.test.js > Trail Compass descriptions never describes a Fog-h
 tests/trail-compass.test.js > Trail Compass descriptions summarizes one action result in one concise status
 tests/trail-compass.test.js > Trail Compass exits match the engine every named exit agrees with the engine
 tests/trail-compass.test.js > Trail Compass exits match the engine names an open shortcut as an exit
+tests/trail-compass.test.js > Trail Compass parity with the board R-08 on a gen2 Run gives a remembered Windway no Pulse label (ADR 0074)
+tests/trail-compass.test.js > Trail Compass parity with the board R-08 on a gen2 Run marks a Pulse-shown entity on a remembered tile (B-60)
 tests/trail-compass.test.js > Trail Compass parity with the board gives no board facts under the paused cover (A-40)
 tests/trail-compass.test.js > Trail Compass parity with the board gives the nearest revealed Warden distance, direction and mode (A-22, B-62)
 tests/trail-compass.test.js > Trail Compass parity with the board includes the Run Score total (B-57)

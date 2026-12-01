@@ -1089,6 +1089,24 @@ describe("Canvas renderer", () => {
       expect(paintCalls({ ...echo, revealed: [] }).labels).toEqual([]);
       expect(paintCalls({ ...echo, revealed: ["1,1"] }).labels).toEqual(["1"]);
     });
+
+    describe("on a gen2 Run (inSight) a remembered-only tile shows no entity", () => {
+      const entities = /** @type {const} */ ([
+        ["R-05 the Gate", gate],
+        ["R-06 an Echo", echo],
+        ["R-07 a Warden", warden]
+      ]);
+
+      it.each(entities)("%s paints nothing on a remembered tile", (_name, entity) => {
+        const remembered = { revealed: ["1,1"], inSight: [] };
+        expect(paintCalls({ ...entity, ...remembered }).calls).toEqual(paintCalls({ ...hidden, ...remembered }).calls);
+      });
+
+      it.each(entities)("%s still paints in sight", (_name, entity) => {
+        const sight = { revealed: ["1,1"], inSight: ["1,1"] };
+        expect(paintCalls({ ...entity, ...sight }).calls.length).toBeGreaterThan(paintCalls({ ...hidden, ...sight }).calls.length);
+      });
+    });
   });
 
   it("US-02.1 clamps the Warden danger ring inside its tile at the large mark scale", () => {

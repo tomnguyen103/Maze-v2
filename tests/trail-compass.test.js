@@ -65,6 +65,27 @@ describe("Trail Compass descriptions", () => {
     });
   });
 
+  describe("R-08 on a gen2 Run (inSight) the Compass skips a remembered-only tile", () => {
+    const base = () => runFixture({ wardenCount: 1, echoCount: 1 });
+    const cases = /** @type {const} */ ([
+      ["Warden", "warden", (/** @type {any} */ r) => r.wardens[0], /Warden/],
+      ["Gate", "gate", (/** @type {any} */ r) => r.gate, /Gate/],
+      ["Echo", "echo", (/** @type {any} */ r) => r.echoes[0], /Echo 1/]
+    ]);
+
+    it.each(cases)("does not name the %s on a remembered tile, and names it in sight", (_label, kind, pick, sentence) => {
+      const run = base();
+      const at = pick(run);
+      const key = `${at.row},${at.col}`;
+      const remembered = { ...run, revealed: [key], inSight: [], pulseVisible: [] };
+      expect(describeListenTargets(remembered).filter((t) => t.kind === kind)).toEqual([]);
+      expect(describeCompassState(remembered)).not.toMatch(sentence);
+      const inSight = { ...remembered, inSight: [key] };
+      expect(describeListenTargets(inSight).filter((t) => t.kind === kind)).toHaveLength(1);
+      expect(describeCompassState(inSight)).toMatch(sentence);
+    });
+  });
+
   it("never describes a Fog-hidden Echo, Warden, or Gate", () => {
     const run = runFixture();
     const revealed = new Set([...run.revealed, ...run.pulseVisible]);
@@ -631,6 +652,20 @@ describe("Trail Compass parity with the board", () => {
     );
   });
 
+  it("R-08 on a gen2 Run gives a remembered Windway no Pulse label (ADR 0074)", () => {
+    const run = structuredClone(
+      runFixture({ ruleset: { atlasRegionId: "developing", revision: "windways-v2" } })
+    );
+    const [windway] = run.windways;
+    const sourceKey = `${windway.source.row},${windway.source.col}`;
+    run.revealed = [sourceKey];
+    /** @type {any} */ (run).inSight = [];
+    run.pulseVisible = [sourceKey];
+    const text = describeCompassState(run);
+    expect(text).toContain(`and carries you to ${gridRef(windway.destination)}.`);
+    expect(text).not.toContain(`and carries you to ${gridRef(windway.destination)}, seen by Pulse.`);
+  });
+
   it("leaves a Windway unnamed when its known destination is not a passage (US-03.1, B-83)", () => {
     const run = structuredClone(
       runFixture({ ruleset: { atlasRegionId: "developing", revision: "windways-v2" } })
@@ -787,6 +822,17 @@ describe("Trail Compass parity with the board", () => {
     expect(text).not.toContain("Echo 3");
     run.revealed = ["4,4", "4,5"];
     expect(describeCompassState(run)).toContain("Echo 2 shimmers 1 east.");
+  });
+
+  it("R-08 on a gen2 Run marks a Pulse-shown entity on a remembered tile (B-60)", () => {
+    const run = listenFixture(null);
+    run.revealed = ["4,4", "4,5", "4,7"];
+    /** @type {any} */ (run).inSight = ["4,4"];
+    run.pulseVisible = ["4,5", "4,7"];
+    const text = describeCompassState(run);
+    expect(text).toContain("Echo 2 shimmers 1 east, seen by Pulse.");
+    expect(text).toMatch(/Warden on \w+ duty is 3 east, seen by Pulse\./);
+    expect(describeCompassAction({ ...run, event: { type: "pulse", message: "Pulse sent." } })).toMatch(/In range: .*Echo.*Warden/);
   });
 
   it("states the Gate by the Echo lock before the Gate Warden seal (A-16, B-62)", () => {

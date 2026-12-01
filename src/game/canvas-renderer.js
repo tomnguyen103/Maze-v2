@@ -201,6 +201,8 @@ export function createCanvasRenderer(
     const size = run.labyrinth.length;
     const tile = canvas.width / size;
     const revealed = new Set([...run.revealed, ...run.pulseVisible]);
+    // A generation 2 Run draws an Echo, the Gate, and a Warden only on a tile in sight (rule 1).
+    const seen = new Set([...(/** @type {{ inSight?: string[] }} */ (run).inSight ?? run.revealed), ...run.pulseVisible]);
     const ratio = deviceRatio;
     context.clearRect(0, 0, canvas.width, canvas.height);
     if (run.status === "paused") {
@@ -236,7 +238,7 @@ export function createCanvasRenderer(
     if (chartDirty) chartKey = nextChartKey;
     context.drawImage(fog.canvas, 0, 0);
 
-    if (revealed.has(`${run.gate.row},${run.gate.col}`)) {
+    if (seen.has(`${run.gate.row},${run.gate.col}`)) {
       isolated(() => drawGate(run.gate, tile));
     }
     for (const windway of run.windways) {
@@ -258,7 +260,7 @@ export function createCanvasRenderer(
       drawSignalBell(bell, tile);
     }
     for (const [echoIndex, echo] of run.echoes.entries()) {
-      if (!echo.collected && revealed.has(`${echo.row},${echo.col}`)) {
+      if (!echo.collected && seen.has(`${echo.row},${echo.col}`)) {
         drawEcho(echo, tile, echoIndex + 1);
       }
     }
@@ -266,7 +268,7 @@ export function createCanvasRenderer(
     const challenge = run.status === "challenge";
     if (challenge) drawExplorer(run.explorer, tile);
     for (const warden of run.wardens) {
-      if (revealed.has(`${warden.row},${warden.col}`)) {
+      if (seen.has(`${warden.row},${warden.col}`)) {
         isolated(() => drawWarden(warden, tile));
       }
     }

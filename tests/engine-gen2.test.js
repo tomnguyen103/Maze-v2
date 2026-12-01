@@ -79,15 +79,36 @@ function replayAction(entry) {
 }
 
 /**
+ * The generation 1 Fog: the radius-2 diamond around a tile, with no wall test.
+ *
+ * @param {number[][]} labyrinth
+ * @param {{ row: number, col: number }} center
+ */
+function diamondKeys(labyrinth, center) {
+  const keys = [];
+  for (let row = center.row - 2; row <= center.row + 2; row += 1) {
+    for (let col = center.col - 2; col <= center.col + 2; col += 1) {
+      if (labyrinth[row]?.[col] !== undefined && Math.abs(row - center.row) + Math.abs(col - center.col) <= 2) {
+        keys.push(`${row},${col}`);
+      }
+    }
+  }
+  return keys;
+}
+
+/**
  * Replays a golden log with the generation 2 engine and returns the Run after
  * each action. The steps mirror the server verifier: a tick for each elapsed
  * delta, and the trusted Question provided before a Challenge answer.
+ * Rule 1 (E1) changes the generation 2 Fog on purpose, so each returned state
+ * carries the generation 1 diamond in `revealed` for the hash comparison.
  *
  * @param {{ seed: string, log: { actions: Record<string, unknown>[] } } & Parameters<typeof trustedConfig>[0]} golden
  */
 function replayOnGenerationTwo(golden) {
   let run = createRun(golden.seed, parityConfig(trustedConfig(golden)));
   let elapsedMs = 0;
+  const diamond = new Set(diamondKeys(run.labyrinth, run.explorer));
   const states = [];
   for (const entry of golden.log.actions) {
     const deltaMs = /** @type {number} */ (entry.elapsedMs) - elapsedMs;
@@ -97,7 +118,8 @@ function replayOnGenerationTwo(golden) {
       run = applyAction(run, { type: "provide-question", question: GOLDEN_QUESTION });
     }
     run = applyAction(run, replayAction(entry));
-    states.push(run);
+    for (const key of diamondKeys(run.labyrinth, run.explorer)) diamond.add(key);
+    states.push({ ...run, revealed: [...diamond] });
   }
   return states;
 }

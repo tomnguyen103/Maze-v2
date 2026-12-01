@@ -124,6 +124,7 @@ import {
  *   fallback?: true,
  *   challenge: WardenChallenge | null,
  *   revealed: string[],
+ *   inSight: string[],
  *   pulseVisible: string[],
  *   pulseExpiresAt: number | null,
  *   pulses: number,
@@ -295,6 +296,7 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
     vitality: config.vitality,
     maxVitality: config.vitality
   };
+  const inSight = revealKeys(labyrinth, explorer, 2, true);
 
   return {
     version: 1,
@@ -317,7 +319,8 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
       ? { gateWarden: { id: gateWarden.id, defeated: false } }
       : {}),
     challenge: null,
-    revealed: revealKeys(labyrinth, explorer, 2),
+    revealed: inSight,
+    inSight,
     pulseVisible: [],
     pulseExpiresAt: null,
     pulses: config.pulses,
@@ -851,7 +854,7 @@ function resolveRingBell(run) {
  * @returns {GameRun}
  */
 function moveLuredWardens(run, bell) {
-  const visible = new Set([...run.revealed, ...run.pulseVisible]);
+  const visible = new Set([...run.inSight, ...run.pulseVisible]);
   const reserved = new Set([
     positionKey(run.gate),
     ...run.echoes
@@ -915,11 +918,8 @@ function expirePulse(run) {
  * @returns {GameRun}
  */
 function revealExplorerArea(run) {
-  const revealed = new Set(run.revealed);
-  for (const key of revealKeys(run.labyrinth, run.explorer, 2)) {
-    revealed.add(key);
-  }
-  return { ...run, revealed: [...revealed] };
+  const inSight = revealKeys(run.labyrinth, run.explorer, 2, true);
+  return { ...run, revealed: [...new Set([...run.revealed, ...inSight])], inSight };
 }
 
 /**
@@ -1182,6 +1182,7 @@ function cloneRun(run) {
         }
       : null,
     revealed: [...run.revealed],
+    inSight: [...run.inSight],
     pulseVisible: [...run.pulseVisible],
     event: { ...run.event }
   };
@@ -1705,14 +1706,20 @@ function protectedTilesRemainMutuallyReachable(
  * @param {number[][]} labyrinth
  * @param {Position} center
  * @param {number} radius
+ * @param {boolean} [sight] Rule 1: a wall tile is seen, but sight does not pass it.
  */
-function revealKeys(labyrinth, center, radius) {
+function revealKeys(labyrinth, center, radius, sight) {
   const keys = [];
   for (let row = center.row - radius; row <= center.row + radius; row += 1) {
     for (let col = center.col - radius; col <= center.col + radius; col += 1) {
+      const distance = Math.abs(row - center.row) + Math.abs(col - center.col);
       if (
         labyrinth[row]?.[col] !== undefined &&
-        Math.abs(row - center.row) + Math.abs(col - center.col) <= radius
+        distance <= radius &&
+        (!sight ||
+          distance < 2 ||
+          (row !== center.row && labyrinth[center.row + Math.sign(row - center.row)][center.col] === 1) ||
+          (col !== center.col && labyrinth[center.row][center.col + Math.sign(col - center.col)] === 1))
       ) {
         keys.push(`${row},${col}`);
       }

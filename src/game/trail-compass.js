@@ -41,11 +41,14 @@ function gridReference(position) {
 /**
  * A tile the Pulse alone shows: the board tints it, and it expires.
  *
+ * Entities test the in-sight tiles; Windways test the remembered tiles (ADR 0074).
+ *
  * @param {GameRun} run
  * @param {string} key
+ * @param {string[]} [tiles]
  */
-function isPulseOnly(run, key) {
-  return run.pulseVisible.includes(key) && !run.revealed.includes(key);
+function isPulseOnly(run, key, tiles = /** @type {{ inSight?: string[] }} */ (run).inSight ?? run.revealed) {
+  return run.pulseVisible.includes(key) && !tiles.includes(key);
 }
 
 /**
@@ -146,7 +149,8 @@ function directionAndDistance(run, target) {
  * @param {GameRun} run
  */
 export function describeListenTargets(run) {
-  const revealed = revealedTiles(run);
+  // A generation 2 Run lists an Echo, the Gate, and a Warden only when in sight (rule 1).
+  const revealed = new Set([...(/** @type {{ inSight?: string[] }} */ (run).inSight ?? run.revealed), ...run.pulseVisible]);
   /** @param {{ row: number, col: number }} position */
   const distance = (position) =>
     Math.abs(position.row - run.explorer.row) +
@@ -249,7 +253,7 @@ export function describeCompassState(run) {
     const key = revealed.has(sourceKey) ? sourceKey : `${row},${col}`;
     // The engine blocks a Windway whose destination is not a passage.
     if (revealed.has(key) && run.labyrinth[row]?.[col] === 1) {
-      const seen = isPulseOnly(run, key) ? ", seen by Pulse" : "";
+      const seen = isPulseOnly(run, key, run.revealed) ? ", seen by Pulse" : "";
       sentences.push(
         `A Windway starts ${directionAndDistance(run, windway.source)} ` +
           `and carries you to ${gridReference(windway.destination)}${seen}.`
@@ -309,7 +313,7 @@ function pulseNote(run) {
     return run.labyrinth[row]?.[col] === 1;
   }).length;
   const onPulse = (/** @type {{ row: number, col: number }} */ item) =>
-    pulseOnly.includes(`${item.row},${item.col}`);
+    isPulseOnly(run, `${item.row},${item.col}`);
   const echoes = run.echoes.filter((echo) => !echo.collected && onPulse(echo)).length;
   const wardens = run.wardens.filter(onPulse).length;
   const found = [
