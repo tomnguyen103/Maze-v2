@@ -9,6 +9,7 @@ import {
   openShortcutAcrossWall,
   passageNeighbors,
   positionKey,
+  pulseRadius,
   samePosition,
   tidePhaseOpen
 } from "./helpers.js";
@@ -803,13 +804,21 @@ function resolvePulse(run) {
     };
   }
 
+  const pulseVisible = revealKeys(run.labyrinth, run.explorer, pulseRadius(run.labyrinth.length));
+  // N-14: a Pulse that shows no new tile costs nothing.
+  if (pulseVisible.every((key) => run.revealed.includes(key))) {
+    return { ...run, event: { type: "pulse-refused", message: "The Pulse finds no new tile." } };
+  }
+
   const moves = run.moves + 1;
   /** @type {GameRun} */
   let next = {
     ...run,
     pulses: run.pulses - 1,
     moves,
-    pulseVisible: revealKeys(run.labyrinth, run.explorer, 4),
+    // A-24: the Pulse tiles join the map memory, also behind walls.
+    revealed: [...new Set([...run.revealed, ...pulseVisible])],
+    pulseVisible,
     pulseExpiresAt: moves + 2,
     // N-24: a Pulse clears the heading, so Intercept aims at the Explorer tile.
     lastDirection: null,

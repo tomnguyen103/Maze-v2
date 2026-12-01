@@ -394,6 +394,7 @@ _Avoid_: Hit points, health, lives
 **Pulse**:
 A limited action that temporarily reveals nearby passages without moving the Explorer.
 The Pulse control stays disabled while a Pulse is active.
+In generation 2, a Pulse adds every tile of its diamond to the map memory, also behind walls. Its radius is half the Labyrinth size, rounded down, minus 1. A Pulse that adds no new tile is refused: it costs no Pulse and no Move (ADR 0075).
 _Avoid_: Hint, scan, radar
 
 **Fog**:

@@ -16,6 +16,15 @@ export const DIRECTIONS = Object.freeze([
 ]);
 
 /**
+ * Rule 8 (ADR 0075): the Pulse radius grows with the Labyrinth row count.
+ *
+ * @param {number} size
+ */
+export function pulseRadius(size) {
+  return Math.floor(size / 2) - 1;
+}
+
+/**
  * @param {Position} position
  */
 export function positionKey(position) {
@@ -73,8 +82,7 @@ export function actionAdvancedRun(previous, next, action) {
     action.type === "pulse" ||
     action.type === "ring-bell"
   ) {
-    // These three spend a turn. Nothing else about the Run is required to
-    // change — a Pulse into already-revealed Fog is still a legal action.
+    // These three spend a turn. A gen2 Pulse that adds no tile is refused with no Move (ADR 0075).
     // A gen2 bump into the sealed Gate adds no Move but starts the Challenge (ADR 0070).
     // Only that Challenge start counts: any other action without a Move is not logged.
     return next.moves === previous.moves + 1 || (next.status === "challenge" && previous.status !== "challenge");

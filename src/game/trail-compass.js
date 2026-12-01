@@ -307,7 +307,7 @@ export function describeCompassState(run) {
  * @param {GameRun} run
  */
 function pulseNote(run) {
-  const pulseOnly = run.pulseVisible.filter((key) => !run.revealed.includes(key));
+  const pulseOnly = run.pulseVisible.filter((key) => isPulseOnly(run, key));
   const passages = pulseOnly.filter((key) => {
     const [row, col] = key.split(",").map(Number);
     return run.labyrinth[row]?.[col] === 1;

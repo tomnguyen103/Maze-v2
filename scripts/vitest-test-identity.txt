@@ -454,6 +454,7 @@ tests/canvas-follow.test.js > board tile floor and follow offset (B-10) gives ea
 tests/canvas-follow.test.js > board tile floor and follow offset (B-10) gives only the play board a tile floor from the board size and device ratio
 tests/canvas-follow.test.js > board tile floor and follow offset (B-10) scrolls the least that brings a span into view
 tests/canvas-renderer.test.js > Canvas renderer A-40 covers the whole board on pause and draws no mark under the cover
+tests/canvas-renderer.test.js > Canvas renderer ADR 0075: a Move that changes the gen2 sight repaints the Pulse flaps
 tests/canvas-renderer.test.js > Canvas renderer B-10 follows the Explorer on a move and keeps a manual scroll through an appearance repaint
 tests/canvas-renderer.test.js > Canvas renderer B-89 keeps the cached palette across frames and reads it again on a repaint attribute
 tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) R-05 paints no Gate fill while its tile is in Fog
@@ -998,6 +999,12 @@ tests/engine-gen2-e4.test.js > gen2 seeded Tide Doors (rule 7) Round 9 #1 the Ex
 tests/engine-gen2-e4.test.js > gen2 seeded Tide Doors (rule 7) Round 9 #1 the Explorer crosses a Tide Door with Moves only: period 3, offset 5
 tests/engine-gen2-e4.test.js > gen2 soft-lock freedom (R-03) R-03 no soft-lock on small generated Labyrinths for every Windway, Bridge, and Tide phase
 tests/engine-gen2-e4.test.js > gen2 soft-lock freedom (R-03) R-03 the sweep model finds a soft-lock on a trap Run
+tests/engine-gen2-e5.test.js > gen2 Pulse memory and refusal (ADR 0075) A-24 a Pulse adds tiles behind a wall to revealed
+tests/engine-gen2-e5.test.js > gen2 Pulse memory and refusal (ADR 0075) A-28 a Run holds the Pulse count of its row
+tests/engine-gen2-e5.test.js > gen2 Pulse memory and refusal (ADR 0075) N-14 a Pulse that adds no tile is refused and changes only the event
+tests/engine-gen2-e5.test.js > gen2 Pulse memory and refusal (ADR 0075) N-21 the median unknown share after 8 Moves and 1 Pulse is at most 0.70
+tests/engine-gen2-e5.test.js > gen2 Pulse memory and refusal (ADR 0075) Rule 8 the radius follows the Labyrinth size
+tests/engine-gen2-e5.test.js > gen2 Pulse memory and refusal (ADR 0075) a Pulse at 0 Pulses still gives pulse-empty
 tests/engine-gen2-fallback.test.js > E0e plain fallback Labyrinth (N-19) builds a perfect maze with no Twist and keeps the counts that fit
 tests/engine-gen2-fallback.test.js > E0e plain fallback Labyrinth (N-19) keeps the mark and the Labyrinth through a restart
 tests/engine-gen2-fallback.test.js > E0e plain fallback Labyrinth (N-19) never throws on the fallback path, on the client or on the server replay
@@ -3016,6 +3023,7 @@ tests/trail-compass.test.js > Trail Compass descriptions never describes a Fog-h
 tests/trail-compass.test.js > Trail Compass descriptions summarizes one action result in one concise status
 tests/trail-compass.test.js > Trail Compass exits match the engine every named exit agrees with the engine
 tests/trail-compass.test.js > Trail Compass exits match the engine names an open shortcut as an exit
+tests/trail-compass.test.js > Trail Compass parity with the board ADR 0075: a gen2 Pulse counts out-of-sight passages that joined the memory
 tests/trail-compass.test.js > Trail Compass parity with the board R-08 on a gen2 Run gives a remembered Windway no Pulse label (ADR 0074)
 tests/trail-compass.test.js > Trail Compass parity with the board R-08 on a gen2 Run marks a Pulse-shown entity on a remembered tile (B-60)
 tests/trail-compass.test.js > Trail Compass parity with the board gives no board facts under the paused cover (A-40)

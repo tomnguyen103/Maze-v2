@@ -835,6 +835,14 @@ describe("Trail Compass parity with the board", () => {
     expect(describeCompassAction({ ...run, event: { type: "pulse", message: "Pulse sent." } })).toMatch(/In range: .*Echo.*Warden/);
   });
 
+  it("ADR 0075: a gen2 Pulse counts out-of-sight passages that joined the memory", () => {
+    const run = listenFixture(null);
+    run.revealed = ["4,4", "4,5", "4,6"];
+    /** @type {any} */ (run).inSight = ["4,4"];
+    run.pulseVisible = ["4,4", "4,5", "4,6"];
+    expect(describeCompassAction({ ...run, event: { type: "pulse", message: "Pulse sent." } })).toMatch(/In range: \d+ passages?/);
+  });
+
   it("states the Gate by the Echo lock before the Gate Warden seal (A-16, B-62)", () => {
     const run = listenFixture(null);
     run.gate = { ...run.gate, open: false, sealed: true };

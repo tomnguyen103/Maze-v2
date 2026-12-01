@@ -234,7 +234,9 @@ export function createCanvasRenderer(
       onLayer(chart, () => paintChart(run, tile));
     }
     // The Fog repaints whole with the chart or when the known set changes, so no stale cell shows.
-    const nextFogKey = `${run.revealed.join(";")}|${run.pulseVisible.join(";")}`;
+    // A live gen2 Pulse flap depends on the sight too (ADR 0075).
+    const flapSight = run.pulseVisible.length ? /** @type {{ inSight?: string[] }} */ (run).inSight ?? [] : [];
+    const nextFogKey = `${run.revealed.join(";")}|${run.pulseVisible.join(";")}|${flapSight.join(";")}`;
     if (chartDirty || nextFogKey !== fogKey) {
       fogKey = "";
       onLayer(fog, () => paintFog(run, revealed, tile, chart.canvas));
@@ -349,7 +351,8 @@ export function createCanvasRenderer(
           continue;
         }
         traceTile(row, col, tile);
-        if (run.pulseVisible.includes(key) && !run.revealed.includes(key)) pulseCells.push([row, col]);
+        // A generation 2 Pulse joins the memory, so its flap marks tiles out of sight (ADR 0075).
+        if (run.pulseVisible.includes(key) && !(/** @type {{ inSight?: string[] }} */ (run).inSight ?? run.revealed).includes(key)) pulseCells.push([row, col]);
       }
     }
     context.clip();
