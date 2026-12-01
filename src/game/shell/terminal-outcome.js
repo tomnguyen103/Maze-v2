@@ -9,10 +9,12 @@ import { GUEST_REPLAY_OWNER_ID, saveRunRecord } from "../storage.js";
  * a direct import would pull those modules into a shared chunk and hide their bytes from the game row.
  *
  * @param {typeof import("./state.js").shellState["run"]} currentRun The Run that ended, read when the outcome was requested.
+ * @param {Pick<typeof import("./state.js").shellState, "activeFirstLight" | "activeDaily" | "currentLabyrinthNumber" | "currentLevel" | "questProgress" | "activeRunLocator">} finished
+ *   The finished Run's context, read when the outcome was requested.
  * @param {Record<string, any> & { shellState: typeof import("./state.js").shellState }} shell
  * @returns {Promise<import("./run-finish-shell.js").PersistedTerminalOutcome>}
  */
-export async function persistOutcome(currentRun, shell) {
+export async function persistOutcome(currentRun, finished, shell) {
   const {
     applyPendingDeferredCloudQuest, bestEscape, clearActiveRunLocator, clearPendingGuestDemo,
     ensureDailyShell, formatStorageSaveWarning, loadClassExpeditionPlay, loadQuestContinuityController,
@@ -20,7 +22,7 @@ export async function persistOutcome(currentRun, shell) {
     activeRegionTheme, runLoopDeps, saveNextBoundaryLocator, shellState
   } = shell;
   const won = currentRun.status === "won";
-  if (shellState.activeFirstLight) {
+  if (finished.activeFirstLight) {
     if (won) {
       markFirstLightSeen();
     }
@@ -30,24 +32,23 @@ export async function persistOutcome(currentRun, shell) {
       won
     });
   }
-  if (shellState.activeDaily) {
+  if (finished.activeDaily) {
     const dailyShell = shellState.loadedDailyShell ?? (await ensureDailyShell());
     const dailyOutcome =
-      dailyShell?.persistDailyOutcome(shellState.activeDaily, won) ?? null;
+      dailyShell?.persistDailyOutcome(finished.activeDaily, won) ?? null;
     return /** @type {const} */ ({
       kind: "daily",
       run: currentRun,
-      activeDaily: shellState.activeDaily,
+      activeDaily: finished.activeDaily,
       won,
       dailyOutcome
     });
   }
 
-  const finishedLabyrinthNumber = shellState.currentLabyrinthNumber;
-  // A cloud Quest response can replace currentLevel or run during the awaits below.
-  const finishedLevel = shellState.currentLevel;
-  const currentProgress = shellState.questProgress;
-  const locator = shellState.activeRunLocator;
+  const finishedLabyrinthNumber = finished.currentLabyrinthNumber;
+  const finishedLevel = finished.currentLevel;
+  const currentProgress = finished.questProgress;
+  const locator = finished.activeRunLocator;
   const runId = locator?.runId;
   const echoesCollected = currentRun.echoes.filter(
     (echo) => echo.collected

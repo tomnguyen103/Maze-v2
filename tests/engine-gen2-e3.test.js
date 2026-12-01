@@ -84,18 +84,38 @@ describe("gen2 Warden telegraph (US-03.1)", () => {
   });
 
   it("US-03.1 N-26 a Patrol Warden with a free neighbor never stays", () => {
-    // The Warden stands on its own Patrol target (the Gate, no Echo left) and must still leave.
+    // The Patrol target (the Gate, no Echo left) is next door and reserved, so staying is the closest tile; the Warden must still move.
     const run = handRun({
       labyrinth: corridor([1, 2, 3, 4, 5, 6, 7, 8, 9]),
       gate: { row: 4, col: 8, open: true },
       explorer: { row: 4, col: 1, vitality: 3, maxVitality: 3 },
-      wardens: [warden(0, 8)]
+      rules: { ...handRun({}).rules, huntDistance: 2, interceptRadius: 4, spawnMinimum: 5 },
+      wardens: [warden(0, 7)]
     });
     const [planned] = run.wardens;
     expect(planned.mode).toBe("patrol");
-    expect(key(planned.next)).not.toBe("4,8");
+    expect(key(planned.next)).toBe("4,6");
     const stepped = applyAction(run, { type: "pulse" });
-    expect(key(stepped.wardens[0])).not.toBe("4,8");
+    expect(key(stepped.wardens[0])).toBe("4,6");
+  });
+
+  it("US-03.1 A-49 A-54 a Warden on a reserved tile within the hunt distance hunts", () => {
+    // The Warden stands on the locked Gate; the BFS never enters it, so its distance comes from its neighbors.
+    const run = handRun({
+      gate: { row: 4, col: 8, open: false },
+      explorer: { row: 4, col: 1, vitality: 3, maxVitality: 3 },
+      wardens: [warden(0, 8)]
+    });
+    expect(run.wardens[0].mode).toBe("hunt");
+    expect(key(run.wardens[0].next)).toBe("4,7");
+  });
+
+  it("US-03.1 A-54 an odd id within the hunt distance hunts, not intercepts", () => {
+    const run = handRun({
+      explorer: { row: 4, col: 1, vitality: 3, maxVitality: 3 },
+      wardens: [warden(1, 5)]
+    });
+    expect(run.wardens[0].mode).toBe("hunt");
   });
 
   it("US-03.1 N-27 an uncollected Echo blocks the hunt distance", () => {
@@ -183,6 +203,16 @@ describe("gen2 Signal Bell and Lure (US-03.2)", () => {
     const rung = applyAction({ ...run, inSight: [...run.inSight, "4,6"] }, { type: "ring-bell" });
     const stepped = applyAction(rung, { type: "pulse" });
     expect(stepped.wardens[0].mode).not.toBe("lured");
+  });
+
+  it("US-03.2 a Bell ring ends the Pulse", () => {
+    const run = bellRun({ wardens: [] });
+    const pulsed = applyAction(run, { type: "pulse" });
+    expect(pulsed.pulseExpiresAt).not.toBeNull();
+    const rung = applyAction({ ...pulsed, inSight: [...pulsed.inSight, "4,5"] }, { type: "ring-bell" });
+    expect(rung.event.type).toBe("signal-bell-rung");
+    expect(rung.pulseExpiresAt).toBeNull();
+    expect(rung.pulseVisible).toEqual([]);
   });
 
   it("US-03.2 A-21 the nearest unspent Bell in sight rings from range", () => {

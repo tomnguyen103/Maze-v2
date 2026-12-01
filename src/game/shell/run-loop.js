@@ -808,21 +808,39 @@ function persistTerminalOutcome() {
     return shellState.terminalOutcomePromise;
   }
   const currentRun = shellState.run;
-  const persisting = import("./terminal-outcome.js").then(({ persistOutcome }) =>
-    persistOutcome(currentRun, {
-      applyPendingDeferredCloudQuest, bestEscape, clearActiveRunLocator, clearPendingGuestDemo,
-      ensureDailyShell, formatStorageSaveWarning, loadClassExpeditionPlay, loadQuestContinuityController,
-      markFirstLightSeen, markGuestDemoComplete, markGuestDemoPendingAuthentication, playerController,
-      activeRegionTheme, runLoopDeps, saveNextBoundaryLocator, shellState
-    })
-  );
-  shellState.terminalOutcomePromise = persisting.catch((error) => {
-    if (shellState.terminalOutcomePromise === persisting) {
+  // A new Run can start while the chunk loads, so read the finished Run's context now.
+  const finished = {
+    activeFirstLight: shellState.activeFirstLight,
+    activeDaily: shellState.activeDaily,
+    currentLabyrinthNumber: shellState.currentLabyrinthNumber,
+    currentLevel: shellState.currentLevel,
+    questProgress: shellState.questProgress,
+    activeRunLocator: shellState.activeRunLocator
+  };
+  const persisting = import("./terminal-outcome.js")
+    .catch(() =>
+      import(
+        // @ts-expect-error Vite treats the query as a distinct retry chunk.
+        "./terminal-outcome.js?retry=1"
+      )
+    )
+    .then(({ persistOutcome }) =>
+      persistOutcome(currentRun, finished, {
+        applyPendingDeferredCloudQuest, bestEscape, clearActiveRunLocator, clearPendingGuestDemo,
+        ensureDailyShell, formatStorageSaveWarning, loadClassExpeditionPlay, loadQuestContinuityController,
+        markFirstLightSeen, markGuestDemoComplete, markGuestDemoPendingAuthentication, playerController,
+        activeRegionTheme, runLoopDeps, saveNextBoundaryLocator, shellState
+      })
+    );
+  // A failed load clears the cache, so the next call tries again.
+  const cached = persisting.catch((error) => {
+    if (shellState.terminalOutcomePromise === cached) {
       shellState.terminalOutcomePromise = null;
     }
     throw error;
   });
-  return shellState.terminalOutcomePromise;
+  shellState.terminalOutcomePromise = cached;
+  return cached;
 }
 
 async function finishRun() {
@@ -830,7 +848,14 @@ async function finishRun() {
   setTerminalPresentationPending(true);
   showEvent("Preparing Run summary…");
   try {
-    const persisted = await persistTerminalOutcome();
+    /** @type {import("./run-finish-shell.js").PersistedTerminalOutcome} */
+    let persisted;
+    try {
+      persisted = await persistTerminalOutcome();
+    } catch {
+      showEvent("Run summary is unavailable. Try again.");
+      return;
+    }
     if (persisted.run !== shellState.run || !shellState.runFinished || persisted.kind === "stale") {
       return;
     }

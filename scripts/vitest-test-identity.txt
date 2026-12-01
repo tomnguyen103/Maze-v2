@@ -954,9 +954,12 @@ tests/engine-gen2-e3.test.js > gen2 Signal Bell and Lure (US-03.2) US-03.2 A-21 
 tests/engine-gen2-e3.test.js > gen2 Signal Bell and Lure (US-03.2) US-03.2 A-37 the Lure lasts one Warden step
 tests/engine-gen2-e3.test.js > gen2 Signal Bell and Lure (US-03.2) US-03.2 N-12 a Lured Warden never gets closer to the Explorer
 tests/engine-gen2-e3.test.js > gen2 Signal Bell and Lure (US-03.2) US-03.2 Round 9 Low 11 a ring moves no Warden and shows Lured
+tests/engine-gen2-e3.test.js > gen2 Signal Bell and Lure (US-03.2) US-03.2 a Bell ring ends the Pulse
 tests/engine-gen2-e3.test.js > gen2 Signal Bell and Lure (US-03.2) US-03.2 a Warden on a remembered-only tile is not Lured
+tests/engine-gen2-e3.test.js > gen2 Warden telegraph (US-03.1) US-03.1 A-49 A-54 a Warden on a reserved tile within the hunt distance hunts
 tests/engine-gen2-e3.test.js > gen2 Warden telegraph (US-03.1) US-03.1 A-49 R-27 a telegraph targets the Gate only while the Explorer stands on it
 tests/engine-gen2-e3.test.js > gen2 Warden telegraph (US-03.1) US-03.1 A-54 an odd id intercepts within the radius even with no heading
+tests/engine-gen2-e3.test.js > gen2 Warden telegraph (US-03.1) US-03.1 A-54 an odd id within the hunt distance hunts, not intercepts
 tests/engine-gen2-e3.test.js > gen2 Warden telegraph (US-03.1) US-03.1 N-02 N-28 each Warden step equals the prior telegraph
 tests/engine-gen2-e3.test.js > gen2 Warden telegraph (US-03.1) US-03.1 N-02 the stored telegraph is the plan of the current state
 tests/engine-gen2-e3.test.js > gen2 Warden telegraph (US-03.1) US-03.1 N-24 a Pulse clears the heading
@@ -2790,14 +2793,17 @@ tests/shell-p1-input-timers.test.js > P1a timer & announcements (B-90, B-101, B-
 tests/shell-p1-input-timers.test.js > P1a timer & announcements (B-90, B-101, B-103, B-105) updates time only when visible second changes, stops rAF while paused, and preserves full active deltaMs (B-90, B-103)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts displays quota warning inside #result-dialog when local storage rejects record/quest saves (B-18, B-19)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts does not resume paused Run from #level-dialog when another modal dialog stays open and falls back to canvas focus (C1 follow-up)
+tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts finishRun reports an unavailable Run summary when both outcome imports fail
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts ignores settled earlier Challenge fetches after Escape -> Retry challenge with the same key and guards activeDaily post-await (Round 1)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts lets Escape cancel an unanswered Challenge during Retry question and ignores late post-await fetch resolutions (C1 follow-up)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts persistTerminalOutcome does not wait for the next-Run engine preload
+tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts persistTerminalOutcome loads the retry chunk when the first outcome import fails
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts retries loading active-run-recovery after an import rejection (B-74) and surfaces limit reason warnings cleanly (B-75)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts rolls back !previousLocator on denied admission, avoids overwriting mid-await locator/auth changes, and gives feedback on freeRunsRemaining === 1 chunk failure (B-03)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts still submits full actionLogV2 to /api/scores when Campfire Resume hits QuotaExceededError and surfaces refusal notices (V1 PR 3)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts surfaces localStorage warnings when installCloudQuestProgress has startRecoveredRun === false, scopes resultStandingFor by questId, and survives throwing localStorage across boot modules (Round 1)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts tags guest escaped runs with GUEST_REPLAY_OWNER_ID in submitEscapedRun payload (4733483131)
+tests/shell-p3-audio-copy-atlas.test.js > P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focus A-21 shows Ring Bell for a gen2 Bell in sight and keeps adjacency for gen1
 tests/shell-p3-audio-copy-atlas.test.js > P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focus falls back to non-disabled controls or canvas when closing #records-dialog from a closed dialog opener (C1 watch item #1)
 tests/shell-p3-audio-copy-atlas.test.js > P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focus gates playEventSound inside eventChanged and strips First Light rewards on fieldNote and ribbon (B-61/A-34, B-63)
 tests/shell-p3-audio-copy-atlas.test.js > P3 Shell fixes: audio, copy parity, Atlas workshop focus, Records focus persists sound preference across boots, serializes #sound-toggle double clicks, and announces unavailable audio (B-65, B-66, B-68)

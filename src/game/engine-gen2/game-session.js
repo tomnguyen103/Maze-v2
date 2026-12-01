@@ -841,8 +841,9 @@ function resolveRingBell(run) {
   if (!bell) {
     return run;
   }
-  return expirePulse(
-    planWardens(
+  // The plan reads the Pulse-revealed Wardens first; then the ring ends the Pulse.
+  return {
+    ...planWardens(
       {
         ...run,
         signalBells: run.signalBells.map((candidate) =>
@@ -855,8 +856,10 @@ function resolveRingBell(run) {
         }
       },
       bell
-    )
-  );
+    ),
+    pulseVisible: [],
+    pulseExpiresAt: null
+  };
 }
 
 /**
@@ -967,7 +970,10 @@ export function planWardens(run, bell = null) {
       const tile = positionKey(position);
       return !reserved.has(tile) && !originalWardenPositions.has(tile) && !chosenTiles.has(tile);
     });
-    const distance = at(explorerDistances, warden);
+    // N-27 leaves a reserved tile out of the BFS, so a Warden that stands on one reads its distance from its neighbors.
+    const distance = explorerDistances.has(positionKey(warden))
+      ? at(explorerDistances, warden)
+      : Math.min(...passageNeighbors(run.labyrinth, warden, shortcuts).map((position) => at(explorerDistances, position))) + 1;
     /** @type {WardenMode} */
     let mode;
     /** @type {Position[]} */
