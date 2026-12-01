@@ -368,8 +368,8 @@ function pulseNote(run) {
     wardens > 0 && counted(wardens, "Warden", "Wardens")
   ].filter(Boolean);
   // Formula copied from the generation 2 engine so the Compass never imports it (as in looks/popup/motion.js).
-  const range = seenTiles(run) ? `Pulse range: ${Math.floor(run.labyrinth.length / 2) - 1} tiles. ` : "";
-  return `${range}In range: ${found.length ? found.join(", ") : "nothing new"}.`;
+  const radius = seenTiles(run) ? `Pulse radius: ${Math.floor(run.labyrinth.length / 2) - 1} tiles. ` : "";
+  return `${radius}In range: ${found.length ? found.join(", ") : "nothing new"}.`;
 }
 
 /**

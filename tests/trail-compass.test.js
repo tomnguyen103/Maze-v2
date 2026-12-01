@@ -911,7 +911,7 @@ describe("R5g generation 2 marks", () => {
   it.each([
     ["next equals the Warden tile", { next: { row: 4, col: 7 } }],
     ["next is out of seen", { inSight: ["4,4", "4,7"] }],
-    ["the Warden tile is out of seen", { inSight: ["4,4", "4,6"], pulseVisible: ["4,7"], next: { row: 4, col: 8 } }],
+    ["the next tile is out of seen while the Warden is a Pulse tile", { inSight: ["4,4", "4,6"], pulseVisible: ["4,7"], next: { row: 4, col: 8 } }],
     ["there is no next", { next: null }]
   ])("omits the Telegraph when %s", (_label, input) => {
     const run = gen2Fixture(/** @type {any} */ (input));
@@ -951,13 +951,13 @@ describe("R5g generation 2 marks", () => {
     expect(describeCompassState(run)).not.toContain("Remembered tiles");
   });
 
-  it("gives the Pulse range from the Labyrinth size on generation 2 only", () => {
-    expect(describeCompassAction(pulse(gen2Fixture({ size: 19 })))).toContain("Pulse range: 8 tiles. In range:");
-    expect(describeCompassAction(pulse(gen2Fixture({ size: 11 })))).toContain("Pulse range: 4 tiles. In range:");
+  it("gives the Pulse radius from the Labyrinth size on generation 2 only", () => {
+    expect(describeCompassAction(pulse(gen2Fixture({ size: 19 })))).toContain("Pulse radius: 8 tiles. In range:");
+    expect(describeCompassAction(pulse(gen2Fixture({ size: 11 })))).toContain("Pulse radius: 4 tiles. In range:");
     const one = gen2Fixture();
     delete one.inSight;
     const text = describeCompassAction(pulse(one));
-    expect(text).not.toContain("Pulse range");
+    expect(text).not.toContain("Pulse radius");
     expect(text).toContain("In range:");
   });
 
