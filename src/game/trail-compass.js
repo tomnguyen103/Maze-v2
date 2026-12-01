@@ -146,7 +146,8 @@ function directionAndDistance(run, target) {
  * @param {GameRun} run
  */
 export function describeListenTargets(run) {
-  const revealed = revealedTiles(run);
+  // A generation 2 Run lists an Echo, the Gate, and a Warden only when in sight (rule 1).
+  const revealed = new Set([...(/** @type {{ inSight?: string[] }} */ (run).inSight ?? run.revealed), ...run.pulseVisible]);
   /** @param {{ row: number, col: number }} position */
   const distance = (position) =>
     Math.abs(position.row - run.explorer.row) +

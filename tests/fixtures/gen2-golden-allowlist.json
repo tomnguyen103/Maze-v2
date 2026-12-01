@@ -1,3 +1,10 @@
 {
-  "ids": []
+  "ids": [
+    "gen2-classic-v2",
+    "gen2-echo-hush-v2",
+    "gen2-windways-v3",
+    "gen2-echo-bridges-v2",
+    "gen2-tide-doors-v2",
+    "gen2-warden-bells-v2"
+  ]
 }

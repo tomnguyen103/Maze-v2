@@ -368,8 +368,16 @@ The Pulse control stays disabled while a Pulse is active.
 _Avoid_: Hint, scan, radar
 
 **Fog**:
-The unrevealed portion of the labyrinth.
+The unrevealed portion of the labyrinth. In generation 2, walls block the sight of the Explorer, so Fog stays on each tile behind a wall.
 _Avoid_: Hidden cells, darkness, unexplored map
+
+**In sight**:
+The tiles that the Explorer sees from the current tile in generation 2. A radius-2 line of sight that walls block sets them. Each Move replaces the set. Echoes, the Gate, and Wardens show and answer the Signal Bell only on these tiles and on Pulse tiles.
+_Avoid_: Visible tiles, lit tiles
+
+**Remembered tile**:
+A tile that was in sight earlier in the Run and is not in sight now. Fog shows its passage. No Echo, Gate, or Warden shows on it.
+_Avoid_: Explored tile, seen tile
 
 **Chart layer**:
 The board layer that paints every Passage and every Land tile before the Fog layer

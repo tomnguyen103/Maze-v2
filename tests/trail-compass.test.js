@@ -65,6 +65,27 @@ describe("Trail Compass descriptions", () => {
     });
   });
 
+  describe("R-08 on a gen2 Run (inSight) the Compass skips a remembered-only tile", () => {
+    const base = () => runFixture({ wardenCount: 1, echoCount: 1 });
+    const cases = /** @type {const} */ ([
+      ["Warden", "warden", (/** @type {any} */ r) => r.wardens[0], /Warden/],
+      ["Gate", "gate", (/** @type {any} */ r) => r.gate, /Gate/],
+      ["Echo", "echo", (/** @type {any} */ r) => r.echoes[0], /Echo 1/]
+    ]);
+
+    it.each(cases)("does not name the %s on a remembered tile, and names it in sight", (_label, kind, pick, sentence) => {
+      const run = base();
+      const at = pick(run);
+      const key = `${at.row},${at.col}`;
+      const remembered = { ...run, revealed: [key], inSight: [], pulseVisible: [] };
+      expect(describeListenTargets(remembered).filter((t) => t.kind === kind)).toEqual([]);
+      expect(describeCompassState(remembered)).not.toMatch(sentence);
+      const inSight = { ...remembered, inSight: [key] };
+      expect(describeListenTargets(inSight).filter((t) => t.kind === kind)).toHaveLength(1);
+      expect(describeCompassState(inSight)).toMatch(sentence);
+    });
+  });
+
   it("never describes a Fog-hidden Echo, Warden, or Gate", () => {
     const run = runFixture();
     const revealed = new Set([...run.revealed, ...run.pulseVisible]);
