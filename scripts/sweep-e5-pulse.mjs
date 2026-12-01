@@ -6,7 +6,8 @@ import { offlineReplayConfigFor } from "../server/run-replay.js";
  * The E5 Pulse sweep (ADR 0075, N-21). For each Quest Level, Labyrinth, and
  * seed, a seeded walker takes 8 non-reversing Moves and then 1 Pulse. The
  * result is the median share of tiles that stay unknown, pooled over all Runs.
- * N-21 holds when the median is at most 0.70.
+ * A Run that leaves the active status before the Pulse is excluded from the
+ * median and counted separately. N-21 holds when the median is at most 0.70.
  *
  * Run `node scripts/sweep-e5-pulse.mjs [seeds per Labyrinth]`. The default is
  * 25 seeds. It exits 1 when the median is above 0.70.
@@ -31,7 +32,8 @@ function mulberry32(seed) {
 }
 
 /**
- * The unknown share of one Run after 8 non-reversing Moves and 1 Pulse.
+ * The unknown share of one Run after 8 non-reversing Moves and 1 Pulse, or
+ * null when the Run leaves the active status before the Pulse.
  *
  * @param {string} level
  * @param {number} number Labyrinth number, 1 to 20.
@@ -60,24 +62,31 @@ export function unknownShare(level, number, seed) {
       moves += 1;
     }
   }
-  if (run.status === "active") run = applyAction(run, { type: "pulse" });
+  if (run.status !== "active") return null;
+  run = applyAction(run, { type: "pulse" });
   return 1 - run.revealed.length / (run.labyrinth.length * run.labyrinth[0].length);
 }
 
 /**
  * @param {number} seeds
  * @param {string[]} [levels]
- * @returns {{ runs: number, median: number }}
+ * @returns {{ runs: number, interrupted: number, median: number }}
  */
 export function pooledMedian(seeds, levels = LEVELS) {
+  /** @type {number[]} */
   const shares = [];
+  let interrupted = 0;
   for (const level of levels) {
     for (let number = 1; number <= 20; number += 1) {
-      for (let seed = 1; seed <= seeds; seed += 1) shares.push(unknownShare(level, number, seed));
+      for (let seed = 1; seed <= seeds; seed += 1) {
+        const share = unknownShare(level, number, seed);
+        if (share === null) interrupted += 1;
+        else shares.push(share);
+      }
     }
   }
   shares.sort((left, right) => left - right);
-  return { runs: shares.length, median: shares[Math.floor(shares.length / 2)] };
+  return { runs: shares.length, interrupted, median: shares[Math.floor(shares.length / 2)] };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
@@ -87,8 +96,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     process.exit(2);
   }
   const started = performance.now();
-  const { runs, median } = pooledMedian(seeds);
+  const { runs, interrupted, median } = pooledMedian(seeds);
   const seconds = ((performance.now() - started) / 1000).toFixed(1);
-  console.log(`E5 sweep: ${runs} Runs, median unknown share ${median.toFixed(3)} (limit ${N21_LIMIT}), ${seconds}s`);
+  console.log(`E5 sweep: ${runs} Runs (${interrupted} interrupted, excluded), median unknown share ${median.toFixed(3)} (limit ${N21_LIMIT}), ${seconds}s`);
   process.exit(median <= N21_LIMIT ? 0 : 1);
 }

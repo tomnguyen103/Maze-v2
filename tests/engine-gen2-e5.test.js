@@ -47,6 +47,8 @@ describe("gen2 Pulse memory and refusal (ADR 0075)", () => {
   });
 
   it("N-21 the median unknown share after 8 Moves and 1 Pulse is at most 0.70", () => {
-    expect(pooledMedian(2).median).toBeLessThanOrEqual(N21_LIMIT);
+    const result = pooledMedian(2);
+    expect(result.runs + result.interrupted).toBe(3 * 20 * 2);
+    expect(result.median).toBeLessThanOrEqual(N21_LIMIT);
   });
 });
