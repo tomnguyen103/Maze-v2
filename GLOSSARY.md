@@ -322,6 +322,7 @@ _Avoid_: Destination, goal, finish
 
 **Warden**:
 A hostile presence that moves through the labyrinth after the Explorer acts.
+Each Warden shows its next step as a Telegraph before the Explorer acts.
 _Avoid_: Monster, enemy, ghost
 
 **Warden Challenge**:
@@ -357,10 +358,21 @@ never provides a second source of pre-answer help.
 _Avoid_: Question Hint, generated explanation, answer reveal
 
 **Warden Mode**:
-The readable tactic a Warden currently follows: Patrol, Hunt, Intercept, or the
-one-action Lured state created only by a Warden Bell Trail Twist.
+The readable tactic a Warden follows at its next step: Patrol, Hunt, Intercept, or the
+one-action Lured state created by a Signal Bell ring. It is the mode of the Telegraph.
+Hunt wins within the hunt distance. Intercept applies to odd ids within the intercept radius.
 The Readout shows one mode for all Wardens. The rank is Intercept, Hunt, Lured, Patrol.
 _Avoid_: Difficulty level, random behavior, AI state
+
+**Telegraph**:
+The mode and next tile a Warden has planned. The Run stores it on the Warden at the end of
+each action, so the Explorer can read the next Warden step before acting.
+_Avoid_: Prediction, intent, preview
+
+**Lured**:
+The Warden Mode a Signal Bell ring gives a Warden the Explorer can see. A Lured Warden
+never gets closer to the Explorer and lasts one Warden step.
+_Avoid_: Distracted, attracted, called
 
 **Tactics Lab**:
 An optional Workshop surface with fixed, unscored drills that teach the

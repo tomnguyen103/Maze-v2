@@ -27,6 +27,8 @@ export function successorRules(revision) {
     twist: /** @type {TwistFamily} */ (revision === "classic-v2" ? "none" : revision.slice(0, revision.lastIndexOf("-v"))),
     windwayAcceptor: /** @type {"current"} */ ("current"),
     twistCounts: { windways: 2, tideDoors: 2, signalBells: 2 },
-    huntDistance: 7
+    huntDistance: 7,
+    interceptRadius: 9,
+    spawnMinimum: 10
   };
 }

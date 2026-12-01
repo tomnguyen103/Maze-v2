@@ -49,27 +49,27 @@ const EXPECTED = Object.freeze({
  * form, so windways-v1 equals windways-v2.
  */
 const EXPECTED_GEN2 = Object.freeze({
-  "echo-hush-v1:bright-start": "06c32493170c3fb2",
-  "echo-hush-v1:trail-scout": "2b7fb5344c91e777",
-  "echo-hush-v1:maze-master": "3ed08658716cb839",
-  "windways-v2:bright-start": "660a84c7d64cb548",
-  "windways-v2:trail-scout": "1be7d65f1cd10c01",
-  "windways-v2:maze-master": "d09cb53da9c35214",
-  "echo-bridges-v1:bright-start": "5e969843ecf3b570",
-  "echo-bridges-v1:trail-scout": "da5704e73b7aa23e",
-  "echo-bridges-v1:maze-master": "b8fe7d931810f7cc",
-  "tide-doors-v1:bright-start": "21a43dea8bbb7962",
-  "tide-doors-v1:trail-scout": "b388545fdc4edc19",
-  "tide-doors-v1:maze-master": "00997d7c6cf82d21",
-  "warden-bells-v1:bright-start": "7b086fdb41d4bda8",
-  "warden-bells-v1:trail-scout": "b1dcbf7800f4ebff",
-  "warden-bells-v1:maze-master": "fd78776933558824",
-  "windways-v1:bright-start": "660a84c7d64cb548",
-  "windways-v1:trail-scout": "1be7d65f1cd10c01",
-  "windways-v1:maze-master": "d09cb53da9c35214",
-  "classic-v1:bright-start": "82705e61010a24e2",
-  "classic-v1:trail-scout": "704a9b3d2aeacc4d",
-  "classic-v1:maze-master": "1cc92f0a18014d01"
+  "echo-hush-v1:bright-start": "95d489366c7a36d2",
+  "echo-hush-v1:trail-scout": "fad04428f208401f",
+  "echo-hush-v1:maze-master": "c254e7b3d4cfd2b4",
+  "windways-v2:bright-start": "148a96c9b6147934",
+  "windways-v2:trail-scout": "d7bb0da1bbcb7781",
+  "windways-v2:maze-master": "8d586f3d1bd3527a",
+  "echo-bridges-v1:bright-start": "91b90afd4f4562de",
+  "echo-bridges-v1:trail-scout": "8160ea1af531c142",
+  "echo-bridges-v1:maze-master": "6aaa9c346ab62251",
+  "tide-doors-v1:bright-start": "42176e3722416f78",
+  "tide-doors-v1:trail-scout": "019b9369b09db49d",
+  "tide-doors-v1:maze-master": "c014ee48b1385414",
+  "warden-bells-v1:bright-start": "78eb43ef7cb57a5f",
+  "warden-bells-v1:trail-scout": "83bd68b0fdebff30",
+  "warden-bells-v1:maze-master": "e37b6d39c43466f7",
+  "windways-v1:bright-start": "148a96c9b6147934",
+  "windways-v1:trail-scout": "d7bb0da1bbcb7781",
+  "windways-v1:maze-master": "8d586f3d1bd3527a",
+  "classic-v1:bright-start": "c9fb9aad4346445b",
+  "classic-v1:trail-scout": "fe4a30703c0f6989",
+  "classic-v1:maze-master": "f0524af2626ba8e2"
 });
 
 /**

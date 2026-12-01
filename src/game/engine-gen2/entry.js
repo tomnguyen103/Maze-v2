@@ -3,9 +3,12 @@ import { successorConfigRow } from "./config-rows.js";
 import { generateRun } from "./generator.js";
 import { LABEL_BY_FAMILY, successorRules } from "./successor-rules.js";
 
-export * from "./game-session.js";
+export { DEFAULT_CONFIG, isCorrectAnswer } from "./game-session.js";
 
-/** @typedef {import("./game-session.js").RunConfigInput} RunConfigInput */
+/**
+ * @typedef {import("./game-session.js").RunConfigInput} RunConfigInput
+ * @typedef {import("./game-session.js").GameRun} GameRun
+ */
 
 /**
  * The client loads this module as generation 2. A caller that knows only the

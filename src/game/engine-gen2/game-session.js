@@ -1,11 +1,13 @@
 import { compareKeys } from "../compare-keys.js";
 import {
   DIRECTIONS,
+  distancesFrom,
   everyReachableTileReachesObjectives,
   getOpenTiles,
   isPassage,
   normalizeSeed,
   openShortcutAcrossWall,
+  passageNeighbors,
   positionKey,
   samePosition,
   tidePhaseOpen
@@ -38,7 +40,7 @@ import {
  *   spent: boolean
  * }} SignalBell
  * @typedef {"patrol" | "hunt" | "intercept" | "lured"} WardenMode
- * @typedef {Position & { id: number, mode: WardenMode }} Warden
+ * @typedef {Position & { id: number, mode: WardenMode, next: Position }} Warden
  * @typedef {{
  *   id: string,
  *   prompt: string,
@@ -68,7 +70,9 @@ import {
  *   twist: "none" | "echo-hush" | "windways" | "echo-bridges" | "tide-doors" | "warden-bells",
  *   windwayAcceptor: "current",
  *   twistCounts: { windways: number, tideDoors: number, signalBells: number },
- *   huntDistance: number
+ *   huntDistance: number,
+ *   interceptRadius: number,
+ *   spawnMinimum: number
  * }} RunRules
  * @typedef {{
  *   size?: number,
@@ -179,7 +183,6 @@ export const DEFAULT_CONFIG = Object.freeze({
   pulses: 2
 });
 
-const INTERCEPT_DISTANCE = 10;
 const INTERCEPT_STEPS = 2;
 
 /**
@@ -229,8 +232,8 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
     occupied,
     config.wardenCount,
     random,
-    Math.max(5, Math.floor(config.size * 0.6))
-  ).map((position, id) => ({ ...position, id, mode: "patrol" }));
+    config.rules.spawnMinimum
+  ).map((position, id) => ({ ...position, id, mode: "patrol", next: { ...position } }));
   const gateWarden = config.gateWarden
     ? generatedWardens.at(-1)
     : undefined;
@@ -289,7 +292,7 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
   };
   const inSight = revealKeys(labyrinth, explorer, 2, true);
 
-  return {
+  return planWardens({
     version: 1,
     seed,
     config,
@@ -328,7 +331,7 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
       message:
         `Recover ${config.echoCount} ${config.echoCount === 1 ? "Echo" : "Echoes"}, then reach the Gate. Answer correctly to defeat Wardens.`
     }
-  };
+  });
 }
 
 /**
@@ -352,6 +355,21 @@ export function isCorrectAnswer(question, answerId) {
  * @returns {GameRun}
  */
 export function applyAction(run, action) {
+  const next = resolveAction(run, action);
+  // Rule 4 (ADR 0072): a spent turn or a defeated Warden changes the plan. A restart and a ring plan inside.
+  const replan =
+    next.moves !== run.moves || (action.type === "answer-question" && next.wardensDefeated !== run.wardensDefeated);
+  return replan && action.type !== "ring-bell" && (next.status === "active" || next.status === "challenge")
+    ? planWardens(next)
+    : next;
+}
+
+/**
+ * @param {GameRun} run
+ * @param {GameAction} action
+ * @returns {GameRun}
+ */
+function resolveAction(run, action) {
   if (action.type === "restart") {
     return createRun(run.seed, { ...run.config, attempt: run.attempt, fallback: run.fallback });
   }
@@ -766,7 +784,7 @@ function resolveMove(run, directionName) {
     };
   }
 
-  next = moveWardens(next);
+  next = stepWardens(next);
   return carried ? next : resolveWardenContact(next);
 }
 
@@ -793,16 +811,21 @@ function resolvePulse(run) {
     moves,
     pulseVisible: revealKeys(run.labyrinth, run.explorer, 4),
     pulseExpiresAt: moves + 2,
+    // N-24: a Pulse clears the heading, so Intercept aims at the Explorer tile.
+    lastDirection: null,
     event: {
       type: "pulse",
       message: "Pulse reveals nearby tiles briefly."
     }
   };
-  next = moveWardens(next);
+  next = stepWardens(next);
   return resolveWardenContact(next);
 }
 
 /**
+ * Rule 5 (ADR 0072): the nearest unspent Bell on an in-sight tile rings. The
+ * ring moves no Warden. It plans the visible Wardens as Lured for the next step.
+ *
  * @param {GameRun} run
  * @returns {GameRun}
  */
@@ -810,82 +833,30 @@ function resolveRingBell(run) {
   if (run.rules.twist !== "warden-bells") {
     return run;
   }
-  const bell = run.signalBells.find(
-    (candidate) =>
-      !candidate.spent &&
-      Math.abs(candidate.row - run.explorer.row) +
-        Math.abs(candidate.col - run.explorer.col) === 1
-  );
+  /** @param {SignalBell} bell */
+  const reach = (bell) => Math.abs(bell.row - run.explorer.row) + Math.abs(bell.col - run.explorer.col);
+  const bell = run.signalBells
+    .filter((candidate) => !candidate.spent && run.inSight.includes(positionKey(candidate)))
+    .sort((left, right) => reach(left) - reach(right) || left.id - right.id)[0];
   if (!bell) {
     return run;
   }
-  /** @type {GameRun} */
-  let next = {
-    ...run,
-    signalBells: run.signalBells.map((candidate) =>
-      candidate.id === bell.id
-        ? { ...candidate, spent: true }
-        : { ...candidate }
-    ),
-    moves: run.moves + 1,
-    event: {
-      type: "signal-bell-rung",
-      message: "Signal Bell rung. Revealed ordinary Wardens are Lured for this action."
-    }
-  };
-  next = moveLuredWardens(next, bell);
-  next = expirePulse(next);
-  return resolveWardenContact(next);
-}
-
-/**
- * @param {GameRun} run
- * @param {SignalBell} bell
- * @returns {GameRun}
- */
-function moveLuredWardens(run, bell) {
-  const visible = new Set([...run.inSight, ...run.pulseVisible]);
-  const reserved = new Set([
-    positionKey(run.gate),
-    ...run.echoes
-      .filter((echo) => !echo.collected)
-      .map((echo) => positionKey(echo))
-  ]);
-  const targetDistances = distancesFrom(run.labyrinth, bell);
-  const originalWardenPositions = new Set(run.wardens.map(positionKey));
-  /** @type {Warden[]} */
-  const wardens = [];
-  for (const warden of run.wardens) {
-    if (!visible.has(positionKey(warden))) {
-      wardens.push({ ...warden });
-      continue;
-    }
-    const occupied = new Set([
-      ...originalWardenPositions,
-      ...wardens.map(positionKey)
-    ]);
-    const currentDistance =
-      targetDistances.get(positionKey(warden)) ?? Infinity;
-    const candidates = passageNeighbors(run.labyrinth, warden)
-      .filter(
-        (position) =>
-          !reserved.has(positionKey(position)) &&
-          !occupied.has(positionKey(position)) &&
-          (targetDistances.get(positionKey(position)) ?? Infinity) <
-            currentDistance
-      )
-      .sort((left, right) => {
-        const distance =
-          (targetDistances.get(positionKey(left)) ?? Infinity) -
-          (targetDistances.get(positionKey(right)) ?? Infinity);
-        // Code-unit order, not `localeCompare`: a Lured Warden must pick the
-        // same tile on every device, and collation is locale-dependent.
-        return distance || compareKeys(positionKey(left), positionKey(right));
-      });
-    const chosen = candidates[0] ?? warden;
-    wardens.push({ ...chosen, id: warden.id, mode: "lured" });
-  }
-  return { ...run, wardens };
+  return expirePulse(
+    planWardens(
+      {
+        ...run,
+        signalBells: run.signalBells.map((candidate) =>
+          candidate.id === bell.id ? { ...candidate, spent: true } : { ...candidate }
+        ),
+        moves: run.moves + 1,
+        event: {
+          type: "signal-bell-rung",
+          message: "Signal Bell rung. Revealed ordinary Wardens are Lured for this action."
+        }
+      },
+      bell
+    )
+  );
 }
 
 /**
@@ -953,89 +924,89 @@ function collectEcho(run) {
 }
 
 /**
+ * Each Warden steps to the tile it telegraphed. A step never plans.
+ *
  * @param {GameRun} run
  * @returns {GameRun}
  */
-function moveWardens(run) {
+function stepWardens(run) {
+  return { ...run, wardens: run.wardens.map((warden) => ({ ...warden, ...warden.next })) };
+}
+
+/**
+ * Rule 4 (ADR 0072): store the mode and the next tile of each Warden. The
+ * engine plans at the end of an action, so the next step only reads the plan.
+ * A given bell plans the visible Wardens as Lured (rule 5).
+ *
+ * @param {GameRun} run
+ * @param {SignalBell | null} [bell]
+ * @returns {GameRun}
+ */
+export function planWardens(run, bell = null) {
   const shortcuts = [...run.echoBridges, ...run.tideDoors];
-  // Rule 6 (ADR 0070): a Warden never steps onto a Windway source.
+  // Rule 6 (ADR 0070): a Warden never steps onto a Windway source. A locked Gate is
+  // free only while the Explorer stands on it (A-49). Reserved tiles also bound every distance (N-27).
   const reserved = new Set([
-    positionKey(run.gate),
+    ...(samePosition(run.explorer, run.gate) ? [] : [positionKey(run.gate)]),
     ...run.windways.map(({ source }) => positionKey(source)),
-    ...run.echoes
-      .filter((echo) => !echo.collected)
-      .map((echo) => positionKey(echo))
+    ...run.echoes.filter((echo) => !echo.collected).map((echo) => positionKey(echo))
   ]);
-  const explorerDistances = distancesFrom(
-    run.labyrinth,
-    run.explorer,
-    shortcuts
-  );
+  const explorerDistances = distancesFrom(run.labyrinth, run.explorer, shortcuts, reserved);
+  const bellDistances = bell ? distancesFrom(run.labyrinth, bell, shortcuts, reserved) : null;
+  const visible = new Set([...run.inSight, ...run.pulseVisible]);
   const originalWardenPositions = new Set(run.wardens.map(positionKey));
+  /** @type {Set<string>} */
+  const chosenTiles = new Set();
+  /** @param {Map<string, number>} distances @param {Position} position */
+  const at = (distances, position) => distances.get(positionKey(position)) ?? Infinity;
   /** @type {Warden[]} */
   const wardens = [];
 
   for (const warden of run.wardens) {
-    /** @type {Set<string>} */
-    const occupiedByWarden = new Set([
-      ...originalWardenPositions,
-      ...wardens.map(positionKey)
-    ]);
+    const free = passageNeighbors(run.labyrinth, warden, shortcuts).filter((position) => {
+      const tile = positionKey(position);
+      return !reserved.has(tile) && !originalWardenPositions.has(tile) && !chosenTiles.has(tile);
+    });
+    const distance = at(explorerDistances, warden);
+    /** @type {WardenMode} */
+    let mode;
     /** @type {Position[]} */
-    const candidates = passageNeighbors(
-      run.labyrinth,
-      warden,
-      shortcuts
-    ).filter(
-      (position) =>
-        !reserved.has(positionKey(position)) &&
-        !occupiedByWarden.has(positionKey(position))
-    );
-    /** @type {Position[]} */
-    let legal = candidates.length > 0
-      ? candidates
-      : [warden];
-    const currentDistance = explorerDistances.get(positionKey(warden)) ?? Infinity;
-    const intercept =
-      warden.id % 2 === 1 &&
-      run.lastDirection !== null &&
-      currentDistance <= INTERCEPT_DISTANCE;
-    const hunt = !intercept && currentDistance <= run.rules.huntDistance;
-    const mode = intercept ? "intercept" : hunt ? "hunt" : "patrol";
-    if (mode === "patrol" && candidates.length > 0) {
-      legal = [...candidates, warden];
+    let ordered;
+    if (bellDistances && visible.has(positionKey(warden))) {
+      // N-12: a Lured Warden never gets closer to the Explorer. It may stay.
+      mode = "lured";
+      const legal = [warden, ...free.filter((position) => at(explorerDistances, position) >= distance)];
+      const best = Math.min(...legal.map((position) => at(bellDistances, position)));
+      // Code-unit order, not localeCompare: every device picks the same tile.
+      ordered = legal
+        .filter((position) => at(bellDistances, position) === best)
+        .sort((left, right) => compareKeys(positionKey(left), positionKey(right)));
+    } else {
+      // A-54: Hunt, then Intercept for an odd id, then Patrol.
+      mode =
+        distance <= run.rules.huntDistance
+          ? "hunt"
+          : warden.id % 2 === 1 && distance <= run.rules.interceptRadius
+            ? "intercept"
+            : "patrol";
+      const targetDistances =
+        mode === "hunt"
+          ? explorerDistances
+          : distancesFrom(
+              run.labyrinth,
+              mode === "intercept" ? predictedExplorerPosition(run) : patrolTarget(run, warden),
+              shortcuts,
+              reserved
+            );
+      // N-26: a Warden stays only when it has no free neighbor.
+      const legal = free.length > 0 ? free : [warden];
+      const best = Math.min(...legal.map((position) => at(targetDistances, position)));
+      ordered = legal.filter((position) => at(targetDistances, position) === best);
     }
-    const target =
-      mode === "intercept"
-        ? predictedExplorerPosition(run)
-        : mode === "hunt"
-          ? run.explorer
-          : patrolTarget(run, warden);
-    const targetDistances = distancesFrom(
-      run.labyrinth,
-      target,
-      shortcuts
-    );
-    /** @type {Position[]} */
-    const ordered = [...legal].sort((left, right) => {
-      const leftDistance = targetDistances.get(positionKey(left)) ?? Infinity;
-      const rightDistance = targetDistances.get(positionKey(right)) ?? Infinity;
-      return leftDistance - rightDistance;
-    });
-    const bestDistance = targetDistances.get(positionKey(ordered[0])) ?? Infinity;
-    /** @type {Position[]} */
-    const tied = ordered.filter(
-      (position) =>
-        (targetDistances.get(positionKey(position)) ?? Infinity) === bestDistance
-    );
     const random = createRandom(`${run.seed}:warden:${warden.id}:turn:${run.moves}`);
-    /** @type {Position} */
-    const chosen = tied[Math.floor(random() * tied.length)] ?? warden;
-    wardens.push({
-      ...chosen,
-      id: warden.id,
-      mode
-    });
+    const next = ordered[Math.floor(random() * ordered.length)];
+    chosenTiles.add(positionKey(next));
+    wardens.push({ ...warden, mode, next: { row: next.row, col: next.col } });
   }
 
   return { ...run, wardens };
@@ -1178,7 +1149,7 @@ function normalizeConfig(input) {
  */
 function normalizeRuleset(identity, row) {
   const { atlasRegionId, revision, label } = identity ?? {};
-  const { twist, windwayAcceptor, twistCounts, huntDistance } = row ?? {};
+  const { twist, windwayAcceptor, twistCounts, huntDistance, interceptRadius, spawnMinimum } = row ?? {};
   const { windways, tideDoors, signalBells } = twistCounts ?? {};
   // includes() compares strictly, so a non-string value never passes.
   if (
@@ -1187,14 +1158,16 @@ function normalizeRuleset(identity, row) {
     windwayAcceptor !== "current" ||
     // Each count and huntDistance is a positive integer. The placement loops
     // test the count only after they accept a candidate, so a zero count never reaches them.
-    ![windways, tideDoors, signalBells, huntDistance].every((n) => Number.isInteger(n) && n > 0)
+    ![windways, tideDoors, signalBells, huntDistance, interceptRadius, spawnMinimum].every((n) => Number.isInteger(n) && n > 0) ||
+    // R-17: an ordinary Warden spawns beyond the Intercept radius.
+    spawnMinimum <= interceptRadius
   ) {
     throw new Error("Run rules row is invalid.");
   }
   // Rebuild the row from its known fields, so an extra key never reaches the Run.
   return {
     ruleset: { atlasRegionId, revision, label },
-    rules: { twist, windwayAcceptor, twistCounts: { windways, tideDoors, signalBells }, huntDistance }
+    rules: { twist, windwayAcceptor, twistCounts: { windways, tideDoors, signalBells }, huntDistance, interceptRadius, spawnMinimum }
   };
 }
 
@@ -1269,58 +1242,6 @@ function generateLabyrinth(size, random, loops) {
   }
 
   return labyrinth;
-}
-
-/**
- * @param {number[][]} labyrinth
- * @param {Position} start
- * @param {(EchoBridge | TideDoor)[]} [shortcuts]
- */
-function distancesFrom(labyrinth, start, shortcuts = []) {
-  const distances = new Map([[positionKey(start), 0]]);
-  const queue = [start];
-
-  for (let index = 0; index < queue.length; index += 1) {
-    const current = queue[index];
-    const distance = distances.get(positionKey(current)) ?? 0;
-    for (const neighbor of passageNeighbors(
-      labyrinth,
-      current,
-      shortcuts
-    )) {
-      const key = positionKey(neighbor);
-      if (distances.has(key)) {
-        continue;
-      }
-      distances.set(key, distance + 1);
-      queue.push(neighbor);
-    }
-  }
-  return distances;
-}
-
-/**
- * @param {number[][]} labyrinth
- * @param {Position} position
- * @param {(EchoBridge | TideDoor)[]} [shortcuts]
- */
-function passageNeighbors(labyrinth, position, shortcuts = []) {
-  const direct = DIRECTIONS.map((direction) => ({
-    row: position.row + direction.row,
-    col: position.col + direction.col
-  })).filter((candidate) => isPassage(labyrinth, candidate));
-  const shortcutNeighbors = shortcuts
-    .filter((shortcut) => shortcut.open)
-    .flatMap((shortcut) => {
-      if (samePosition(shortcut.from, position)) {
-        return [{ ...shortcut.to }];
-      }
-      if (samePosition(shortcut.to, position)) {
-        return [{ ...shortcut.from }];
-      }
-      return [];
-    });
-  return [...direct, ...shortcutNeighbors];
 }
 
 /**

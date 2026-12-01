@@ -226,7 +226,8 @@ describe("E2 Twist counts at the config limits (B-133)", () => {
     const plan = { "windways-v3": "windways", "echo-bridges-v2": "echoBridges", "tide-doors-v2": "tideDoors", "warden-bells-v2": "signalBells" };
     const key = /** @type {Record<string, "windways" | "echoBridges" | "tideDoors" | "signalBells">} */ (plan)[revision];
     for (let index = 0; index < 40; index += 1) {
-      const config = { ...configOf(revision, first, index), size: 9 };
+      // Size 9 holds no spawn beyond the Intercept radius (ADR 0072). A shipped config uses 13 or more.
+      const config = { ...configOf(revision, first, index), size: 11 };
       const run = createRun(`E2-LIMIT-${index}`, config);
       expect(run.fallback, `${revision} ${index} is a fallback`).toBeUndefined();
       const expected = key === "echoBridges" ? run.echoes.length : run.rules.twistCounts[key];

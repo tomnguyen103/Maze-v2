@@ -950,6 +950,22 @@ tests/echo-postcard.test.js > Echo Postcard contract ignores unrelated query dat
 tests/echo-postcard.test.js > Echo Postcard contract keeps only the invitation contract and never exposes personal or replay fields
 tests/echo-postcard.test.js > Echo Postcard contract rejects invalid values when creating a Postcard
 tests/echo-postcard.test.js > Echo Postcard contract returns null for missing or mismatched Postcard fields
+tests/engine-gen2-e3.test.js > gen2 Signal Bell and Lure (US-03.2) US-03.2 A-21 the nearest unspent Bell in sight rings from range
+tests/engine-gen2-e3.test.js > gen2 Signal Bell and Lure (US-03.2) US-03.2 A-37 the Lure lasts one Warden step
+tests/engine-gen2-e3.test.js > gen2 Signal Bell and Lure (US-03.2) US-03.2 N-12 a Lured Warden never gets closer to the Explorer
+tests/engine-gen2-e3.test.js > gen2 Signal Bell and Lure (US-03.2) US-03.2 Round 9 Low 11 a ring moves no Warden and shows Lured
+tests/engine-gen2-e3.test.js > gen2 Signal Bell and Lure (US-03.2) US-03.2 a Warden on a remembered-only tile is not Lured
+tests/engine-gen2-e3.test.js > gen2 Warden telegraph (US-03.1) US-03.1 A-49 R-27 a telegraph targets the Gate only while the Explorer stands on it
+tests/engine-gen2-e3.test.js > gen2 Warden telegraph (US-03.1) US-03.1 A-54 an odd id intercepts within the radius even with no heading
+tests/engine-gen2-e3.test.js > gen2 Warden telegraph (US-03.1) US-03.1 N-02 N-28 each Warden step equals the prior telegraph
+tests/engine-gen2-e3.test.js > gen2 Warden telegraph (US-03.1) US-03.1 N-02 the stored telegraph is the plan of the current state
+tests/engine-gen2-e3.test.js > gen2 Warden telegraph (US-03.1) US-03.1 N-24 a Pulse clears the heading
+tests/engine-gen2-e3.test.js > gen2 Warden telegraph (US-03.1) US-03.1 N-26 a Patrol Warden with a free neighbor never stays
+tests/engine-gen2-e3.test.js > gen2 Warden telegraph (US-03.1) US-03.1 N-27 a Windway source blocks the hunt distance
+tests/engine-gen2-e3.test.js > gen2 Warden telegraph (US-03.1) US-03.1 N-27 an uncollected Echo blocks the hunt distance
+tests/engine-gen2-e3.test.js > gen2 spawn distance and the validator (US-03.1) US-03.1 R-17 an ordinary Warden spawns beyond the intercept radius
+tests/engine-gen2-e3.test.js > gen2 spawn distance and the validator (US-03.1) US-03.1 R-17 the Rule 12 row keeps the radius and the spawn minimum
+tests/engine-gen2-e3.test.js > gen2 spawn distance and the validator (US-03.1) US-03.1 R-17 the validator reports a Warden inside the intercept radius
 tests/engine-gen2-e4.test.js > gen2 Run immutability applyAction never writes to the previous Run of any Twist family
 tests/engine-gen2-e4.test.js > gen2 Twist carry immunity (rule 15) N-25 a Warden that reaches the Explorer after a Tide Door does not start a Challenge
 tests/engine-gen2-e4.test.js > gen2 Twist carry immunity (rule 15) N-25 a Warden that reaches the Explorer after a Windway does not start a Challenge
@@ -990,7 +1006,7 @@ tests/engine-gen2-fog.test.js > gen2 Fog line of sight (rule 1) A-05 a tile that
 tests/engine-gen2-fog.test.js > gen2 Fog line of sight (rule 1) A-05 revealed only grows across Moves
 tests/engine-gen2-fog.test.js > gen2 Fog line of sight (rule 1) N-10 a Move reveals no tile behind a wall
 tests/engine-gen2-fog.test.js > gen2 Fog line of sight (rule 1) N-10 a Move shows the wall face and a tile past an open tile
-tests/engine-gen2-fog.test.js > gen2 Lure reads inSight a Warden in sight moves toward the Bell
+tests/engine-gen2-fog.test.js > gen2 Lure reads inSight a Warden in sight is Lured and the ring moves no Warden
 tests/engine-gen2-fog.test.js > gen2 Lure reads inSight a Warden on a remembered-only tile does not move when a Bell rings
 tests/engine-gen2-generator.test.js > E2 Runs with no Echo (N-17) classic-v2: a Run with no Echo keeps its Twist and is not the fallback
 tests/engine-gen2-generator.test.js > E2 Runs with no Echo (N-17) echo-hush-v2: a Run with no Echo keeps its Twist and is not the fallback
@@ -1057,11 +1073,13 @@ tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config ro
 tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a fractional hunt distance
 tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a hunt distance as a boolean
 tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a hunt distance as a string
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a missing intercept radius
 tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a missing or malformed ruleset identity
 tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a missing row
 tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a missing twistCounts
 tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a negative count
 tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a non-object row
+tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a spawn minimum inside the intercept radius
 tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a twist inside an array
 tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a zero Tide Door count
 tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 refuses a zero Windway count

@@ -81,17 +81,18 @@ describe("gen2 Lure reads inSight", () => {
 
   it("a Warden on a remembered-only tile does not move when a Bell rings", () => {
     const run = stepped({ signalBells: bell });
-    const warden = { id: 0, row: 4, col: 7, mode: /** @type {const} */ ("patrol") };
+    const warden = { id: 0, row: 4, col: 7, mode: /** @type {const} */ ("patrol"), next: { row: 4, col: 7 } };
     const rung = applyAction({ ...run, wardens: [warden], revealed: [...run.revealed, "4,7"] }, { type: "ring-bell" });
     expect(rung.event.type).toBe("signal-bell-rung");
     expect(rung.wardens[0]).toMatchObject({ row: 4, col: 7 });
   });
 
-  it("a Warden in sight moves toward the Bell", () => {
+  it("a Warden in sight is Lured and the ring moves no Warden", () => {
     const run = stepped({ signalBells: bell });
     expect(run.inSight).toContain("4,6");
-    const warden = { id: 0, row: 4, col: 6, mode: /** @type {const} */ ("patrol") };
+    const warden = { id: 0, row: 4, col: 6, mode: /** @type {const} */ ("patrol"), next: { row: 4, col: 6 } };
     const rung = applyAction({ ...run, wardens: [warden] }, { type: "ring-bell" });
-    expect(rung.wardens[0]).toMatchObject({ row: 4, col: 5, mode: "lured" });
+    // The Bell lies between the Explorer and the Warden, so a Lured step would close in (N-12). The Warden stays.
+    expect(rung.wardens[0]).toMatchObject({ row: 4, col: 6, mode: "lured", next: { row: 4, col: 6 } });
   });
 });
