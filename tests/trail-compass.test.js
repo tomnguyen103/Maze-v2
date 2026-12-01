@@ -878,3 +878,101 @@ describe("Trail Compass parity with the board", () => {
     expect(describeCompassAction(run)).not.toContain("Nearest Warden");
   });
 });
+
+describe("R5g generation 2 marks", () => {
+  /**
+   * A generation 2 Run: an inSight array marks it. One Warden stands at 4,7 with a step to 4,6.
+   *
+   * @param {{ inSight?: string[], pulseVisible?: string[], revealed?: string[], next?: { row: number, col: number } | null, size?: number }} [input]
+   */
+  function gen2Fixture({ inSight = ["4,4", "4,6", "4,7"], pulseVisible = [], revealed = inSight, next = { row: 4, col: 6 }, size } = {}) {
+    const run = /** @type {any} */ (listenFixture(null));
+    if (size) run.labyrinth = Array.from({ length: size }, () => Array(size).fill(1));
+    run.wardens = [{ ...run.wardens[1], row: 4, col: 7, ...(next ? { next } : {}) }];
+    if (!next) delete run.wardens[0].next;
+    run.revealed = revealed;
+    run.inSight = inSight;
+    run.pulseVisible = pulseVisible;
+    return run;
+  }
+  const pulse = (/** @type {any} */ run) => ({ ...run, event: { type: "pulse", message: "Pulse sent." } });
+
+  it("names the Telegraph step in both the state and the action text", () => {
+    const run = gen2Fixture();
+    expect(describeCompassState(run)).toContain("A Warden on patrol duty is 3 east, next step west.");
+    expect(describeCompassAction(run)).toContain("Nearest Warden: patrol, 3 east, next step west.");
+  });
+
+  it("keeps the Pulse suffix last", () => {
+    const run = gen2Fixture({ inSight: ["4,4"], pulseVisible: ["4,6", "4,7"], revealed: ["4,4", "4,6", "4,7"] });
+    expect(describeCompassState(run)).toContain("3 east, next step west, seen by Pulse.");
+  });
+
+  it.each([
+    ["next equals the Warden tile", { next: { row: 4, col: 7 } }],
+    ["next is out of seen", { inSight: ["4,4", "4,7"] }],
+    ["the next tile is out of seen while the Warden is a Pulse tile", { inSight: ["4,4", "4,6"], pulseVisible: ["4,7"], next: { row: 4, col: 8 } }],
+    ["there is no next", { next: null }]
+  ])("omits the Telegraph when %s", (_label, input) => {
+    const run = gen2Fixture(/** @type {any} */ (input));
+    expect(describeCompassState(run)).not.toContain("next step");
+    expect(describeCompassAction(run)).not.toContain("next step");
+  });
+
+  it("omits the Telegraph on a generation 1 Run", () => {
+    const run = gen2Fixture();
+    delete run.inSight;
+    expect(describeCompassState(run)).not.toContain("next step");
+    expect(describeCompassAction(run)).not.toContain("next step");
+  });
+
+  it("counts a Pulse tile as seen for the Telegraph", () => {
+    const run = gen2Fixture({ inSight: ["4,4"], pulseVisible: ["4,6", "4,7"], revealed: ["4,4"] });
+    expect(describeCompassState(run)).toContain("next step west");
+  });
+
+  it("counts Remembered passages only, skipping walls and seen tiles", () => {
+    const run = gen2Fixture({ inSight: ["4,4"], revealed: ["4,4", "1,1", "1,2", "1,3", "0,0"], pulseVisible: ["1,3"] });
+    run.labyrinth[1][1] = run.labyrinth[1][2] = run.labyrinth[1][3] = 1;
+    run.labyrinth[0][0] = 0;
+    const text = describeCompassState(run);
+    expect(text).toContain("Remembered tiles: 2 passages out of sight.");
+    expect(text.indexOf("Exits")).toBeLessThan(text.indexOf("Remembered tiles"));
+    run.revealed = ["4,4", "1,1"];
+    expect(describeCompassState(run)).toContain("Remembered tiles: 1 passage out of sight.");
+  });
+
+  it("omits Remembered tiles at 0 and on generation 1", () => {
+    const run = gen2Fixture();
+    expect(describeCompassState(run)).not.toContain("Remembered tiles");
+    run.revealed = ["4,4", "1,1"];
+    run.labyrinth[1][1] = 1;
+    delete run.inSight;
+    expect(describeCompassState(run)).not.toContain("Remembered tiles");
+  });
+
+  it("gives the Pulse radius from the Labyrinth size on generation 2 only", () => {
+    expect(describeCompassAction(pulse(gen2Fixture({ size: 19 })))).toContain("Pulse radius: 8 tiles. In range:");
+    expect(describeCompassAction(pulse(gen2Fixture({ size: 11 })))).toContain("Pulse radius: 4 tiles. In range:");
+    const one = gen2Fixture();
+    delete one.inSight;
+    const text = describeCompassAction(pulse(one));
+    expect(text).not.toContain("Pulse radius");
+    expect(text).toContain("In range:");
+  });
+
+  it("says Remembered tiles on a real generation 2 Run after Moves leave tiles out of sight", async () => {
+    const two = await import("../src/game/engine-gen2/entry.js");
+    const { FIRST_LIGHT_SUCCESSOR_ROW } = await import("../src/game/first-light.js");
+    const { seed, ruleset, rules } = FIRST_LIGHT_SUCCESSOR_ROW;
+    let run = /** @type {any} */ (two.createRun(seed, { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1, ruleset, rules }));
+    /** @type {import("../src/game/engine-gen2/game-session.js").Direction[]} */
+    const ways = ["right", "down", "left", "up"];
+    const moved = (/** @type {any} */ from, /** @type {any} */ to) => to.explorer.row !== from.explorer.row || to.explorer.col !== from.explorer.col;
+    for (let step = 0; step < 12 && !describeCompassState(run).includes("Remembered tiles:"); step += 1) {
+      const next = ways.map((direction) => two.applyAction(run, { type: "move", direction })).filter((state) => moved(run, state));
+      run = next[step % next.length];
+    }
+    expect(describeCompassState(run)).toContain("Remembered tiles:");
+  });
+});
