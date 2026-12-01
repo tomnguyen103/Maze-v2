@@ -81,6 +81,75 @@ export function drawPulseFlaps(kit, cells, tile, labyrinth) {
 }
 
 /**
+ * The generation 2 board marks: a Remembered tile, a Warden telegraph and the Pulse range ring.
+ * A tile in `run.revealed` outside `seen` (sight and Pulse) is remembered. Colours reuse the Fog and danger roles.
+ * @param {Kit} kit
+ * @param {{ labyrinth: unknown[], revealed: string[], pulseVisible: string[], explorer: { row: number, col: number }, wardens: Array<{ row: number, col: number, next?: { row: number, col: number } }> }} run
+ * @param {Set<string>} seen
+ * @param {number} tile
+ */
+export function drawGen2Marks(kit, run, seen, tile) {
+  const { context, palette, unit, tileBox, isolated } = kit;
+  const step = tile / 24;
+  const remembered = run.revealed.filter((key) => !seen.has(key)).map((key) => tileBox(...(/** @type {[number, number]} */ (key.split(",").map(Number))), tile));
+  isolated(() => {
+    context.lineWidth = unit;
+    if (remembered.length > 0) {
+      // A folded paper corner on the top right of each remembered tile.
+      context.beginPath();
+      for (const { left, top, width } of remembered) {
+        context.moveTo(left + width - 6 * step, top);
+        context.lineTo(left + width, top);
+        context.lineTo(left + width, top + 6 * step);
+        context.closePath();
+      }
+      context.fillStyle = palette.fogSoft;
+      context.fill();
+      context.strokeStyle = palette.fogEdge;
+      context.stroke();
+      // The Memory dot sits on the bottom left.
+      context.beginPath();
+      for (const { left, top, height } of remembered) {
+        context.moveTo(left + 8.5 * step, top + height - 6 * step);
+        context.arc(left + 6 * step, top + height - 6 * step, 2.5 * step, 0, Math.PI * 2);
+      }
+      context.fillStyle = palette.fogEdge;
+      context.fill();
+    }
+    // A paper arrow tab on the tile the Warden steps to, seen only when both tiles are in sight.
+    for (const { row, col, next } of run.wardens) {
+      if (!next || (next.row === row && next.col === col) || !seen.has(`${row},${col}`) || !seen.has(`${next.row},${next.col}`)) continue;
+      const { left, top, width, height } = tileBox(next.row, next.col, tile);
+      const [x, y] = [left + width / 2, top + height / 2];
+      const [dx, dy] = [Math.sign(next.col - col), Math.sign(next.row - row)];
+      context.beginPath();
+      context.moveTo(x + dx * 5 * step, y + dy * 5 * step);
+      context.lineTo(x - dx * 5 * step - dy * 5 * step, y - dy * 5 * step + dx * 5 * step);
+      context.lineTo(x - dx * 5 * step + dy * 5 * step, y - dy * 5 * step - dx * 5 * step);
+      context.closePath();
+      context.fillStyle = palette.danger;
+      context.fill();
+      context.strokeStyle = palette.boardInk;
+      context.stroke();
+    }
+    if (run.pulseVisible.length === 0) return;
+    // The Pulse radius is floor(size / 2) - 1. The formula stays here so the renderer never imports the engine.
+    const reach = (Math.floor(run.labyrinth.length / 2) - 1 + 0.5) * tile;
+    const { left, top, width, height } = tileBox(run.explorer.row, run.explorer.col, tile);
+    const [x, y] = [left + width / 2, top + height / 2];
+    context.beginPath();
+    context.moveTo(x, y - reach);
+    context.lineTo(x + reach, y);
+    context.lineTo(x, y + reach);
+    context.lineTo(x - reach, y);
+    context.closePath();
+    context.setLineDash([3 * step, 3 * step]);
+    context.strokeStyle = palette.boardInk;
+    context.stroke();
+  });
+}
+
+/**
  * A paper band across the board centre with the Challenge heading.
  * @param {Kit} kit
  * @param {{ challenge?: { kind?: string } | null }} run

@@ -208,7 +208,8 @@ export function createCanvasRenderer(
     const tile = canvas.width / size;
     const revealed = new Set([...run.revealed, ...run.pulseVisible]);
     // A generation 2 Run draws an Echo, the Gate, and a Warden only on a tile in sight (rule 1).
-    const seen = new Set([...(/** @type {{ inSight?: string[] }} */ (run).inSight ?? run.revealed), ...run.pulseVisible]);
+    const { inSight } = /** @type {{ inSight?: string[] }} */ (run);
+    const seen = new Set([...(inSight ?? run.revealed), ...run.pulseVisible]);
     const ratio = deviceRatio;
     context.clearRect(0, 0, canvas.width, canvas.height);
     if (run.status === "paused") {
@@ -272,6 +273,8 @@ export function createCanvasRenderer(
         drawEcho(echo, tile, echoIndex + 1);
       }
     }
+    // Only a generation 2 Run (inSight) draws the Remembered tile, the Warden telegraph and the Pulse range ring.
+    if (inSight) drawLate((marks) => marks.drawGen2Marks(kit(), run, seen, tile));
     // In a Warden Challenge the Wardens draw over the Explorer, so the Warden shows on its tile.
     const challenge = run.status === "challenge";
     if (challenge) drawExplorer(run.explorer, tile);

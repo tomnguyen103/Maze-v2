@@ -1136,6 +1136,83 @@ describe("Canvas renderer", () => {
     });
   });
 
+  describe("US-01.1 and US-01.2 generation 2 board marks", () => {
+    const DANGER = "rgb(3, 3, 3)";
+    const MEMORY = "rgb(4, 4, 4)";
+    const settle = () => new Promise((done) => setTimeout(done, 0));
+    const wardenAt = (/** @type {{ row: number, col: number }} */ next) => [{ row: 1, col: 1, id: 0, mode: "patrol", next }];
+
+    /**
+     * Renders twice, so the lazy mark chunk is loaded for the recorded frame.
+     * @param {Record<string, unknown>} overrides
+     */
+    async function frame(overrides) {
+      document.body.style.setProperty("--color-danger-line", DANGER);
+      document.body.style.setProperty("--color-fog-edge", MEMORY);
+      const { context, renderer } = stubCanvas();
+      const paints = recordPaints(context);
+      const run = board(overrides);
+      renderer.render(run);
+      await settle();
+      paints.length = 0;
+      context.setLineDash.mockClear();
+      renderer.render(run);
+      return { context, paints };
+    }
+    const dots = (/** @type {Awaited<ReturnType<typeof frame>>} */ { paints }) =>
+      paintsOf(paints, "fill", MEMORY).filter((paint) => paint.path.some((step) => step.startsWith("arc(")));
+    const tabs = (/** @type {Awaited<ReturnType<typeof frame>>} */ { paints }) => paintsOf(paints, "fill", DANGER);
+    const rings = (/** @type {Awaited<ReturnType<typeof frame>>} */ { context }) =>
+      // The range ring dashes evenly; the Warden danger line dashes unevenly.
+      context.setLineDash.mock.calls.filter(([dash]) => dash.length === 2 && dash[0] === dash[1]);
+
+    const echo = { echoes: [{ row: 1, col: 1, collected: false }] };
+    const gate = { gate: { row: 1, col: 1, open: false } };
+    const warden = { wardens: [{ row: 1, col: 1, id: 0, mode: "patrol" }] };
+    const hidden = { echoes: [], wardens: [], gate: { row: 9, col: 9, open: false } };
+
+    it.each([
+      ["R-05 the Gate", gate],
+      ["R-06 an Echo", echo],
+      ["R-07 a Warden", warden]
+    ])("%s paints nothing on a remembered-only tile once the marks load", async (_name, entity) => {
+      const remembered = { revealed: ["1,1"], inSight: [] };
+      const withEntity = await frame({ ...entity, ...remembered });
+      const without = await frame({ ...hidden, ...remembered });
+      expect(withEntity.paints).toEqual(without.paints);
+      expect(dots(withEntity)).toHaveLength(1);
+    });
+
+    it("draws a Memory dot on a remembered-only tile and not on a tile in sight", async () => {
+      expect(dots(await frame({ revealed: ["1,1"], inSight: [] }))).toHaveLength(1);
+      expect(dots(await frame({ revealed: ["1,1"], inSight: ["1,1"] }))).toHaveLength(0);
+      expect(dots(await frame({ revealed: ["1,1"], inSight: [], pulseVisible: ["1,1"] }))).toHaveLength(0);
+    });
+
+    it("draws the Warden telegraph on next when both tiles are in sight", async () => {
+      const next = { row: 1, col: 0 };
+      const seen = { revealed: ["1,1", "1,0"], inSight: ["1,1", "1,0"] };
+      expect(tabs(await frame({ ...seen, wardens: wardenAt(next) }))).toHaveLength(1);
+      expect(tabs(await frame({ ...seen, wardens: wardenAt({ row: 1, col: 1 }) }))).toHaveLength(0);
+      expect(tabs(await frame({ revealed: ["1,1", "1,0"], inSight: ["1,1"], wardens: wardenAt(next) }))).toHaveLength(0);
+      expect(tabs(await frame({ revealed: ["1,1", "1,0"], inSight: ["1,0"], wardens: wardenAt(next) }))).toHaveLength(0);
+    });
+
+    it("draws the Pulse range ring only while a Pulse is live", async () => {
+      const sight = { revealed: ["0,0", "1,1"], inSight: ["0,0"] };
+      expect(rings(await frame({ ...sight, pulseVisible: [] }))).toHaveLength(0);
+      expect(rings(await frame({ ...sight, pulseVisible: ["1,1"] }))).toHaveLength(1);
+    });
+
+    it("a generation 1 Run draws no telegraph, no Memory dot and no ring", async () => {
+      const run = { revealed: ["1,1", "1,0"], pulseVisible: ["1,1"], wardens: wardenAt({ row: 1, col: 0 }) };
+      const result = await frame(run);
+      expect(tabs(result)).toHaveLength(0);
+      expect(dots(result)).toHaveLength(0);
+      expect(rings(result)).toHaveLength(0);
+    });
+  });
+
   it("US-02.1 clamps the Warden danger ring inside its tile at the large mark scale", () => {
     document.body.style.setProperty("--maze-mark-scale", "1.22");
     document.body.style.setProperty("--color-danger-line", "rgb(3, 3, 3)");
