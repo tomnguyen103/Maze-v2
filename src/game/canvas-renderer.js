@@ -426,6 +426,7 @@ export function createCanvasRenderer(
         // A failed load clears both flags, so the next paint that needs a mark tries again.
         lateLoading = null;
         lateWaiting = false;
+        fogKey = "";
       });
   }
 

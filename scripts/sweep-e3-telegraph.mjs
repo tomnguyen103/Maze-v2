@@ -119,6 +119,10 @@ export function sweep(runs) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const runs = Number(process.argv[2] ?? 10000);
+  if (!Number.isInteger(runs) || runs < 1) {
+    console.error("Usage: node scripts/sweep-e3-telegraph.mjs [positive whole Run count]");
+    process.exit(2);
+  }
   const started = performance.now();
   const report = sweep(runs);
   const seconds = ((performance.now() - started) / 1000).toFixed(1);

@@ -815,7 +815,8 @@ function persistTerminalOutcome() {
     currentLabyrinthNumber: shellState.currentLabyrinthNumber,
     currentLevel: shellState.currentLevel,
     questProgress: shellState.questProgress,
-    activeRunLocator: shellState.activeRunLocator
+    activeRunLocator: shellState.activeRunLocator,
+    replayOwnerId: playerController.getAuthenticatedUserId()
   };
   const persisting = import("./terminal-outcome.js")
     .catch(() =>

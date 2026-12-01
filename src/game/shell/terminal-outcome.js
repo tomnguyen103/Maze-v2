@@ -9,7 +9,7 @@ import { GUEST_REPLAY_OWNER_ID, saveRunRecord } from "../storage.js";
  * a direct import would pull those modules into a shared chunk and hide their bytes from the game row.
  *
  * @param {typeof import("./state.js").shellState["run"]} currentRun The Run that ended, read when the outcome was requested.
- * @param {Pick<typeof import("./state.js").shellState, "activeFirstLight" | "activeDaily" | "currentLabyrinthNumber" | "currentLevel" | "questProgress" | "activeRunLocator">} finished
+ * @param {Pick<typeof import("./state.js").shellState, "activeFirstLight" | "activeDaily" | "currentLabyrinthNumber" | "currentLevel" | "questProgress" | "activeRunLocator"> & { replayOwnerId: string | null }} finished
  *   The finished Run's context, read when the outcome was requested.
  * @param {Record<string, any> & { shellState: typeof import("./state.js").shellState }} shell
  * @returns {Promise<import("./run-finish-shell.js").PersistedTerminalOutcome>}
@@ -53,7 +53,7 @@ export async function persistOutcome(currentRun, finished, shell) {
   const echoesCollected = currentRun.echoes.filter(
     (echo) => echo.collected
   ).length;
-  const runReplayOwnerId = playerController.getAuthenticatedUserId();
+  const runReplayOwnerId = finished.replayOwnerId;
   const oneFreeRunRemaining =
     shellState.latestRunAccess?.state === "free" &&
     shellState.latestRunAccess.freeRunsRemaining === 1;

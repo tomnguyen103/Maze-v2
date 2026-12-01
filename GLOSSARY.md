@@ -371,7 +371,7 @@ _Avoid_: Prediction, intent, preview
 
 **Lured**:
 The Warden Mode a Signal Bell ring gives a Warden the Explorer can see. A Lured Warden
-never gets closer to the Explorer and lasts one Warden step.
+never steps closer to the Explorer tile of the ring and lasts one Warden step.
 _Avoid_: Distracted, attracted, called
 
 **Tactics Lab**:

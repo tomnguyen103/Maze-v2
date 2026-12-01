@@ -61,8 +61,10 @@ The old `lastDirection !== null` condition is gone.
 - The ring action moves no Warden (Round 9 Low #11). It spends the Bell, ends the
   Pulse, and re-plans visible Wardens as Lured. The next Move or Pulse carries out
   the Lured step.
-- A Lured Warden never decreases its distance to the Explorer (N-12). Candidates
-  are free neighbors that keep or raise that distance, plus staying. They sort by
+- A Lured Warden never decreases its distance to the Explorer (N-12). The ring
+  measures that distance from the Explorer tile at ring time. The telegraph then
+  stays fixed (N-02), so an Explorer Move toward the Warden can still close the gap.
+  Candidates are free neighbors that keep or raise that distance, plus staying. They sort by
   distance to the Bell, then by the seeded tie key.
 - The Lure lasts one Warden step. The next plan clears it.
 
