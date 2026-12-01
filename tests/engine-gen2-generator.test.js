@@ -163,7 +163,8 @@ describe("E2 loops, Echo placement, Gate, and Bridges", () => {
 
   it("N-17: the validator names a Run whose Echoes lie on the direct route", () => {
     const run = structuredClone(createRun("E2-ROUTE-0", configOf("classic-v2", 1, 0)));
-    run.echoes = [];
+    // One Echo on the Gate tile lies on every route to the Gate.
+    run.echoes = [{ row: run.gate.row, col: run.gate.col, collected: false }];
     expect(validateRun(run)).toContain("N-17");
   });
 
@@ -196,6 +197,27 @@ describe("E2 loops, Echo placement, Gate, and Bridges", () => {
       const run = createRun("E2-INDEX", configOf(revision, first, 0));
       expect(run.echoBridges.map((bridge) => bridge.echoIndex)).toEqual(run.echoes.map((_, index) => index));
     }
+  });
+});
+
+describe("E2 Runs with no Echo (N-17)", () => {
+  // Echo Bridges needs one bridge per Echo (R-30), so it has no Run with no Echo.
+  const NO_ECHO_REVISIONS = REVISIONS.filter(([revision]) => revision !== "echo-bridges-v2");
+
+  it.each(NO_ECHO_REVISIONS)("%s: a Run with no Echo keeps its Twist and is not the fallback", (revision, first) => {
+    for (let index = 0; index < 10; index += 1) {
+      const config = { ...configOf(revision, first, index), echoCount: 0 };
+      const run = createRun(`E2-NO-ECHO-${index}`, config);
+      expect(run.fallback, `${revision} ${index} is a fallback`).toBeUndefined();
+      expect(run.echoes).toHaveLength(0);
+      expect(run.rules.twist, `${revision} ${index}`).toBe(createRun(`E2-NO-ECHO-${index}`, configOf(revision, first, index)).rules.twist);
+    }
+  });
+
+  it("the validator does not report N-17 for a Run with no Echo", () => {
+    const run = createCoreRun("E2-NO-ECHO-CORE", { ...successorRulesRow("classic-v2", "trail-scout", 1), echoCount: 0 });
+    expect(run.echoes).toHaveLength(0);
+    expect(validateRun(run)).not.toContain("N-17");
   });
 });
 

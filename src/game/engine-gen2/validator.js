@@ -67,6 +67,7 @@ export function validateRun(run) {
   if (par < PAR_MIN * area || par > PAR_MAX * area) failures.push("N-01");
   // A perfect maze holds (size - 1)^2 / 2 - 1 open tiles; each extra open tile is one loop.
   if (labyrinth.flat().reduce((sum, tile) => sum + tile) !== (area / 40 | 0) + (config.size - 1) ** 2 / 2 - 1) failures.push("N-16");
-  if (par <= findPar(run, (1 << echoes.length) - 1) * (1 + ROUTE_SHARE)) failures.push("N-17");
+  // A Run with no Echo has no route share, so N-17 does not apply to it.
+  if (echoes.length && par <= findPar(run, (1 << echoes.length) - 1) * (1 + ROUTE_SHARE)) failures.push("N-17");
   return failures;
 }

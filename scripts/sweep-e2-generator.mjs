@@ -30,6 +30,8 @@ import { getQuestRunRuleset } from "../src/game/run-ruleset.js";
 const percentile = (sorted, /** @type {number} */ p) => sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))];
 /** @param {number[]} values */
 const band = (values) => {
+  // A run with fewer than 100 seeds per revision has no complete block to measure.
+  if (values.length === 0) return { p1: "n/a", p99: "n/a" };
   const sorted = [...values].sort((a, b) => a - b);
   return { p1: +percentile(sorted, 1).toFixed(4), p99: +percentile(sorted, 99).toFixed(4) };
 };

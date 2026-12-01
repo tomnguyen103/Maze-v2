@@ -992,6 +992,12 @@ tests/engine-gen2-fog.test.js > gen2 Fog line of sight (rule 1) N-10 a Move reve
 tests/engine-gen2-fog.test.js > gen2 Fog line of sight (rule 1) N-10 a Move shows the wall face and a tile past an open tile
 tests/engine-gen2-fog.test.js > gen2 Lure reads inSight a Warden in sight moves toward the Bell
 tests/engine-gen2-fog.test.js > gen2 Lure reads inSight a Warden on a remembered-only tile does not move when a Bell rings
+tests/engine-gen2-generator.test.js > E2 Runs with no Echo (N-17) classic-v2: a Run with no Echo keeps its Twist and is not the fallback
+tests/engine-gen2-generator.test.js > E2 Runs with no Echo (N-17) echo-hush-v2: a Run with no Echo keeps its Twist and is not the fallback
+tests/engine-gen2-generator.test.js > E2 Runs with no Echo (N-17) the validator does not report N-17 for a Run with no Echo
+tests/engine-gen2-generator.test.js > E2 Runs with no Echo (N-17) tide-doors-v2: a Run with no Echo keeps its Twist and is not the fallback
+tests/engine-gen2-generator.test.js > E2 Runs with no Echo (N-17) warden-bells-v2: a Run with no Echo keeps its Twist and is not the fallback
+tests/engine-gen2-generator.test.js > E2 Runs with no Echo (N-17) windways-v3: a Run with no Echo keeps its Twist and is not the fallback
 tests/engine-gen2-generator.test.js > E2 Twist counts at the config limits (B-133) echo-bridges-v2: a Run holds every Twist piece of its row and is not the fallback
 tests/engine-gen2-generator.test.js > E2 Twist counts at the config limits (B-133) tide-doors-v2: a Run holds every Twist piece of its row and is not the fallback
 tests/engine-gen2-generator.test.js > E2 Twist counts at the config limits (B-133) warden-bells-v2: a Run holds every Twist piece of its row and is not the fallback
