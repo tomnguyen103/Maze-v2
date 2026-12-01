@@ -422,7 +422,11 @@ export function createCanvasRenderer(
         fogKey = "";
         if (lastRun) render(lastRun);
       })
-      .catch(() => {});
+      .catch(() => {
+        // A failed load clears both flags, so the next paint that needs a mark tries again.
+        lateLoading = null;
+        lateWaiting = false;
+      });
   }
 
   /** @param {() => void} draw Runs one mark with its own line, text and fill state. */

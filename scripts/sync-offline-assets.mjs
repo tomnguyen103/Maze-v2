@@ -40,6 +40,9 @@ const OFFLINE_ENTRY_KEYS = [
   "src/game/shell/run-records-view.js",
   "src/game/shell/run-records-view.js?retry=1",
   "src/game/shell/run-finish-shell.js",
+  // A Run end writes its records and a Pulse or Challenge draws its board marks from these chunks.
+  "src/game/shell/terminal-outcome.js",
+  "src/game/canvas-late-marks.js",
   // A Warden contact and its answer load these with no network.
   "src/game/shell/challenge-question-loop.js",
   "src/game/shell/challenge-question-loop.js?retry=1",

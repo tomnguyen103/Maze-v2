@@ -47,6 +47,8 @@ const manifest = {
   "src/game/shell/run-records-view.js": { file: "assets/run-records-view-a.js" },
   "src/game/shell/run-records-view.js?retry=1": { file: "assets/run-records-view-r.js" },
   "src/game/shell/run-finish-shell.js": { file: "assets/run-finish-shell-a.js" },
+  "src/game/shell/terminal-outcome.js": { file: "assets/terminal-outcome-a.js" },
+  "src/game/canvas-late-marks.js": { file: "assets/canvas-late-marks-a.js" },
   "src/game/shell/challenge-question-loop.js": { file: "assets/challenge-question-loop-a.js" },
   "src/game/shell/challenge-question-loop.js?retry=1": { file: "assets/challenge-question-loop-r.js" },
   "src/game/shell/challenge-echo-lens.js": { file: "assets/challenge-echo-lens-a.js" },
@@ -72,6 +74,7 @@ describe("offline asset sync", () => {
       "/play",
       "/assets/active-run-recovery-a.js",
       "/assets/board-art-a.js",
+      "/assets/canvas-late-marks-a.js",
       "/assets/challenge-echo-lens-a.js",
       "/assets/challenge-echo-lens-r.js",
       "/assets/challenge-question-loop-a.js",
@@ -101,7 +104,8 @@ describe("offline asset sync", () => {
       "/assets/run-finish-shell-a.js",
       "/assets/run-records-view-a.js",
       "/assets/run-records-view-r.js",
-      "/assets/shared-a.js"
+      "/assets/shared-a.js",
+      "/assets/terminal-outcome-a.js"
     ]);
     expect(urls).not.toContain("/assets/other-lazy-a.js");
     expect(urls).not.toContain("/assets/clerk-a.js");
