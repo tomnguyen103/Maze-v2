@@ -961,6 +961,7 @@ tests/engine-gen2-e4.test.js > gen2 directional Windways (rule 6) R-27 a Warden 
 tests/engine-gen2-e4.test.js > gen2 directional Windways (rule 6) R-27 no generated Warden spawns on a Windway source
 tests/engine-gen2-e4.test.js > gen2 refused bumps (rule 7, R-29) R-29 a refused Windway keeps the Move count
 tests/engine-gen2-e4.test.js > gen2 refused bumps (rule 7, R-29) R-29 a wall bump keeps the Move count and the Tide phase
+tests/engine-gen2-e4.test.js > gen2 refused bumps (rule 7, R-29) R-29 the Run Action Log v2, Active Run Recovery and the replay readers record the sealed Gate bump
 tests/engine-gen2-e4.test.js > gen2 refused bumps (rule 7, R-29) R-29 the bump into the sealed Gate starts the Challenge and keeps the Move count and the Tide phase
 tests/engine-gen2-e4.test.js > gen2 seeded Tide Doors (rule 7) A-03 createRun draws the period from 2 and 3 and the offset below twice the period
 tests/engine-gen2-e4.test.js > gen2 seeded Tide Doors (rule 7) A-03 the event message names the new phase when the phase changes

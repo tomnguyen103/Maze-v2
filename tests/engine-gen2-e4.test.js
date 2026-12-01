@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { applyAction, createRun } from "../src/game/engine-gen2/entry.js";
 import { offlineReplayConfigFor } from "../server/run-replay.js";
 import { findSoftLock } from "../scripts/sweep-e4-soft-lock.mjs";
+import { actionAdvancedRun } from "../src/game/engine-gen1/helpers.js";
+import { createRunActionLogV2, tryAppendRunActionV2 } from "../src/game/run-action-log-v2.js";
+import { createActiveRunRecoveryController } from "../src/game/active-run-recovery.js";
 
 /** @typedef {"up" | "right" | "down" | "left"} Dir */
 const MOVES = /** @type {Dir[]} */ (["up", "right", "down", "left"]);
@@ -90,7 +93,7 @@ describe("gen2 directional Windways (rule 6)", () => {
     for (let n = 0; n < 60; n += 1) {
       const run = createRun(`E4-SPAWN-${n}`, config);
       const sources = run.windways.map(({ source }) => `${source.row},${source.col}`);
-      const spawns = [...run.wardens, ...(run.gateWarden ? [run.wardens[0]] : [])].map(({ row, col }) => `${row},${col}`);
+      const spawns = run.wardens.map(({ row, col }) => `${row},${col}`);
       expect(spawns.filter((key) => sources.includes(key))).toEqual([]);
     }
   });
@@ -218,6 +221,23 @@ describe("gen2 refused bumps (rule 7, R-29)", () => {
     expect(next.explorer).toMatchObject({ row: 1, col: 2 });
     unchanged(run, next);
   });
+  it("R-29 the Run Action Log v2, Active Run Recovery and the replay readers record the sealed Gate bump", () => {
+    const run = tideRun(2, 0, {
+      moves: 1,
+      gate: { row: 1, col: 3, open: true, sealed: true },
+      gateWarden: { id: 0, defeated: false }
+    });
+    const action = /** @type {const} */ ({ type: "move", direction: "right" });
+    const next = applyAction(run, action);
+    expect(actionAdvancedRun(run, next, action)).toBe(true);
+    expect(tryAppendRunActionV2(createRunActionLogV2(), run, action, next)?.actions).toHaveLength(1);
+    const stored = new Map();
+    const recovery = createActiveRunRecoveryController({
+      storage: { getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value), removeItem: (key) => stored.delete(key) }
+    });
+    recovery.begin({ version: 3, runId: "run_e4_gate_bump", pending: false, seed: "E4-GATE", levelId: "trail-scout", labyrinthNumber: 13, atlasRegionId: "advanced", rulesetRevision: "tide-doors-v2" });
+    expect(recovery.record(run, action, next).status).not.toBe("unchanged");
+  });
 });
 
 describe("gen2 Twist carry immunity (rule 15)", () => {
@@ -292,7 +312,7 @@ describe("gen2 Run immutability", () => {
     for (const [revision, number] of families) {
       let run = deepFreeze(createRun(`E4-FREEZE-${number}`, offlineReplayConfigFor("trail-scout", number, revision)));
       for (let step = 0; step < 60 && run.status === "active"; step += 1) {
-        run = deepFreeze(move(run, MOVES[(step * 7) % 4]));
+        run = deepFreeze(step % 5 === 4 ? applyAction(run, { type: "pulse" }) : move(run, MOVES[(step * 7) % 4]));
       }
       expect(run.moves, revision).toBeGreaterThan(0);
     }

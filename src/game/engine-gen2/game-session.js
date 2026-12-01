@@ -706,7 +706,7 @@ function resolveMove(run, directionName) {
   ) {
     // A bump does not move the Explorer, so it adds no Move (rule 7, R-29).
     return expirePulse({
-      ...cloneRun(run),
+      ...run,
       status: "challenge",
       challenge: {
         kind: "gate-warden",
@@ -725,7 +725,7 @@ function resolveMove(run, directionName) {
 
   /** @type {GameRun} */
   let next = {
-    ...cloneRun(run),
+    ...run,
     explorer: { ...run.explorer, ...destination },
     moves: nextMoves,
     lastDirection: directionName,
@@ -814,7 +814,7 @@ function resolvePulse(run) {
   const moves = run.moves + 1;
   /** @type {GameRun} */
   let next = {
-    ...cloneRun(run),
+    ...run,
     pulses: run.pulses - 1,
     moves,
     pulseVisible: revealKeys(run.labyrinth, run.explorer, 4),
@@ -847,7 +847,7 @@ function resolveRingBell(run) {
   }
   /** @type {GameRun} */
   let next = {
-    ...cloneRun(run),
+    ...run,
     signalBells: run.signalBells.map((candidate) =>
       candidate.id === bell.id
         ? { ...candidate, spent: true }
@@ -1150,34 +1150,6 @@ function patrolTarget(run, warden) {
       (distances.get(positionKey(left)) ?? Infinity) -
       (distances.get(positionKey(right)) ?? Infinity)
   )[0];
-}
-
-/**
- * @param {GameRun} run
- * @returns {GameRun}
- */
-function cloneRun(run) {
-  return {
-    ...run,
-    challenge: run.challenge
-      ? {
-          ...run.challenge,
-          question: run.challenge.question
-            ? {
-                ...run.challenge.question,
-                choices: run.challenge.question.choices.map((choice) => ({ ...choice }))
-              }
-            : null,
-          feedback: run.challenge.feedback
-            ? { ...run.challenge.feedback }
-            : null
-        }
-      : null,
-    revealed: [...run.revealed],
-    inSight: [...run.inSight],
-    pulseVisible: [...run.pulseVisible],
-    event: { ...run.event }
-  };
 }
 
 const NUMERIC_RUN_OPTIONS = ["size", "echoCount", "wardenCount", "vitality", "pulses", "attempt"];

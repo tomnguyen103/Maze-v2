@@ -15,7 +15,7 @@ Generation 2 is not released. This record adds no ruleset revision. It changes t
 
 A Windway carries the Explorer only when the Explorer enters the source tile while it moves in the Windway direction. Entry from any other direction is a plain Move onto the source tile. After a carry, `lastDirection` is the Windway direction.
 
-A Warden never steps onto a Windway source. Each source joins the set of tiles that a Warden step refuses. Warden spawn tiles are already off the Windway sources, because placement skips every occupied tile.
+A Warden never steps onto a Windway source. Each source joins the set of tiles that a Warden step refuses. Warden spawn tiles are already off the Windway sources, because placement skips every occupied tile. A Windway source is therefore a safe tile: while the Explorer stands on it, no Warden contact occurs.
 
 Objective Reachability (ADR 0053) keys each Windway by source and direction, so the check models the same rule as the engine.
 

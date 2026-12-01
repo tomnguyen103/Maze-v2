@@ -8,6 +8,7 @@ import {
   tryAppendRunActionV2
 } from "./run-action-log-v2.js";
 import { createTerminalRunReplay } from "./run-replay-contract.js";
+import { actionAdvancedRun } from "./engine-gen1/helpers.js";
 import { normalizeRunRuleset } from "./run-ruleset.js";
 import {
   ACTIVE_RUN_RECOVERY_KEY,
@@ -484,19 +485,19 @@ function recoveryEntry(previous, action, next) {
   const elapsedMs = durableElapsed(next.elapsedMs);
   if (
     action.type === "move" &&
-    next.moves === previous.moves + 1
+    actionAdvancedRun(previous, next, action)
   ) {
     return { type: "move", direction: action.direction, elapsedMs };
   }
   if (
     action.type === "pulse" &&
-    next.moves === previous.moves + 1
+    actionAdvancedRun(previous, next, action)
   ) {
     return { type: "pulse", elapsedMs };
   }
   if (
     action.type === "ring-bell" &&
-    next.moves === previous.moves + 1
+    actionAdvancedRun(previous, next, action)
   ) {
     return { type: "ring-bell", elapsedMs };
   }
