@@ -21,8 +21,6 @@ import {
 import { transition } from "./run-loop.js";
 import { readRequired, shellState } from "./state.js";
 
-const MIXED_FALLBACK_KEY = "echo-maze:quest-mixed-fallback:v1";
-
 /**
  * The notice element is written on every exit path, so a previous Quest's
  * banner can never survive into an unrelated Challenge.
@@ -32,27 +30,6 @@ const MIXED_FALLBACK_KEY = "echo-maze:quest-mixed-fallback:v1";
 function renderMixedTrailNotice(notice) {
   elements.challengeNotice.textContent = notice;
   elements.challengeNotice.hidden = !notice;
-}
-
-/**
- * A focused Deck publishes a finite reviewed pool per Region, so a Quest
- * always outruns it and continues on Mixed Trail content. The Explorer hears
- * that once per Quest — the Deck they chose does not change.
- *
- * Claiming is a side effect: the first call for a Quest records the marker and
- * returns the notice, every later call returns "". Call it only for the
- * response actually shown, never speculatively inside the retry loop.
- */
-function claimMixedTrailNotice() {
-  try {
-    if (localStorage.getItem(MIXED_FALLBACK_KEY) === shellState.questProgress.questId) {
-      return "";
-    }
-    localStorage.setItem(MIXED_FALLBACK_KEY, shellState.questProgress.questId);
-  } catch {
-    // Storage refusal must not silence the notice, only its memory.
-  }
-  return `${currentLearningDeckOption().label} is out of reviewed Questions here. Mixed Trail continues this Quest.`;
 }
 
 const QUESTION_FETCH_TIMEOUT_MS = 8000;
@@ -451,7 +428,7 @@ async function loadChallengeQuestion() {
       isStaleChallengeRequest,
       renderChallengeRecoveryControls,
       renderMixedTrailNotice,
-      claimMixedTrailNotice,
+      currentLearningDeckOption,
       QUESTION_FETCH_TIMEOUT_MS
     },
     challengeSnapshot,
@@ -615,13 +592,11 @@ function initChallengeListeners() {
 }
 
 export {
-  claimMixedTrailNotice,
   clearPostAnswerEchoLens,
   hideEchoLens,
   hideSkipWarning,
   initChallengeListeners,
   loadChallengeQuestion,
-  MIXED_FALLBACK_KEY,
   questionRequestIdentifier,
   renderMixedTrailNotice,
   showPostAnswerEchoLens,

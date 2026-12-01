@@ -1,3 +1,29 @@
+const MIXED_FALLBACK_KEY = "echo-maze:quest-mixed-fallback:v1";
+
+/**
+ * A focused Deck publishes a finite reviewed pool per Region, so a Quest
+ * always outruns it and continues on Mixed Trail content. The Explorer hears
+ * that once per Quest — the Deck they chose does not change.
+ *
+ * Claiming is a side effect: the first call for a Quest records the marker and
+ * returns the notice, every later call returns "". Call it only for the
+ * response actually shown, never speculatively inside the retry loop.
+ *
+ * @param {string} questId
+ * @param {string} deckLabel
+ */
+function claimMixedTrailNotice(questId, deckLabel) {
+  try {
+    if (localStorage.getItem(MIXED_FALLBACK_KEY) === questId) {
+      return "";
+    }
+    localStorage.setItem(MIXED_FALLBACK_KEY, questId);
+  } catch {
+    // Storage refusal must not silence the notice, only its memory.
+  }
+  return `${deckLabel} is out of reviewed Questions here. Mixed Trail continues this Quest.`;
+}
+
 /**
  * Fetches the next Warden question, falls back to the bundled card, and hands
  * the accepted one to the Run. Loaded at the first Warden contact, so the main
@@ -25,7 +51,7 @@ async function acceptNextQuestion(
     isStaleChallengeRequest,
     renderChallengeRecoveryControls,
     renderMixedTrailNotice,
-    claimMixedTrailNotice,
+    currentLearningDeckOption,
     QUESTION_FETCH_TIMEOUT_MS
   },
   challengeSnapshot,
@@ -138,7 +164,9 @@ async function acceptNextQuestion(
     bundled: "A trusty question card is ready."
   }[acceptedSource] ?? "Your question is ready.";
   renderMixedTrailNotice(
-    acceptedDeckSource === "mixed-fallback" ? claimMixedTrailNotice() : ""
+    acceptedDeckSource === "mixed-fallback"
+      ? claimMixedTrailNotice(shellState.questProgress.questId, currentLearningDeckOption().label)
+      : ""
   );
   transition({ type: "provide-question", question: acceptedQuestion });
 }

@@ -380,10 +380,11 @@ export function passageNeighbors(labyrinth, position, shortcuts = []) {
 
 /**
  * Rule 10 (ADR 0076): only a Run with a Twist holds Questions. Classic Rules and Daily hold none.
+ * Rule 13 (ADR 0077): a tutorial or drill row sets the Question flag and holds Questions too.
  *
- * @param {{ rules: { twist: string } }} run
+ * @param {{ rules: { twist: string, questions?: true } }} run
  */
-export const holdsQuestions = (run) => run.rules.twist !== "none";
+export const holdsQuestions = (run) => run.rules.twist !== "none" || run.rules.questions === true;
 
 /**
  * Rule 11 (ADR 0076): the escape score. A Run that does not escape scores 0.
