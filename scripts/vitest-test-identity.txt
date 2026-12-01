@@ -2942,6 +2942,7 @@ tests/trail-compass.test.js > Trail Compass descriptions never describes a Fog-h
 tests/trail-compass.test.js > Trail Compass descriptions summarizes one action result in one concise status
 tests/trail-compass.test.js > Trail Compass exits match the engine every named exit agrees with the engine
 tests/trail-compass.test.js > Trail Compass exits match the engine names an open shortcut as an exit
+tests/trail-compass.test.js > Trail Compass parity with the board R-08 on a gen2 Run gives a remembered Windway no Pulse label (ADR 0074)
 tests/trail-compass.test.js > Trail Compass parity with the board R-08 on a gen2 Run marks a Pulse-shown entity on a remembered tile (B-60)
 tests/trail-compass.test.js > Trail Compass parity with the board gives no board facts under the paused cover (A-40)
 tests/trail-compass.test.js > Trail Compass parity with the board gives the nearest revealed Warden distance, direction and mode (A-22, B-62)

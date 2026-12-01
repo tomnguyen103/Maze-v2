@@ -41,11 +41,14 @@ function gridReference(position) {
 /**
  * A tile the Pulse alone shows: the board tints it, and it expires.
  *
+ * Entities test the in-sight tiles; Windways test the remembered tiles (ADR 0074).
+ *
  * @param {GameRun} run
  * @param {string} key
+ * @param {string[]} [tiles]
  */
-function isPulseOnly(run, key) {
-  return run.pulseVisible.includes(key) && !(/** @type {{ inSight?: string[] }} */ (run).inSight ?? run.revealed).includes(key);
+function isPulseOnly(run, key, tiles = /** @type {{ inSight?: string[] }} */ (run).inSight ?? run.revealed) {
+  return run.pulseVisible.includes(key) && !tiles.includes(key);
 }
 
 /**
@@ -250,7 +253,7 @@ export function describeCompassState(run) {
     const key = revealed.has(sourceKey) ? sourceKey : `${row},${col}`;
     // The engine blocks a Windway whose destination is not a passage.
     if (revealed.has(key) && run.labyrinth[row]?.[col] === 1) {
-      const seen = isPulseOnly(run, key) ? ", seen by Pulse" : "";
+      const seen = isPulseOnly(run, key, run.revealed) ? ", seen by Pulse" : "";
       sentences.push(
         `A Windway starts ${directionAndDistance(run, windway.source)} ` +
           `and carries you to ${gridReference(windway.destination)}${seen}.`

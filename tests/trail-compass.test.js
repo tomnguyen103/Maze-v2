@@ -652,6 +652,20 @@ describe("Trail Compass parity with the board", () => {
     );
   });
 
+  it("R-08 on a gen2 Run gives a remembered Windway no Pulse label (ADR 0074)", () => {
+    const run = structuredClone(
+      runFixture({ ruleset: { atlasRegionId: "developing", revision: "windways-v2" } })
+    );
+    const [windway] = run.windways;
+    const sourceKey = `${windway.source.row},${windway.source.col}`;
+    run.revealed = [sourceKey];
+    /** @type {any} */ (run).inSight = [];
+    run.pulseVisible = [sourceKey];
+    const text = describeCompassState(run);
+    expect(text).toContain(`and carries you to ${gridRef(windway.destination)}.`);
+    expect(text).not.toContain(`and carries you to ${gridRef(windway.destination)}, seen by Pulse.`);
+  });
+
   it("leaves a Windway unnamed when its known destination is not a passage (US-03.1, B-83)", () => {
     const run = structuredClone(
       runFixture({ ruleset: { atlasRegionId: "developing", revision: "windways-v2" } })
