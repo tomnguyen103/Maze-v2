@@ -5,7 +5,8 @@ import {
   readThemeChoice
 } from "../../player/theme.js";
 import { getQuestLevel } from "../../questions/quest-levels.js";
-import { createFirstLightRun, markFirstLightSeen } from "../first-light.js";
+import { createFirstLightRun, FIRST_LIGHT_SUCCESSOR_ROW, markFirstLightSeen } from "../first-light.js";
+import { offerFacts } from "../run-ruleset.js";
 import { createRunActionLog } from "../run-action-log.js";
 import { requestDemoAccount, showDemoAccountGate } from "./access-auth.js";
 import {
@@ -17,6 +18,7 @@ import { clearPostAnswerEchoLens, hideSkipWarning } from "./challenge.js";
 import { announceCopyResult } from "./copy-result.js";
 import { ensureDailyShell, rawDailyParam } from "./daily.js";
 import { canvas, elements } from "./elements.js";
+import { ensureEngineOrShowNotice } from "./engine-load.js";
 import { formatRunRulesetLabel, formatTime } from "./helpers.js";
 import {
   addStory,
@@ -163,7 +165,12 @@ async function runResultCardStart(start) {
   }
 }
 
-function startFirstLight() {
+async function startFirstLight() {
+  // N-07: Offer on starts the successor row, so its engine loads first.
+  const { offer } = offerFacts();
+  if (offer && !(await ensureEngineOrShowNotice(FIRST_LIGHT_SUCCESSOR_ROW.ruleset.revision))) {
+    return;
+  }
   shellState.firstLightEntryPending = false;
   shellState.firstLightHandoff = false;
   shellState.deferredCloudQuest = null;
@@ -175,7 +182,7 @@ function startFirstLight() {
   document.body.dataset.runMode = "first-light";
   shellState.currentLevel = getQuestLevel("bright-start");
   shellState.currentLabyrinthNumber = 1;
-  shellState.run = createFirstLightRun();
+  shellState.run = createFirstLightRun({ offer });
   shellState.runActionLog = createRunActionLog();
   shellState.runActionLogOverflowed = false;
   shellState.pendingRunReplay = null;
@@ -282,7 +289,7 @@ function initFirstLightAndRecordsListeners() {
   elements.firstLightStart.addEventListener("click", () => {
     shellState.firstLightEntryPending = false;
     elements.firstLightDialog.close();
-    startFirstLight();
+    void startFirstLight();
   });
   elements.firstLightSkip.addEventListener("click", () => {
     markFirstLightSeen();
@@ -294,7 +301,7 @@ function initFirstLightAndRecordsListeners() {
   });
   elements.firstLightReplay.addEventListener("click", () => {
     elements.levelDialog.close();
-    startFirstLight();
+    void startFirstLight();
   });
   elements.levelDialog.addEventListener("cancel", (event) => {
     if (shellState.mustChooseLevel) {
@@ -377,7 +384,7 @@ function initFirstLightAndRecordsListeners() {
     }
     if (shellState.activeFirstLight) {
       if (shellState.run.status === "won") {
-        startFirstLight();
+        void startFirstLight();
         return;
       }
       void openLevelPicker(true);
@@ -388,7 +395,7 @@ function initFirstLightAndRecordsListeners() {
   elements.replay.addEventListener("click", async () => {
     const action = elements.replay.dataset.resultAction;
     if (action === "first-light-retry") {
-      startFirstLight();
+      void startFirstLight();
       return;
     }
     if (action === "first-light-levels") {

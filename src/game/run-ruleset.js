@@ -107,7 +107,7 @@ export function getQuestRunRuleset(labyrinthNumber) {
  *
  * @returns {{ offer: boolean, dailyDate: string | null, dailyVersion: 1 | 2 }}
  */
-function offerFacts() {
+export function offerFacts() {
   const c = lastRunAccessConfig();
   return isRunAccessConfig(c)
     ? {

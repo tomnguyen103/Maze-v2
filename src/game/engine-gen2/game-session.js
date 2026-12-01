@@ -75,7 +75,8 @@ import {
  *   twistCounts: { windways: number, tideDoors: number, signalBells: number },
  *   huntDistance: number,
  *   interceptRadius: number,
- *   spawnMinimum: number
+ *   spawnMinimum: number,
+ *   questions?: true
  * }} RunRules
  * @typedef {{
  *   size?: number,
@@ -538,7 +539,6 @@ function resolveAction(run, action) {
  */
 function resolveTidePhase(previous, next) {
   if (
-    previous.rules.twist !== "tide-doors" ||
     next.moves === previous.moves ||
     next.tideDoors.length === 0
   ) {
@@ -578,12 +578,8 @@ function resolveMove(run, directionName) {
     row: run.explorer.row + direction.row,
     col: run.explorer.col + direction.col
   };
-  const echoBridge = run.rules.twist === "echo-bridges"
-    ? openShortcutAcrossWall(run.echoBridges, run.explorer, directTarget)
-    : undefined;
-  const tideDoor = run.rules.twist === "tide-doors"
-    ? openShortcutAcrossWall(run.tideDoors, run.explorer, directTarget)
-    : undefined;
+  const echoBridge = openShortcutAcrossWall(run.echoBridges, run.explorer, directTarget);
+  const tideDoor = openShortcutAcrossWall(run.tideDoors, run.explorer, directTarget);
   if (!isPassage(run.labyrinth, directTarget) && !echoBridge && !tideDoor) {
     return {
       ...run,
@@ -591,11 +587,9 @@ function resolveMove(run, directionName) {
     };
   }
 
-  const windway = run.rules.twist === "windways"
-    ? run.windways.find(
-        ({ source, direction }) => direction === directionName && samePosition(source, directTarget)
-      )
-    : undefined;
+  const windway = run.windways.find(
+    ({ source, direction }) => direction === directionName && samePosition(source, directTarget)
+  );
   if (windway && !isPassage(run.labyrinth, windway.destination)) {
     return {
       ...run,
@@ -1102,7 +1096,7 @@ function validateRunOptions(input) {
  */
 function normalizeConfig(input) {
   validateRunOptions(input);
-  let size = clampInteger(input.size, DEFAULT_CONFIG.size, 9, 25);
+  let size = clampInteger(input.size, DEFAULT_CONFIG.size, 7, 25);
   if (size % 2 === 0) {
     size += size === 25 ? -1 : 1;
   }
@@ -1129,15 +1123,15 @@ function normalizeConfig(input) {
  */
 function normalizeRuleset(identity, row) {
   const { atlasRegionId, revision, label } = identity ?? {};
-  const { twist, windwayAcceptor, twistCounts, huntDistance, interceptRadius, spawnMinimum } = row ?? {};
+  const { twist, windwayAcceptor, twistCounts, huntDistance, interceptRadius, spawnMinimum, questions } = row ?? {};
   const { windways, tideDoors, signalBells } = twistCounts ?? {};
   // includes() compares strictly, so a non-string value never passes.
   if (
     [atlasRegionId, revision, label].some((part) => typeof part !== "string") ||
     !"none echo-hush windways echo-bridges tide-doors warden-bells".split(" ").includes(twist) ||
     windwayAcceptor !== "current" ||
-    // Each count and huntDistance is a positive integer. The placement loops
-    // test the count only after they accept a candidate, so a zero count never reaches them.
+    // Each count and huntDistance is a positive integer. The createWindways loop
+    // tests the count only after it accepts a candidate, so a zero count never reaches it.
     ![windways, tideDoors, signalBells, huntDistance, interceptRadius, spawnMinimum].every((n) => Number.isInteger(n) && n > 0) ||
     // R-17: an ordinary Warden spawns beyond the Intercept radius.
     spawnMinimum <= interceptRadius
@@ -1147,7 +1141,7 @@ function normalizeRuleset(identity, row) {
   // Rebuild the row from its known fields, so an extra key never reaches the Run.
   return {
     ruleset: { atlasRegionId, revision, label },
-    rules: { twist, windwayAcceptor, twistCounts: { windways, tideDoors, signalBells }, huntDistance, interceptRadius, spawnMinimum }
+    rules: { twist, windwayAcceptor, twistCounts: { windways, tideDoors, signalBells }, huntDistance, interceptRadius, spawnMinimum, ...(questions === true && { questions }) }
   };
 }
 
@@ -1413,6 +1407,10 @@ function selectShortcutEdges(labyrinth, protectedTiles, count, random, accepts) 
   const reserved = new Set(protectedTiles);
   const selected = [];
   for (const candidate of candidates) {
+    // B-37: a count of 0 selects nothing.
+    if (selected.length === count) {
+      break;
+    }
     if (
       reserved.has(positionKey(candidate.from)) ||
       reserved.has(positionKey(candidate.to)) ||
@@ -1423,9 +1421,6 @@ function selectShortcutEdges(labyrinth, protectedTiles, count, random, accepts) 
     selected.push(candidate);
     reserved.add(positionKey(candidate.from));
     reserved.add(positionKey(candidate.to));
-    if (selected.length === count) {
-      break;
-    }
   }
   return selected;
 }

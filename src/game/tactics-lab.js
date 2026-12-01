@@ -1,4 +1,5 @@
 import { applyAction, createRun } from "./engine-handle.js";
+import { SUCCESSOR_BY_REVISION } from "./engine-gen2/successor-revisions.js";
 import {
   CLASSIC_RULESET_REVISION,
   getClassicRunRuleset,
@@ -119,6 +120,39 @@ const SESSION_CONFIG = Object.freeze({
   pulses: 2
 });
 
+/**
+ * @param {string} twist
+ * @param {number} huntDistance
+ * @param {number} count
+ * @param {boolean} [questions]
+ */
+const rowRules = (twist, huntDistance, count, questions) => ({
+  twist,
+  windwayAcceptor: "current",
+  twistCounts: { windways: count, tideDoors: count, signalBells: count },
+  huntDistance,
+  interceptRadius: huntDistance + 2,
+  spawnMinimum: huntDistance + 3,
+  ...(questions ? { questions } : {})
+});
+
+/**
+ * The successor rows of Offer on (rule 13, ADR 0077). Each key is a drill id or a Trail Twist revision.
+ * The seed generates on the first try, and the rules equal `successorConfigRow` for the Atlas Region (a test checks it).
+ * A drill with no Twist sets the Question flag. `pulses` and `vitality` replace the Lab session values.
+ */
+/** @type {Readonly<Record<string, { seed: string, region: string, rules: ReturnType<typeof rowRules>, pulses?: number, vitality?: number }>>} */
+export const TACTICS_SUCCESSOR_ROWS = Object.freeze({
+  patrol: { seed: "TACTICS-PATROL-V1", region: "foundation", rules: rowRules("none", 8, 2, true) },
+  hunt: { seed: "TACTICS-HUNT-V1", region: "foundation", rules: rowRules("none", 8, 2, true) },
+  intercept: { seed: "TACTICS-INTERCEPT-007-2", region: "foundation", rules: rowRules("none", 8, 2, true) },
+  "echo-hush-v1": { seed: "TACTICS-TWISTS-HUSH", region: "foundation", rules: rowRules("echo-hush", 8, 2) },
+  "windways-v2": { seed: "TACTICS-TWISTS-WINDWAYS", region: "developing", rules: rowRules("windways", 7, 2) },
+  "echo-bridges-v1": { seed: "TACTICS-TWISTS-BRIDGES-2", region: "capable", rules: rowRules("echo-bridges", 7, 3) },
+  "tide-doors-v1": { seed: "TACTICS-TWISTS-TIDE-3", region: "advanced", rules: rowRules("tide-doors", 6, 3), pulses: 3 },
+  "warden-bells-v1": { seed: "TACTICS-TWISTS-BELLS", region: "mastery", rules: rowRules("warden-bells", 6, 4), pulses: 3, vitality: 4 }
+});
+
 /** @returns {TacticsDrill[]} */
 export function listTacticsDrills() {
   return DRILLS.map((drill) => ({
@@ -137,11 +171,26 @@ export function listTacticsDrills() {
 }
 
 /**
+ * The ruleset revision that the session of a drill runs on. Offer on moves it to the successor revision.
+ *
  * @param {string} drillId
  * @param {string} [twistRevision]
+ * @param {boolean} [offer]
+ */
+export function tacticsLabRevision(drillId, twistRevision, offer = false) {
+  const revision = resolveTwist(drillId, twistRevision) ?? CLASSIC_RULESET_REVISION;
+  return offer ? SUCCESSOR_BY_REVISION[/** @type {keyof typeof SUCCESSOR_BY_REVISION} */ (revision)] : revision;
+}
+
+/**
+ * Offer off gives the generation 1 session. Offer on gives the successor row (N-07). The caller passes the Offer fact.
+ *
+ * @param {string} drillId
+ * @param {string} [twistRevision]
+ * @param {{ offer?: boolean }} [options]
  * @returns {TacticsLabSession}
  */
-export function createTacticsLabSession(drillId, twistRevision) {
+export function createTacticsLabSession(drillId, twistRevision, { offer = false } = {}) {
   const drill = DRILL_BY_ID.get(drillId);
   if (!drill) {
     throw new Error("Tactics Lab drill is not available.");
@@ -161,11 +210,20 @@ export function createTacticsLabSession(drillId, twistRevision) {
   const seed = selectedTwist
     ? `${drill.seed}-${selectedTwist}`
     : drill.seed;
-  const run = createRun(seed, {
+  const config = {
     ...SESSION_CONFIG,
-    wardenCount: drillId === "intercept" ? 2 : SESSION_CONFIG.wardenCount,
-    ruleset
-  });
+    wardenCount: drillId === "intercept" ? 2 : SESSION_CONFIG.wardenCount
+  };
+  const row = TACTICS_SUCCESSOR_ROWS[selectedTwist ?? drillId];
+  const run = offer
+    ? createRun(row.seed, /** @type {Parameters<typeof createRun>[1]} */ ({
+        ...config,
+        pulses: row.pulses ?? config.pulses,
+        vitality: row.vitality ?? config.vitality,
+        ruleset: { ...ruleset, revision: tacticsLabRevision(drillId, twistRevision, true) },
+        rules: row.rules
+      }))
+    : createRun(seed, { ...config, ruleset });
   return Object.freeze({
     version: 1,
     drillId,
