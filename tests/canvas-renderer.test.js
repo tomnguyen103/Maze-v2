@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { MissingBoardTokenError, createCanvasRenderer } from "../src/game/canvas-renderer.js";
@@ -16,6 +16,14 @@ import { BOARD_TOKENS, resolveBoardToken, seedBoardTokens } from "./helpers/boar
 const created = [];
 afterEach(() => {
   for (const renderer of created.splice(0)) renderer.destroy();
+});
+
+// The Pulse flaps and the Challenge band load on first need, so one Challenge render warms the module cache for every test.
+beforeAll(async () => {
+  const { labels, renderer } = stubCanvas();
+  renderer.render({ ...questRun("warm", "trail-scout", 9), status: "challenge" });
+  await vi.waitFor(() => expect(labels).toContain("WARDEN CHALLENGE"));
+  renderer.destroy();
 });
 
 /**
