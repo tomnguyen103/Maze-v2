@@ -47,8 +47,9 @@ A refused Pulse adds no Move. The action log skips it, as it skips `pulse-empty`
 
 - A Pulse tile stays on the map after the Pulse ends.
 - A Pulse tile now joins `revealed`, so the canvas flap and the Trail Compass "In range" note compare the Pulse with `inSight`. The flap marks each Pulse tile out of sight while the Pulse is live.
+- A Move can change `inSight` and leave `revealed` the same. While a Pulse is live, the Fog cache key includes `inSight`, so the flaps repaint.
 - A remembered Windway keeps no "seen by Pulse" label, as ADR 0074 decides.
 - The Pulse covers a stable share of each size, so a large Labyrinth has a useful Pulse.
 - A player cannot waste a Pulse on a known area. The refusal event gives the reason.
-- The golden logs carry no Pulse, so the refusal changes no golden hash.
+- The generation 2 golden logs carry no Pulse, so the refusal changes no golden hash.
 - Generation 1 Runs and replays do not change.

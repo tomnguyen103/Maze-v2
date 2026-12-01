@@ -234,7 +234,9 @@ export function createCanvasRenderer(
       onLayer(chart, () => paintChart(run, tile));
     }
     // The Fog repaints whole with the chart or when the known set changes, so no stale cell shows.
-    const nextFogKey = `${run.revealed.join(";")}|${run.pulseVisible.join(";")}`;
+    // A live gen2 Pulse flap depends on the sight too (ADR 0075).
+    const flapSight = run.pulseVisible.length ? /** @type {{ inSight?: string[] }} */ (run).inSight ?? [] : [];
+    const nextFogKey = `${run.revealed.join(";")}|${run.pulseVisible.join(";")}|${flapSight.join(";")}`;
     if (chartDirty || nextFogKey !== fogKey) {
       fogKey = "";
       onLayer(fog, () => paintFog(run, revealed, tile, chart.canvas));

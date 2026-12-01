@@ -747,6 +747,25 @@ describe("Canvas renderer", () => {
     expect(subPaths(edge[0])).toBe(3);
   });
 
+  it("ADR 0075: a Move that changes the gen2 sight repaints the Pulse flaps", () => {
+    document.body.style.setProperty("--color-fog-soft", "rgb(9, 9, 9)");
+    const { context, renderer } = stubCanvas();
+    const paints = recordPaints(context);
+    const known = ["0,0", "0,1", "1,0", "1,1"];
+    const pulse = ["0,1", "1,0", "1,1"];
+
+    const run = board({ revealed: known, pulseVisible: pulse });
+
+    renderer.render(/** @type {typeof run} */ ({ ...run, inSight: ["0,0"] }));
+    paints.length = 0;
+    renderer.render(/** @type {typeof run} */ ({ ...run, inSight: ["0,0", "0,1"] }));
+
+    // The Pulse tiles stay in the memory, so only the new sight can change the flaps.
+    const flaps = paintsOf(paints, "fill", "rgb(9, 9, 9)");
+    expect(flaps).toHaveLength(1);
+    expect(subPaths(flaps[0])).toBe(2);
+  });
+
   it("restores the canvas state after each frame", () => {
     const { context, renderer } = stubCanvas();
     const run = questRun("VISIBLE-BRIDGE-PAIRS", "trail-scout", 9);

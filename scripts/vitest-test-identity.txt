@@ -454,6 +454,7 @@ tests/canvas-follow.test.js > board tile floor and follow offset (B-10) gives ea
 tests/canvas-follow.test.js > board tile floor and follow offset (B-10) gives only the play board a tile floor from the board size and device ratio
 tests/canvas-follow.test.js > board tile floor and follow offset (B-10) scrolls the least that brings a span into view
 tests/canvas-renderer.test.js > Canvas renderer A-40 covers the whole board on pause and draws no mark under the cover
+tests/canvas-renderer.test.js > Canvas renderer ADR 0075: a Move that changes the gen2 sight repaints the Pulse flaps
 tests/canvas-renderer.test.js > Canvas renderer B-10 follows the Explorer on a move and keeps a manual scroll through an appearance repaint
 tests/canvas-renderer.test.js > Canvas renderer B-89 keeps the cached palette across frames and reads it again on a repaint attribute
 tests/canvas-renderer.test.js > Canvas renderer R-05, R-06 and R-07 an entity under Fog is never painted (B-34) R-05 paints no Gate fill while its tile is in Fog
