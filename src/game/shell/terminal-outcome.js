@@ -1,8 +1,9 @@
 import { advanceQuest, saveQuestProgress } from "../quest-progress.js";
 import { GUEST_REPLAY_OWNER_ID, saveRunRecord } from "../storage.js";
 
-/** The Run whose Run Record and Quest progress are already written. */
-let progressWrittenRun = /** @type {object | null} */ (null);
+// The last Run whose Run Record saved, and the last Run's advanced Quest Progress. A failed save stays unmarked, so a retry writes it again.
+let recordSavedRun = /** @type {object | null} */ (null);
+let questWrite = /** @type {{ run: object, progress: any, saved: boolean } | null} */ (null);
 
 /**
  * Writes a finished Run's local and server records. It lives in its own chunk
@@ -93,8 +94,7 @@ export async function persistOutcome(currentRun, finished, shell) {
   const replayToSave = shellState.pendingRunReplay;
   const actionLogToSubmit = shellState.pendingRunActionLogV2;
   // A retry after a later failure must not store a second Run Record or advance the Quest twice.
-  const alreadyWritten = progressWrittenRun === currentRun;
-  const recordSave = alreadyWritten
+  const recordSave = recordSavedRun === currentRun
     ? { saved: true, records: shellState.runRecords }
     : saveRunRecord(
     {
@@ -119,6 +119,7 @@ export async function persistOutcome(currentRun, finished, shell) {
     undefined,
     runReplayOwnerId ?? undefined
   );
+  if (recordSave.saved) recordSavedRun = currentRun;
   shellState.runRecords = recordSave.records;
   shellState.pendingRunReplay = null;
   shellState.pendingRunActionLogV2 = null;
@@ -148,16 +149,20 @@ export async function persistOutcome(currentRun, finished, shell) {
           finishedLabyrinthNumber
         );
       }
-      if (!alreadyWritten) {
-        questSave = saveQuestProgress(advanceQuest(currentProgress));
+      // A retry reads the advanced Quest Progress from the shell, so it saves the kept advance and never advances again.
+      if (questWrite?.run !== currentRun) {
+        questWrite = { run: currentRun, progress: advanceQuest(currentProgress), saved: false };
+      }
+      if (!questWrite.saved) {
+        questSave = saveQuestProgress(questWrite.progress);
         shellState.questProgress = questSave.progress;
+        questWrite.saved = questSave.saved;
       }
     } else {
       shellState.activeRunLocator = null;
       clearActiveRunLocator();
     }
   }
-  progressWrittenRun = currentRun;
   let storageWarning = "";
   if (!recordSave.saved || (questSave && !questSave.saved)) {
     const failedSubject =

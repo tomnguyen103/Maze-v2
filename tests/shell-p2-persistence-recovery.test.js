@@ -1214,7 +1214,75 @@ describe("P2 shell storage, recovery, and access contracts", () => {
     }
   });
 
-  it("persistOutcome writes the Run Record and the Quest progress once for one Run", async () => {
+  it("persistOutcome writes a failed Run Record and Quest Progress save again on a retry", async () => {
+    vi.resetModules();
+    setupP2Dom();
+    const { createQuestProgress } = await import("../src/game/quest-progress.js");
+    const { getQuestLevel } = await import("../src/questions/quest-levels.js");
+    const { shellState } = await import("../src/game/shell/state.js");
+    const { persistOutcome } = await import("../src/game/shell/terminal-outcome.js");
+    const currentProgress = createQuestProgress("bright-start", 1, "quest_guest_test");
+    const run = {
+      ...createRun("GUEST-RETRY", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 }),
+      status: /** @type {const} */ ("won")
+    };
+    shellState.run = run;
+    shellState.questProgress = currentProgress;
+    shellState.runRecords = [];
+    const finished = {
+      activeFirstLight: false,
+      activeDaily: null,
+      currentLabyrinthNumber: 1,
+      currentLevel: getQuestLevel("bright-start"),
+      questProgress: currentProgress,
+      activeRunLocator: null,
+      replayOwnerId: null
+    };
+    const shell = {
+      shellState,
+      bestEscape: () => null,
+      loadClassExpeditionPlay: () => null,
+      applyPendingDeferredCloudQuest: async () => false,
+      saveNextBoundaryLocator: async () => {},
+      loadQuestContinuityController: async () => null,
+      formatStorageSaveWarning: () => "storage warning",
+      markGuestDemoPendingAuthentication: () => {},
+      markGuestDemoComplete: () => {},
+      clearPendingGuestDemo: () => {},
+      activeRegionTheme: () => "foundation",
+      runLoopDeps: { syncDemoAccountAction: () => {} },
+      playerController: { hasAuthenticatedUser: () => true, submitEscapedRun: vi.fn() }
+    };
+
+    let failWrites = true;
+    // An earlier test can leave a spy on localStorage.setItem, so the real write goes through Storage.prototype.
+    const setItem = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+      if (failWrites) throw Object.assign(new Error("QuotaExceededError"), { name: "QuotaExceededError" });
+      return Storage.prototype.setItem.call(localStorage, key, value);
+    });
+
+    try {
+      const first = await persistOutcome(run, finished, /** @type {any} */ (shell));
+      failWrites = false;
+      const callsAfterFirst = setItem.mock.calls.length;
+      // The real retry reads the Quest Progress again from the shell.
+      const retried = await persistOutcome(
+        run,
+        { ...finished, questProgress: shellState.questProgress },
+        /** @type {any} */ (shell)
+      );
+
+      expect(first).toHaveProperty("storageWarning");
+      expect(setItem.mock.calls.length).toBeGreaterThanOrEqual(callsAfterFirst + 2);
+      expect(shellState.runRecords).toHaveLength(1);
+      expect(shellState.questProgress.labyrinthNumber).toBe(2);
+      expect(retried).not.toHaveProperty("storageWarning");
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
+  it("persistOutcome writes the Run Record and the Quest Progress once for one Run", async () => {
     vi.resetModules();
     setupP2Dom();
     const { createQuestProgress } = await import("../src/game/quest-progress.js");
@@ -1255,7 +1323,12 @@ describe("P2 shell storage, recovery, and access contracts", () => {
     };
 
     await persistOutcome(run, finished, /** @type {any} */ (shell));
-    const retried = await persistOutcome(run, finished, /** @type {any} */ (shell));
+    // The real retry reads the Quest Progress again from the shell.
+    const retried = await persistOutcome(
+      run,
+      { ...finished, questProgress: shellState.questProgress },
+      /** @type {any} */ (shell)
+    );
 
     expect(shellState.runRecords).toHaveLength(1);
     expect(shellState.questProgress.labyrinthNumber).toBe(2);
