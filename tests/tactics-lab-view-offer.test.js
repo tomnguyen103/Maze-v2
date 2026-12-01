@@ -55,6 +55,29 @@ describe("Tactics Lab with Offer on", () => {
     expect(document.querySelector("#practice-tactics-catalog [role='alert'] button")?.textContent).toBe("Reload");
   });
 
+  it("keeps one reload notice after two failed loads", async () => {
+    load.next = () => Promise.reject(new Error("chunk"));
+    createTacticsLabView().show();
+    click("[data-tactics-drill='patrol']");
+    await vi.waitFor(() => expect(document.querySelector("#practice-tactics-catalog [role='alert']")).not.toBeNull());
+    click("[data-tactics-drill='hunt']");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(document.querySelectorAll("#practice-tactics-catalog [role='alert']")).toHaveLength(1);
+  });
+
+  it("keeps the Twist list open when a drill load ends after the Explorer opens it", async () => {
+    /** @type {() => void} */
+    let finish = () => {};
+    load.next = () => new Promise((resolve) => { finish = () => resolve(undefined); });
+    createTacticsLabView().show();
+    click("[data-tactics-drill='patrol']");
+    click("[data-tactics-drill='trail-twists']");
+    finish();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(document.getElementById("practice-tactics-twists")?.hidden).toBe(false);
+    expect(document.getElementById("practice-tactics-session")?.hidden).toBe(true);
+  });
+
   it("drops a pending drill start when the Explorer leaves the Lab", async () => {
     /** @type {() => void} */
     let finish = () => {};

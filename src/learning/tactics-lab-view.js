@@ -63,7 +63,7 @@ export function createTacticsLabView({ onExit = () => {} } = {}) {
   let session = null;
   /** @type {ReturnType<typeof listTacticsDrills>[number] | null} */
   let drill = null;
-  // Each exit, catalog view, or drill choice ends a pending drill start.
+  // Each exit, catalog view, Twist list view, or drill choice ends a pending drill start.
   let startToken = 0;
 
   elements.catalog.addEventListener("click", (event) => {
@@ -170,10 +170,13 @@ export function createTacticsLabView({ onExit = () => {} } = {}) {
     reload.textContent = "Reload";
     reload.addEventListener("click", () => globalThis.location.reload());
     notice.append(reload);
-    (elements.catalog.hidden ? elements.twistList : elements.catalog).prepend(notice);
+    const target = elements.catalog.hidden ? elements.twistList : elements.catalog;
+    target.querySelector(":scope > [role='alert']")?.remove();
+    target.prepend(notice);
   }
 
   function renderTwistChoices() {
+    startToken += 1;
     elements.catalog.hidden = true;
     elements.twists.hidden = false;
     elements.session.hidden = true;
