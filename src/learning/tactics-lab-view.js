@@ -1,9 +1,12 @@
+import { loadEngineForRevision } from "../game/engine-handle.js";
+import { offerFacts } from "../game/run-ruleset.js";
 import { getBundledQuestion } from "../questions/question-bank.js";
 import {
   applyTacticsLabAction,
   createTacticsLabSession,
   getTacticsLabPublicState,
   listTacticsDrills,
+  tacticsLabRevision,
   TACTICS_TRAIL_TWIST_IDS,
   TRAIL_TWIST_LABYRINTHS
 } from "../game/tactics-lab.js";
@@ -69,12 +72,12 @@ export function createTacticsLabView({ onExit = () => {} } = {}) {
       renderTwistChoices();
       return;
     }
-    startDrill(drillId);
+    void startDrill(drillId);
   });
   elements.twistList.addEventListener("click", (event) => {
     const button = closestButton(event, "[data-tactics-twist]");
     if (!button) return;
-    startDrill("trail-twists", button.dataset.tacticsTwist);
+    void startDrill("trail-twists", button.dataset.tacticsTwist);
   });
   elements.shell.addEventListener("click", (event) => {
     const button = closestButton(event, "[data-tactics-move]");
@@ -175,8 +178,18 @@ export function createTacticsLabView({ onExit = () => {} } = {}) {
   }
 
   /** @param {string} drillId @param {string} [twistRevision] */
-  function startDrill(drillId, twistRevision) {
-    session = createTacticsLabSession(drillId, twistRevision);
+  async function startDrill(drillId, twistRevision) {
+    // N-07: Offer on starts the successor row, so its engine loads first.
+    const { offer } = offerFacts();
+    if (offer) {
+      try {
+        await loadEngineForRevision(tacticsLabRevision(drillId, twistRevision, true));
+      } catch {
+        elements.status.textContent = "The Run engine did not load. Check your connection, then choose the drill again.";
+        return;
+      }
+    }
+    session = createTacticsLabSession(drillId, twistRevision, { offer });
     drill = listTacticsDrills().find((entry) => entry.id === drillId) ?? null;
     if (!drill) {
       throw new Error("Tactics Lab drill is not available.");

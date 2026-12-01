@@ -105,6 +105,18 @@ function assertReplayableSeed(seed, config) {
 }
 
 /**
+ * A Run that holds Questions by flag (rule 13) is a tutorial or drill Run. Score Entry
+ * refuses it.
+ *
+ * @param {unknown} run
+ */
+function assertScoreEntryRun(run) {
+  if (/** @type {{ rules?: { questions?: boolean } }} */ (run).rules?.questions) {
+    throw new ReplayInputError("Run config is not valid for Score Entry.");
+  }
+}
+
+/**
  * @param {unknown} value
  * @param {{
  *   seed: string,
@@ -126,6 +138,7 @@ export function verifyRunReplay(value, trusted) {
   assertReplayableSeed(trusted.seed, trusted.config);
   const { createRun, applyAction } = engineForConfig(trusted.config);
   let run = createRun(trusted.seed, trusted.config);
+  assertScoreEntryRun(run);
   let elapsedMs = 0;
   let questionIndex = 0;
   trusted.onStep?.(run, null);
@@ -225,6 +238,7 @@ export function verifyOfflineRunReplay(value, trusted) {
   assertReplayableSeed(trusted.seed, trusted.config);
   const { createRun, applyAction } = engineForConfig(trusted.config);
   let run = createRun(trusted.seed, trusted.config);
+  assertScoreEntryRun(run);
   let elapsedMs = 0;
   trusted.onStep?.(run, null);
 

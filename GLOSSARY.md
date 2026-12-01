@@ -20,6 +20,7 @@ _Avoid_: Game, session, round
 An optional, replayable introduction to the real Echo, Warden Challenge, and
 Gate rules that consumes no Run Access and writes no Quest or learning state.
 _Avoid_: First Light Expedition, tutorial Quest, demo Run
+When Offer is on, it runs on a generation 2 successor row that holds the Question flag (ADR 0077).
 
 **Run Access**:
 The account-bound permission to start a distinct Personal Run. A Personal Run
@@ -393,7 +394,14 @@ _Avoid_: Tutorial gate, difficulty selector, hidden assessment, practice score
 One authored Patrol, Hunt, Intercept, or Trail Twist scenario in the Tactics
 Lab. It uses reviewed copy and deterministic production rules, then discards
 its session state when the Lab closes or reloads.
+When Offer is on, each drill runs on a generation 2 successor row (ADR 0077).
 _Avoid_: Warden test, generated scenario, adaptive exercise
+
+**Question flag**:
+The rules field `questions: true`. It makes a generation 2 Run with no Twist hold
+Questions. A tutorial or drill row sets it, and the server refuses a flagged Run
+for Score Entry (ADR 0077).
+_Avoid_: Quiz mode, Question toggle
 
 **Vitality**:
 The Explorer's remaining capacity to survive contact with Wardens.
