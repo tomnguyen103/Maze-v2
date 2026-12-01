@@ -1,6 +1,6 @@
 import { pathToFileURL } from "node:url";
 import { applyAction, createRun } from "../src/game/engine-gen2/entry.js";
-import { distancesFrom, positionKey } from "../src/game/engine-gen2/helpers.js";
+import { distancesFrom, passageNeighbors, positionKey } from "../src/game/engine-gen2/helpers.js";
 import { planWardens } from "../src/game/engine-gen2/game-session.js";
 import { SUCCESSOR_REVISIONS } from "../src/game/engine-gen2/successor-revisions.js";
 import { offlineReplayConfigFor } from "../server/run-replay.js";
@@ -130,8 +130,14 @@ export function sweep(runs) {
           ...before.windways.map(({ source }) => positionKey(source)),
           ...before.echoes.filter((echo) => !echo.collected).map((echo) => positionKey(echo))
         ]);
-        const distances = distancesFrom(before.labyrinth, before.explorer, [...before.echoBridges, ...before.tideDoors], reserved);
-        const at = (/** @type {{ row: number, col: number }} */ tile) => distances.get(positionKey(tile)) ?? Infinity;
+        const shortcuts = [...before.echoBridges, ...before.tideDoors];
+        const distances = distancesFrom(before.labyrinth, before.explorer, shortcuts, reserved);
+        const rawAt = (/** @type {{ row: number, col: number }} */ tile) => distances.get(positionKey(tile)) ?? Infinity;
+        const at = (/** @type {{ row: number, col: number }} */ tile) => (
+          distances.has(positionKey(tile))
+            ? rawAt(tile)
+            : Math.min(...passageNeighbors(before.labyrinth, tile, shortcuts).map(rawAt)) + 1
+        );
         for (const warden of luredWardens) {
           const after = run.wardens.find((candidate) => candidate.id === warden.id);
           lured += 1;
