@@ -2928,6 +2928,8 @@ tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and ac
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts finishRun reports an unavailable Run summary when both outcome imports fail
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts ignores settled earlier Challenge fetches after Escape -> Retry challenge with the same key and guards activeDaily post-await (Round 1)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts lets Escape cancel an unanswered Challenge during Retry question and ignores late post-await fetch resolutions (C1 follow-up)
+tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts persistOutcome writes a failed Run Record and Quest Progress save again on a retry
+tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts persistOutcome writes the Run Record and the Quest Progress once for one Run
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts persistTerminalOutcome does not wait for the next-Run engine preload
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts persistTerminalOutcome loads the retry chunk when the first outcome import fails
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts retries loading active-run-recovery after an import rejection (B-74) and surfaces limit reason warnings cleanly (B-75)
