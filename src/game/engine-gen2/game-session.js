@@ -1,4 +1,3 @@
-import { compareKeys } from "../compare-keys.js";
 import {
   DIRECTIONS,
   distancesFrom,
@@ -177,10 +176,6 @@ import {
  * }} GameAction
  */
 
-const DIRECTION_BY_NAME = new Map(
-  DIRECTIONS.map((direction) => [direction.name, direction])
-);
-
 export const DEFAULT_CONFIG = Object.freeze({
   size: 15,
   echoCount: 3,
@@ -214,11 +209,13 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
   const distances = distancesFrom(labyrinth, explorerPosition);
   const openTiles = getOpenTiles(labyrinth);
   const deadEnds = random() < 0.4;
-  const gatePosition = farthestAvailable(
-    openTiles.filter((tile) => deadEnds || passageNeighbors(labyrinth, tile).length > 1),
-    distances,
-    new Set()
-  );
+  let gatePosition = openTiles[0];
+  let bestD = -1;
+  for (const tile of openTiles) {
+    if (!deadEnds && passageNeighbors(labyrinth, tile).length <= 1) continue;
+    const d = distances.get(positionKey(tile)) ?? 0;
+    if (d > bestD) { bestD = d; gatePosition = tile; }
+  }
   // N-03: no Echo next to the start.
   const occupied = new Set([positionKey(explorerPosition), positionKey(gatePosition), "1,2", "2,1"]);
 
@@ -246,48 +243,58 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
     : undefined;
   const wardens = generatedWardens;
   const objectives = [gatePosition, ...echoes];
-  /** @param {Windway[]} candidate */
-  const acceptsWindways = (candidate) =>
-    everyReachableTileReachesObjectives(
-      labyrinth,
-      explorerPosition,
-      objectives,
-      candidate,
-      []
-    );
-  /** @param {Shortcut[]} candidate */
-  const acceptsShortcuts = (candidate) =>
-    everyReachableTileReachesObjectives(
-      labyrinth,
-      explorerPosition,
-      objectives,
-      [],
-      candidate
-    );
   const { rules } = config;
+  /** @param {any[]} cand @param {number} count @param {boolean} [isW] */
+  const pickEdges = (cand, count, isW) => {
+    shuffle(cand, random);
+    const res = new Set(occupied);
+    const out = [];
+    for (const c of cand) {
+      if (out.length === count) break;
+      const a = positionKey(isW ? c.source : c.from);
+      const b = positionKey(isW ? c.destination : c.to);
+      if (res.has(a) || res.has(b)) continue;
+      out.push(c);
+      if (!everyReachableTileReachesObjectives(labyrinth, explorerPosition, objectives, isW ? out : [], isW ? [] : out)) {
+        out.pop();
+        continue;
+      }
+      res.add(a);
+      res.add(b);
+    }
+    return out;
+  };
+  const scCand = () => {
+    const out = [];
+    for (let r = 1; r < config.size - 1; r += 1) {
+      for (let c = 1; c < config.size - 1; c += 1) {
+        if (labyrinth[r][c]) continue;
+        for (const [dr, dc] of [[0, 1], [1, 0]]) {
+          const p = { row: r - dr, col: c - dc };
+          const q = { row: r + dr, col: c + dc };
+          if (isPassage(labyrinth, p) && isPassage(labyrinth, q) && !occupied.has(positionKey(p)) && !occupied.has(positionKey(q)) && /** @type {number} */ (distancesFrom(labyrinth, p).get(positionKey(q))) > 4) {
+            out.push({ from: p, to: q });
+          }
+        }
+      }
+    }
+    return out;
+  };
   const windways = rules.twist === "windways"
-    ? createWindways(
-        labyrinth,
-        occupied,
-        random,
-        rules.twistCounts.windways,
-        acceptsWindways
-      )
+    ? pickEdges(openTiles.filter((s) => !occupied.has(positionKey(s))).flatMap((s) => DIRECTIONS.map((d) => ({ source: s, destination: { row: s.row + d.row, col: s.col + d.col }, direction: d.name })).filter((w) => isPassage(labyrinth, w.destination) && !occupied.has(positionKey(w.destination)))), rules.twistCounts.windways, true)
     : [];
   const echoBridges = rules.twist === "echo-bridges"
-    ? selectShortcutEdges(labyrinth, occupied, echoes.length, random, acceptsShortcuts)
-        .map(({ from, to }, echoIndex) => ({ echoIndex, from, to, open: false }))
+    ? pickEdges(scCand(), echoes.length).map(({ from, to }, echoIndex) => ({ echoIndex, from, to, open: false }))
     : [];
   const tideDoors = rules.twist === "tide-doors"
-    ? selectShortcutEdges(labyrinth, occupied, rules.twistCounts.tideDoors, random, acceptsShortcuts)
-        .map(({ from, to }, id) => ({ id, from, to, open: true }))
+    ? pickEdges(scCand(), rules.twistCounts.tideDoors).map(({ from, to }, id) => ({ id, from, to, open: true }))
     : [];
   // Rule 7 (ADR 0070): the seed draws the Tide period and offset after the doors, so no other draw moves.
   const tidePeriod = rules.twist === "tide-doors" ? 2 + Math.floor(random() * 2) : 0;
   const tideOffset = tidePeriod ? Math.floor(random() * 2 * tidePeriod) : 0;
   for (const door of tideDoors) door.open = tidePhaseOpen(0, tidePeriod, tideOffset);
   const signalBells = rules.twist === "warden-bells"
-    ? createSignalBells(openTiles, distances, occupied, rules.twistCounts.signalBells, random)
+    ? pickEntities(openTiles, distances, occupied, rules.twistCounts.signalBells, random, 2).map((p, id) => ({ ...p, id, spent: false }))
     : [];
 
   const explorer = {
@@ -566,7 +573,7 @@ function resolveTidePhase(previous, next) {
  * @returns {GameRun}
  */
 function resolveMove(run, directionName) {
-  const direction = DIRECTION_BY_NAME.get(directionName);
+  const direction = DIRECTIONS.find((d) => d.name === directionName);
   if (!direction) {
     return {
       ...run,
@@ -789,29 +796,14 @@ function resolveRingBell(run) {
   };
 }
 
-/**
- * @param {GameRun} run
- * @returns {GameRun}
- */
-function expirePulse(run) {
-  if (run.pulseExpiresAt === null || run.moves < run.pulseExpiresAt) {
-    return run;
-  }
-  return {
-    ...run,
-    pulseVisible: [],
-    pulseExpiresAt: null
-  };
-}
+/** @param {GameRun} r @returns {GameRun} */
+const expirePulse = (r) => r.pulseExpiresAt === null || r.moves < r.pulseExpiresAt ? r : { ...r, pulseVisible: [], pulseExpiresAt: null };
 
-/**
- * @param {GameRun} run
- * @returns {GameRun}
- */
-function revealExplorerArea(run) {
-  const inSight = revealKeys(run.labyrinth, run.explorer, 2, true);
-  return { ...run, revealed: [...new Set([...run.revealed, ...inSight])], inSight };
-}
+/** @param {GameRun} r @returns {GameRun} */
+const revealExplorerArea = (r) => {
+  const inSight = revealKeys(r.labyrinth, r.explorer, 2, true);
+  return { ...r, revealed: [...new Set([...r.revealed, ...inSight])], inSight };
+};
 
 /**
  * @param {GameRun} run
@@ -832,9 +824,7 @@ function collectEcho(run) {
   const echoBridges = run.echoBridges.map((bridge) =>
     bridge.echoIndex === echoIndex ? { ...bridge, open: true } : bridge
   );
-  const bridgeOpened = echoBridges.some(
-    (bridge, index) => bridge.open && !run.echoBridges[index]?.open
-  );
+  const bridgeOpened = run.echoBridges.some((b) => b.echoIndex === echoIndex && !b.open);
   const bridgeMessage = bridgeOpened ? " Bridge opened." : "";
   return {
     ...run,
@@ -853,15 +843,8 @@ function collectEcho(run) {
   };
 }
 
-/**
- * Each Warden steps to the tile it telegraphed. A step never plans.
- *
- * @param {GameRun} run
- * @returns {GameRun}
- */
-function stepWardens(run) {
-  return { ...run, wardens: run.wardens.map((warden) => ({ ...warden, ...warden.next })) };
-}
+/** @param {GameRun} run @returns {GameRun} */
+const stepWardens = (run) => ({ ...run, wardens: run.wardens.map((w) => ({ ...w, ...w.next })) });
 
 /**
  * Rule 4 (ADR 0072): store the mode and the next tile of each Warden. The
@@ -913,7 +896,7 @@ export function planWardens(run, bell = null) {
       // Code-unit order, not localeCompare: every device picks the same tile.
       ordered = legal
         .filter((position) => at(bellDistances, position) === best)
-        .sort((left, right) => compareKeys(positionKey(left), positionKey(right)));
+        .sort((left, right) => (positionKey(left) < positionKey(right) ? -1 : 1));
     } else {
       // A-54: Hunt, then Intercept for an odd id, then Patrol.
       mode =
@@ -1027,25 +1010,15 @@ function returnToPost(run, id, mark = {}) {
  * @returns {Position}
  */
 function predictedExplorerPosition(run) {
-  const direction = run.lastDirection
-    ? DIRECTION_BY_NAME.get(run.lastDirection)
-    : undefined;
-  if (!direction) {
-    return run.explorer;
+  const d = DIRECTIONS.find((x) => x.name === run.lastDirection);
+  /** @type {Position} */
+  let t = run.explorer;
+  for (let s = 0; d && s < INTERCEPT_STEPS; s += 1) {
+    const n = { row: t.row + d.row, col: t.col + d.col };
+    if (!isPassage(run.labyrinth, n)) break;
+    t = n;
   }
-
-  let target = /** @type {Position} */ (run.explorer);
-  for (let step = 0; step < INTERCEPT_STEPS; step += 1) {
-    const next = {
-      row: target.row + direction.row,
-      col: target.col + direction.col
-    };
-    if (!isPassage(run.labyrinth, next)) {
-      break;
-    }
-    target = next;
-  }
-  return target;
+  return t;
 }
 
 /**
@@ -1071,75 +1044,41 @@ function patrolTarget(run, warden) {
   )[0];
 }
 
-const NUMERIC_RUN_OPTIONS = ["size", "echoCount", "wardenCount", "vitality", "pulses", "attempt"];
-const RUN_OPTION_KEYS = new Set([...NUMERIC_RUN_OPTIONS, "gateWarden", "ruleset", "rules", "fallback"]);
-
-/** @param {unknown} input */
-function validateRunOptions(input) {
+/** @param {RunConfigInput} input @returns {RunConfig} */
+function normalizeConfig(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     throw new Error("createRun options must be an object.");
   }
+  const keys = "size echoCount wardenCount vitality pulses attempt gateWarden ruleset rules fallback".split(" ");
   for (const [name, value] of Object.entries(input)) {
-    if (
-      !RUN_OPTION_KEYS.has(name) ||
-      (value !== undefined &&
-        (NUMERIC_RUN_OPTIONS.includes(name) ? !Number.isFinite(value) : name === "gateWarden" && typeof value !== "boolean"))
-    ) {
+    const idx = keys.indexOf(name);
+    if (idx < 0 || (value !== undefined && (idx < 6 ? !Number.isFinite(value) : idx === 6 && typeof value !== "boolean"))) {
       throw new Error(`createRun option "${name}" is invalid.`);
     }
   }
-}
-
-/**
- * @param {RunConfigInput} input
- * @returns {RunConfig}
- */
-function normalizeConfig(input) {
-  validateRunOptions(input);
-  let size = clampInteger(input.size, DEFAULT_CONFIG.size, 7, 25);
-  if (size % 2 === 0) {
-    size += size === 25 ? -1 : 1;
-  }
-  const config = {
-    size,
-    echoCount: clampInteger(input.echoCount, DEFAULT_CONFIG.echoCount, 0, 8),
-    wardenCount: clampInteger(input.wardenCount, DEFAULT_CONFIG.wardenCount, 0, 6),
-    vitality: clampInteger(input.vitality, DEFAULT_CONFIG.vitality, 1, 9),
-    pulses: clampInteger(input.pulses, DEFAULT_CONFIG.pulses, 0, 5),
-    ...normalizeRuleset(input.ruleset, input.rules)
-  };
-  return input.gateWarden === true
-    ? { ...config, gateWarden: true }
-    : config;
-}
-
-/**
- * Reads the Run identity (three strings; the engine never branches on them)
- * and the rules row that the caller looked up for the revision.
- *
- * @param {any} identity
- * @param {any} row
- * @returns {{ ruleset: RunConfig["ruleset"], rules: RunRules }}
- */
-function normalizeRuleset(identity, row) {
-  const { atlasRegionId, revision, label } = identity ?? {};
-  const { twist, windwayAcceptor, twistCounts, huntDistance, interceptRadius, spawnMinimum, questions } = row ?? {};
+  /** @param {"size" | "echoCount" | "wardenCount" | "vitality" | "pulses"} k @param {number} min @param {number} max */
+  const clamp = (k, min, max) => clampInteger(input[k], DEFAULT_CONFIG[k], min, max);
+  let size = clamp("size", 7, 25);
+  if (size % 2 === 0) size += 1;
+  const { atlasRegionId, revision, label } = input.ruleset ?? {};
+  const { twist, windwayAcceptor, twistCounts, huntDistance, interceptRadius, spawnMinimum, questions } = input.rules ?? {};
   const { windways, tideDoors, signalBells } = twistCounts ?? {};
-  // includes() compares strictly, so a non-string value never passes.
   if (
     [atlasRegionId, revision, label].some((part) => typeof part !== "string") ||
     !"none echo-hush windways echo-bridges tide-doors warden-bells".split(" ").includes(twist) ||
     windwayAcceptor !== "current" ||
-    // Each count and huntDistance is a positive integer. The createWindways loop
-    // tests the count only after it accepts a candidate, so a zero count never reaches it.
     ![windways, tideDoors, signalBells, huntDistance, interceptRadius, spawnMinimum].every((n) => Number.isInteger(n) && n > 0) ||
-    // R-17: an ordinary Warden spawns beyond the Intercept radius.
     spawnMinimum <= interceptRadius
   ) {
     throw new Error("Run rules row is invalid.");
   }
-  // Rebuild the row from its known fields, so an extra key never reaches the Run.
   return {
+    size,
+    echoCount: clamp("echoCount", 0, 8),
+    wardenCount: clamp("wardenCount", 0, 6),
+    vitality: clamp("vitality", 1, 9),
+    pulses: clamp("pulses", 0, 5),
+    ...(input.gateWarden === true && { gateWarden: true }),
     ruleset: { atlasRegionId, revision, label },
     rules: { twist, windwayAcceptor, twistCounts: { windways, tideDoors, signalBells }, huntDistance, interceptRadius, spawnMinimum, ...(questions === true && { questions }) }
   };
@@ -1164,73 +1103,32 @@ function clampInteger(value, fallback, minimum, maximum) {
  * @param {number} loops the count of extra passages; 0 gives a perfect maze
  */
 function generateLabyrinth(size, random, loops) {
-  const labyrinth = Array.from({ length: size }, () => Array(size).fill(0));
-  const stack = [{ row: 1, col: 1 }];
-  labyrinth[1][1] = 1;
-
-  while (stack.length > 0) {
-    const current = stack[stack.length - 1];
-    const candidates = DIRECTIONS.map((direction) => ({
-      row: current.row + direction.row * 2,
-      col: current.col + direction.col * 2,
-      betweenRow: current.row + direction.row,
-      betweenCol: current.col + direction.col
-    })).filter(
-      (candidate) =>
-        candidate.row > 0 &&
-        candidate.row < size - 1 &&
-        candidate.col > 0 &&
-        candidate.col < size - 1 &&
-        labyrinth[candidate.row][candidate.col] === 0
-    );
-
-    if (candidates.length === 0) {
+  const L = Array.from({ length: size }, () => Array(size).fill(0));
+  const stack = [[1, 1]];
+  L[1][1] = 1;
+  while (stack.length) {
+    const [r, c] = stack[stack.length - 1];
+    const cand = DIRECTIONS.map((d) => [r + d.row * 2, c + d.col * 2, r + d.row, c + d.col])
+      .filter(([nr, nc]) => nr > 0 && nr < size - 1 && nc > 0 && nc < size - 1 && L[nr][nc] === 0);
+    if (!cand.length) {
       stack.pop();
       continue;
     }
-
-    const next = candidates[Math.floor(random() * candidates.length)];
-    labyrinth[next.betweenRow][next.betweenCol] = 1;
-    labyrinth[next.row][next.col] = 1;
-    stack.push({ row: next.row, col: next.col });
+    const [nr, nc, br, bc] = cand[Math.floor(random() * cand.length)];
+    L[br][bc] = L[nr][nc] = 1;
+    stack.push([nr, nc]);
   }
-
-  const loopCandidates = [];
-  for (let row = 1; row < size - 1; row += 1) {
-    for (let col = 1; col < size - 1; col += 1) {
-      if (labyrinth[row][col] === 1) {
-        continue;
-      }
-      const horizontal =
-        labyrinth[row][col - 1] === 1 && labyrinth[row][col + 1] === 1;
-      const vertical =
-        labyrinth[row - 1][col] === 1 && labyrinth[row + 1][col] === 1;
-      if (horizontal !== vertical) {
-        loopCandidates.push({ row, col });
+  const lc = [];
+  for (let r = 1; r < size - 1; r += 1) {
+    for (let c = 1; c < size - 1; c += 1) {
+      if (L[r][c] !== 1 && (L[r][c - 1] === 1 && L[r][c + 1] === 1) !== (L[r - 1][c] === 1 && L[r + 1][c] === 1)) {
+        lc.push([r, c]);
       }
     }
   }
-  shuffle(loopCandidates, random);
-  for (const position of loopCandidates.slice(0, loops)) {
-    labyrinth[position.row][position.col] = 1;
-  }
-
-  return labyrinth;
-}
-
-/**
- * @param {Position[]} positions
- * @param {Map<string, number>} distances
- * @param {Set<string>} occupied
- */
-function farthestAvailable(positions, distances, occupied) {
-  return [...positions]
-    .filter((position) => !occupied.has(positionKey(position)))
-    .sort(
-      (left, right) =>
-        (distances.get(positionKey(right)) ?? 0) -
-        (distances.get(positionKey(left)) ?? 0)
-    )[0];
+  shuffle(lc, random);
+  for (const [r, c] of lc.slice(0, loops)) L[r][c] = 1;
+  return L;
 }
 
 /**
@@ -1274,153 +1172,6 @@ function pickEntities(
     }
     selected.push(position);
     occupied.add(positionKey(position));
-  }
-  return selected;
-}
-
-/**
- * @param {Position[]} positions
- * @param {Map<string, number>} distances
- * @param {Set<string>} occupied
- * @param {number} count
- * @param {() => number} random
- * @returns {SignalBell[]}
- */
-function createSignalBells(
-  positions,
-  distances,
-  occupied,
-  count,
-  random
-) {
-  return pickEntities(
-    positions,
-    distances,
-    occupied,
-    count,
-    random,
-    2
-  ).map((position, id) => ({
-    ...position,
-    id,
-    spent: false
-  }));
-}
-
-/**
- * @param {number[][]} labyrinth
- * @param {Set<string>} protectedTiles
- * @param {() => number} random
- * @param {number} count
- * @param {(windways: Windway[]) => boolean} accepts
- * @returns {Windway[]}
- */
-function createWindways(
-  labyrinth,
-  protectedTiles,
-  random,
-  count,
-  accepts
-) {
-  const candidates = getOpenTiles(labyrinth).flatMap((source) =>
-    DIRECTIONS.map((direction) => ({
-      source,
-      destination: {
-        row: source.row + direction.row,
-        col: source.col + direction.col
-      },
-      direction: direction.name
-    })).filter(
-      ({ destination }) =>
-        !protectedTiles.has(positionKey(source)) &&
-        !protectedTiles.has(positionKey(destination)) &&
-        isPassage(labyrinth, destination)
-    )
-  );
-  shuffle(candidates, random);
-  const reserved = new Set(protectedTiles);
-  /** @type {Windway[]} */
-  const windways = [];
-  for (const candidate of candidates) {
-    const sourceKey = positionKey(candidate.source);
-    const destinationKey = positionKey(candidate.destination);
-    if (reserved.has(sourceKey) || reserved.has(destinationKey)) {
-      continue;
-    }
-    const windway = {
-      source: { ...candidate.source },
-      destination: { ...candidate.destination },
-      direction: candidate.direction
-    };
-    if (!accepts([...windways, windway])) {
-      continue;
-    }
-    windways.push(windway);
-    reserved.add(sourceKey);
-    reserved.add(destinationKey);
-    if (windways.length === count) {
-      break;
-    }
-  }
-  return windways;
-}
-
-/**
- * @param {number[][]} labyrinth
- * @param {Set<string>} protectedTiles
- * @param {number} count
- * @param {() => number} random
- * @param {(shortcuts: Shortcut[]) => boolean} accepts
- * @returns {Shortcut[]}
- */
-function selectShortcutEdges(labyrinth, protectedTiles, count, random, accepts) {
-  const candidates = [];
-  for (let row = 1; row < labyrinth.length - 1; row += 1) {
-    for (let col = 1; col < labyrinth[row].length - 1; col += 1) {
-      if (labyrinth[row][col] !== 0) {
-        continue;
-      }
-      const pairs = [
-        [
-          { row, col: col - 1 },
-          { row, col: col + 1 }
-        ],
-        [
-          { row: row - 1, col },
-          { row: row + 1, col }
-        ]
-      ];
-      for (const [from, to] of pairs) {
-        if (
-          isPassage(labyrinth, from) &&
-          isPassage(labyrinth, to) &&
-          !protectedTiles.has(positionKey(from)) &&
-          !protectedTiles.has(positionKey(to)) &&
-          /** @type {number} */ (distancesFrom(labyrinth, from).get(positionKey(to))) > 4
-        ) {
-          candidates.push({ from, to });
-        }
-      }
-    }
-  }
-  shuffle(candidates, random);
-  const reserved = new Set(protectedTiles);
-  const selected = [];
-  for (const candidate of candidates) {
-    // B-37: a count of 0 selects nothing.
-    if (selected.length === count) {
-      break;
-    }
-    if (
-      reserved.has(positionKey(candidate.from)) ||
-      reserved.has(positionKey(candidate.to)) ||
-      !accepts([...selected, candidate])
-    ) {
-      continue;
-    }
-    selected.push(candidate);
-    reserved.add(positionKey(candidate.from));
-    reserved.add(positionKey(candidate.to));
   }
   return selected;
 }
@@ -1475,16 +1226,12 @@ function shuffle(values, random) {
  * @param {string} seed
  */
 function createRandom(seed) {
-  let hash = 2166136261;
-  for (let index = 0; index < seed.length; index += 1) {
-    hash ^= seed.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return function random() {
-    hash += 0x6d2b79f5;
-    let value = hash;
-    value = Math.imul(value ^ (value >>> 15), value | 1);
-    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  let s = 2166136261;
+  for (let i = 0; i < seed.length; i += 1) s = Math.imul(s ^ seed.charCodeAt(i), 16777619);
+  return () => {
+    let t = (s = (s + 0x6d2b79f5) | 0);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
