@@ -232,7 +232,6 @@ export function createCanvasRenderer(
       onLayer(chart, () => paintChart(run, tile));
     }
     // The Fog repaints whole with the chart or when the known set changes, so no stale cell shows.
-    // A generation 2 Run (inSight) draws the Remembered tile, the Warden telegraph and the Pulse range ring.
     // A live gen2 Pulse flap depends on the sight too (ADR 0075).
     const flapSight = run.pulseVisible.length ? inSight ?? [] : [];
     const nextFogKey = `${run.revealed.join(";")}|${run.pulseVisible.join(";")}|${flapSight.join(";")}`;
@@ -426,16 +425,18 @@ export function createCanvasRenderer(
       // @ts-expect-error Vite treats the query as a distinct retry chunk.
       .catch(() => import("./canvas-late-marks.js?retry=1"))
       .then((loaded) => (lateMarks = loaded)))
-      .then(() => {
-        fogKey = "";
-        if (lastRun) render(lastRun);
-      })
-      .catch(() => {
-        // A failed load clears both flags, so the next paint that needs a mark tries again.
-        lateLoading = null;
-        lateWaiting = false;
-        fogKey = "";
-      });
+      .then(
+        () => {
+          fogKey = "";
+          if (lastRun) render(lastRun);
+        },
+        () => {
+          // A failed load clears both flags, so the next paint that needs a mark tries again.
+          lateLoading = null;
+          lateWaiting = false;
+          fogKey = "";
+        }
+      );
   }
 
   /** @param {() => void} draw Runs one mark with its own line, text and fill state. */

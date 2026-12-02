@@ -261,6 +261,79 @@ function setupP2Dom() {
   return { canvas, elements };
 }
 
+/**
+ * @param {{
+ *   seed: string,
+ *   questId: string,
+ *   status?: "won" | "lost",
+ *   buildRun?: (base: ReturnType<typeof createRun>) => Partial<ReturnType<typeof createRun>>,
+ *   shellOverrides?: Record<string, any>
+ * }} options
+ */
+async function makeOutcomeTestContext({
+  seed,
+  questId,
+  status = "won",
+  buildRun,
+  shellOverrides = {}
+}) {
+  vi.resetModules();
+  setupP2Dom();
+  const { createQuestProgress, loadQuestProgress, saveQuestProgress } = await import(
+    "../src/game/quest-progress.js"
+  );
+  const { getQuestLevel } = await import("../src/questions/quest-levels.js");
+  const { shellState } = await import("../src/game/shell/state.js");
+  const { persistOutcome } = await import("../src/game/shell/terminal-outcome.js");
+  const currentProgress = createQuestProgress("bright-start", 1, questId);
+  const baseRun = createRun(seed, { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 });
+  const run = {
+    ...baseRun,
+    status,
+    ...(buildRun ? buildRun(baseRun) : {})
+  };
+  shellState.run = run;
+  shellState.questProgress = currentProgress;
+  shellState.runRecords = [];
+  const finished = {
+    activeFirstLight: false,
+    activeDaily: null,
+    currentLabyrinthNumber: 1,
+    currentLevel: getQuestLevel("bright-start"),
+    questProgress: currentProgress,
+    activeRunLocator: null,
+    replayOwnerId: null
+  };
+  const shell = {
+    shellState,
+    bestEscape: () => null,
+    clearActiveRunLocator: () => {},
+    loadClassExpeditionPlay: () => null,
+    applyPendingDeferredCloudQuest: async () => false,
+    saveNextBoundaryLocator: async () => {},
+    loadQuestContinuityController: async () => null,
+    formatStorageSaveWarning: () => "storage warning",
+    markGuestDemoPendingAuthentication: () => {},
+    markGuestDemoComplete: () => {},
+    clearPendingGuestDemo: () => {},
+    activeRegionTheme: () => "foundation",
+    runLoopDeps: { syncDemoAccountAction: () => {} },
+    playerController: { hasAuthenticatedUser: () => true, submitEscapedRun: vi.fn() },
+    ...shellOverrides
+  };
+  return {
+    shellState,
+    currentProgress,
+    run,
+    finished,
+    shell,
+    persistOutcome,
+    createQuestProgress,
+    loadQuestProgress,
+    saveQuestProgress
+  };
+}
+
 afterEach(() => {
   localStorage.clear();
   vi.restoreAllMocks();
@@ -1215,52 +1288,19 @@ describe("P2 shell storage, recovery, and access contracts", () => {
   });
 
   it("persistOutcome writes a failed Run Record and Quest Progress save again on a retry", async () => {
-    vi.resetModules();
-    setupP2Dom();
-    const { createQuestProgress } = await import("../src/game/quest-progress.js");
+    const { shellState, run, finished, shell, persistOutcome } = await makeOutcomeTestContext({
+      seed: "GUEST-RETRY",
+      questId: "quest_guest_test",
+      buildRun: (baseRun) => ({
+        moves: 1,
+        elapsedMs: 100,
+        echoes: baseRun.echoes.map((echo) => ({ ...echo, collected: true }))
+      })
+    });
     const { createTerminalRunReplay } = await import("../src/game/run-replay-contract.js");
-    const { getQuestLevel } = await import("../src/questions/quest-levels.js");
-    const { shellState } = await import("../src/game/shell/state.js");
-    const { persistOutcome } = await import("../src/game/shell/terminal-outcome.js");
-    const currentProgress = createQuestProgress("bright-start", 1, "quest_guest_test");
-    const baseRun = createRun("GUEST-RETRY", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 });
-    const run = {
-      ...baseRun,
-      status: /** @type {const} */ ("won"),
-      moves: 1,
-      elapsedMs: 100,
-      echoes: baseRun.echoes.map((echo) => ({ ...echo, collected: true }))
-    };
     const replay = createTerminalRunReplay([{ type: "move", direction: "right", elapsedMs: 100 }], run);
     expect(replay).not.toBeNull();
-    shellState.run = run;
-    shellState.questProgress = currentProgress;
-    shellState.runRecords = [];
     shellState.pendingRunReplay = replay;
-    const finished = {
-      activeFirstLight: false,
-      activeDaily: null,
-      currentLabyrinthNumber: 1,
-      currentLevel: getQuestLevel("bright-start"),
-      questProgress: currentProgress,
-      activeRunLocator: null,
-      replayOwnerId: null
-    };
-    const shell = {
-      shellState,
-      bestEscape: () => null,
-      loadClassExpeditionPlay: () => null,
-      applyPendingDeferredCloudQuest: async () => false,
-      saveNextBoundaryLocator: async () => {},
-      loadQuestContinuityController: async () => null,
-      formatStorageSaveWarning: () => "storage warning",
-      markGuestDemoPendingAuthentication: () => {},
-      markGuestDemoComplete: () => {},
-      clearPendingGuestDemo: () => {},
-      activeRegionTheme: () => "foundation",
-      runLoopDeps: { syncDemoAccountAction: () => {} },
-      playerController: { hasAuthenticatedUser: () => true, submitEscapedRun: vi.fn() }
-    };
 
     let failWrites = true;
     // An earlier test can leave a spy on localStorage.setItem, so the real write goes through Storage.prototype.
@@ -1299,53 +1339,20 @@ describe("P2 shell storage, recovery, and access contracts", () => {
   });
 
   it("persistOutcome keeps pendingRunReplay on a failed lost-Run save and writes replay on retry without advancing Quest", async () => {
-    vi.resetModules();
-    setupP2Dom();
-    const { createQuestProgress } = await import("../src/game/quest-progress.js");
+    const { shellState, run, finished, shell, persistOutcome } = await makeOutcomeTestContext({
+      seed: "GUEST-LOST-RETRY",
+      questId: "quest_guest_lost",
+      status: "lost",
+      buildRun: (baseRun) => ({
+        moves: 1,
+        elapsedMs: 100,
+        explorer: { ...baseRun.explorer, vitality: 0 }
+      })
+    });
     const { createTerminalRunReplay } = await import("../src/game/run-replay-contract.js");
-    const { getQuestLevel } = await import("../src/questions/quest-levels.js");
-    const { shellState } = await import("../src/game/shell/state.js");
-    const { persistOutcome } = await import("../src/game/shell/terminal-outcome.js");
-    const currentProgress = createQuestProgress("bright-start", 1, "quest_guest_lost");
-    const baseRun = createRun("GUEST-LOST-RETRY", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 });
-    const run = {
-      ...baseRun,
-      status: /** @type {const} */ ("lost"),
-      moves: 1,
-      elapsedMs: 100,
-      explorer: { ...baseRun.explorer, vitality: 0 }
-    };
     const replay = createTerminalRunReplay([{ type: "move", direction: "right", elapsedMs: 100 }], run);
     expect(replay).not.toBeNull();
-    shellState.run = run;
-    shellState.questProgress = currentProgress;
-    shellState.runRecords = [];
     shellState.pendingRunReplay = replay;
-    const finished = {
-      activeFirstLight: false,
-      activeDaily: null,
-      currentLabyrinthNumber: 1,
-      currentLevel: getQuestLevel("bright-start"),
-      questProgress: currentProgress,
-      activeRunLocator: null,
-      replayOwnerId: null
-    };
-    const shell = {
-      shellState,
-      bestEscape: () => null,
-      clearActiveRunLocator: () => {},
-      loadClassExpeditionPlay: () => null,
-      applyPendingDeferredCloudQuest: async () => false,
-      saveNextBoundaryLocator: async () => {},
-      loadQuestContinuityController: async () => null,
-      formatStorageSaveWarning: () => "storage warning",
-      markGuestDemoPendingAuthentication: () => {},
-      markGuestDemoComplete: () => {},
-      clearPendingGuestDemo: () => {},
-      activeRegionTheme: () => "foundation",
-      runLoopDeps: { syncDemoAccountAction: () => {} },
-      playerController: { hasAuthenticatedUser: () => true, submitEscapedRun: vi.fn() }
-    };
 
     let failWrites = true;
     const setItem = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
@@ -1379,55 +1386,106 @@ describe("P2 shell storage, recovery, and access contracts", () => {
     }
   });
 
-  it("persistOutcome does not overwrite applied deferred cloud Quest on retry after a failed Quest write and later throw", async () => {
-    vi.resetModules();
-    setupP2Dom();
-    const { createQuestProgress } = await import("../src/game/quest-progress.js");
-    const { getQuestLevel } = await import("../src/questions/quest-levels.js");
-    const { shellState } = await import("../src/game/shell/state.js");
-    const { persistOutcome } = await import("../src/game/shell/terminal-outcome.js");
-    const currentProgress = createQuestProgress("bright-start", 1, "quest_local_before_cloud");
-    const cloudProgress = createQuestProgress("trail-scout", 3, "quest_cloud_applied");
-    const run = {
-      ...createRun("CLOUD-RETRY", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 }),
-      status: /** @type {const} */ ("won")
-    };
-    shellState.run = run;
-    shellState.questProgress = currentProgress;
-    shellState.runRecords = [];
-    const finished = {
-      activeFirstLight: false,
-      activeDaily: null,
-      currentLabyrinthNumber: 1,
-      currentLevel: getQuestLevel("bright-start"),
-      questProgress: currentProgress,
-      activeRunLocator: null,
-      replayOwnerId: null
-    };
+  it("persistOutcome does not overwrite applied deferred cloud Quest on retry after a failed local Quest write, successful cloud Quest save, and later throw", async () => {
     let throwOnBoundary = true;
-    const shell = {
+    let pendingDeferred = true;
+    /** @type {any} */
+    let cloudProgress;
+    const {
       shellState,
-      bestEscape: () => null,
-      loadClassExpeditionPlay: () => null,
-      applyPendingDeferredCloudQuest: async () => {
-        shellState.questProgress = cloudProgress;
-        return true;
-      },
-      saveNextBoundaryLocator: () => {
-        if (throwOnBoundary) {
-          throw new Error("boundary locator failed");
+      run,
+      finished,
+      shell,
+      persistOutcome,
+      createQuestProgress,
+      loadQuestProgress,
+      saveQuestProgress
+    } = await makeOutcomeTestContext({
+      seed: "CLOUD-RETRY",
+      questId: "quest_local_before_cloud",
+      shellOverrides: {
+        applyPendingDeferredCloudQuest: async () => {
+          if (!pendingDeferred) return false;
+          pendingDeferred = false;
+          const saved = saveQuestProgress(cloudProgress);
+          shellState.questProgress = saved.progress;
+          return true;
+        },
+        saveNextBoundaryLocator: () => {
+          if (throwOnBoundary) {
+            throw new Error("boundary locator failed");
+          }
+          return Promise.resolve();
         }
-        return Promise.resolve();
-      },
-      loadQuestContinuityController: async () => null,
-      formatStorageSaveWarning: () => "storage warning",
-      markGuestDemoPendingAuthentication: () => {},
-      markGuestDemoComplete: () => {},
-      clearPendingGuestDemo: () => {},
-      activeRegionTheme: () => "foundation",
-      runLoopDeps: { syncDemoAccountAction: () => {} },
-      playerController: { hasAuthenticatedUser: () => true, submitEscapedRun: vi.fn() }
-    };
+      }
+    });
+    cloudProgress = createQuestProgress("trail-scout", 3, "quest_cloud_applied");
+
+    const setItem = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+      if (key === "echo-maze:quest-progress:v1" && String(value).includes("quest_local_before_cloud")) {
+        throw Object.assign(new Error("QuotaExceededError"), { name: "QuotaExceededError" });
+      }
+      return Storage.prototype.setItem.call(localStorage, key, value);
+    });
+
+    try {
+      await expect(persistOutcome(run, finished, /** @type {any} */ (shell))).rejects.toThrow(
+        "boundary locator failed"
+      );
+      expect(shellState.questProgress).toEqual(cloudProgress);
+      expect(loadQuestProgress()).toEqual(cloudProgress);
+
+      throwOnBoundary = false;
+      const callsAfterFirst = setItem.mock.calls.length;
+      const retried = await persistOutcome(
+        run,
+        { ...finished, questProgress: shellState.questProgress },
+        /** @type {any} */ (shell)
+      );
+
+      expect(setItem.mock.calls.slice(callsAfterFirst)).toEqual([]);
+      expect(shellState.questProgress).toEqual(cloudProgress);
+      expect(loadQuestProgress()).toEqual(cloudProgress);
+      expect(retried).toMatchObject({ kind: "quest", progress: cloudProgress });
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
+  it("persistOutcome retries saving applied deferred cloud Quest when its QuotaExceededError write failed before a later throw", async () => {
+    let throwOnBoundary = true;
+    let pendingDeferred = true;
+    /** @type {any} */
+    let cloudProgress;
+    const {
+      shellState,
+      run,
+      finished,
+      shell,
+      persistOutcome,
+      createQuestProgress,
+      loadQuestProgress,
+      saveQuestProgress
+    } = await makeOutcomeTestContext({
+      seed: "CLOUD-RETRY-QUOTA",
+      questId: "quest_local_before_cloud",
+      shellOverrides: {
+        applyPendingDeferredCloudQuest: async () => {
+          if (!pendingDeferred) return false;
+          pendingDeferred = false;
+          const saved = saveQuestProgress(cloudProgress);
+          shellState.questProgress = saved.progress;
+          return true;
+        },
+        saveNextBoundaryLocator: () => {
+          if (throwOnBoundary) {
+            throw new Error("boundary locator failed");
+          }
+          return Promise.resolve();
+        }
+      }
+    });
+    cloudProgress = createQuestProgress("trail-scout", 3, "quest_cloud_applied");
 
     let failQuestWrite = true;
     const setItem = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
@@ -1441,7 +1499,8 @@ describe("P2 shell storage, recovery, and access contracts", () => {
       await expect(persistOutcome(run, finished, /** @type {any} */ (shell))).rejects.toThrow(
         "boundary locator failed"
       );
-      expect(shellState.questProgress).toBe(cloudProgress);
+      expect(shellState.questProgress).toEqual(cloudProgress);
+      expect(loadQuestProgress()).toBeNull();
 
       failQuestWrite = false;
       throwOnBoundary = false;
@@ -1452,10 +1511,11 @@ describe("P2 shell storage, recovery, and access contracts", () => {
         /** @type {any} */ (shell)
       );
 
-      expect(setItem.mock.calls.slice(callsAfterFirst)).toEqual([]);
-      expect(shellState.questProgress).toBe(cloudProgress);
-      expect(shellState.questProgress.levelId).toBe("trail-scout");
-      expect(shellState.questProgress.labyrinthNumber).toBe(3);
+      expect(setItem.mock.calls.slice(callsAfterFirst).map(([key]) => key)).toEqual([
+        "echo-maze:quest-progress:v1"
+      ]);
+      expect(loadQuestProgress()).toEqual(cloudProgress);
+      expect(shellState.questProgress).toEqual(cloudProgress);
       expect(retried).toMatchObject({ kind: "quest", progress: cloudProgress });
     } finally {
       setItem.mockRestore();
@@ -1463,57 +1523,22 @@ describe("P2 shell storage, recovery, and access contracts", () => {
   });
 
   it("persistOutcome shares idempotency state between primary and ?retry=1 module instances", async () => {
-    vi.resetModules();
-    setupP2Dom();
-    const { createQuestProgress } = await import("../src/game/quest-progress.js");
-    const { getQuestLevel } = await import("../src/questions/quest-levels.js");
-    const { shellState } = await import("../src/game/shell/state.js");
-    const primary = await import("../src/game/shell/terminal-outcome.js");
+    const { shellState, run, finished, shell, persistOutcome } = await makeOutcomeTestContext({
+      seed: "RETRY-CHUNK",
+      questId: "quest_retry_chunk"
+    });
     const retryMod = await import(
       // @ts-expect-error Vite treats the query as a distinct retry chunk.
       "../src/game/shell/terminal-outcome.js?retry=1"
     );
-    expect(retryMod.persistOutcome).not.toBe(primary.persistOutcome);
-
-    const currentProgress = createQuestProgress("bright-start", 1, "quest_retry_chunk");
-    const run = {
-      ...createRun("RETRY-CHUNK", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 }),
-      status: /** @type {const} */ ("won")
-    };
-    shellState.run = run;
-    shellState.questProgress = currentProgress;
-    shellState.runRecords = [];
-    const finished = {
-      activeFirstLight: false,
-      activeDaily: null,
-      currentLabyrinthNumber: 1,
-      currentLevel: getQuestLevel("bright-start"),
-      questProgress: currentProgress,
-      activeRunLocator: null,
-      replayOwnerId: null
-    };
-    const shell = {
-      shellState,
-      bestEscape: () => null,
-      loadClassExpeditionPlay: () => null,
-      applyPendingDeferredCloudQuest: async () => false,
-      saveNextBoundaryLocator: async () => {},
-      loadQuestContinuityController: async () => null,
-      formatStorageSaveWarning: () => "storage warning",
-      markGuestDemoPendingAuthentication: () => {},
-      markGuestDemoComplete: () => {},
-      clearPendingGuestDemo: () => {},
-      activeRegionTheme: () => "foundation",
-      runLoopDeps: { syncDemoAccountAction: () => {} },
-      playerController: { hasAuthenticatedUser: () => true, submitEscapedRun: vi.fn() }
-    };
+    expect(retryMod.persistOutcome).not.toBe(persistOutcome);
 
     const setItem = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) =>
       Storage.prototype.setItem.call(localStorage, key, value)
     );
 
     try {
-      await primary.persistOutcome(run, finished, /** @type {any} */ (shell));
+      await persistOutcome(run, finished, /** @type {any} */ (shell));
       const callsAfterFirst = setItem.mock.calls.length;
       const retried = await retryMod.persistOutcome(
         run,
@@ -1531,44 +1556,10 @@ describe("P2 shell storage, recovery, and access contracts", () => {
   });
 
   it("persistOutcome writes the Run Record and the Quest Progress once for one Run", async () => {
-    vi.resetModules();
-    setupP2Dom();
-    const { createQuestProgress } = await import("../src/game/quest-progress.js");
-    const { getQuestLevel } = await import("../src/questions/quest-levels.js");
-    const { shellState } = await import("../src/game/shell/state.js");
-    const { persistOutcome } = await import("../src/game/shell/terminal-outcome.js");
-    const currentProgress = createQuestProgress("bright-start", 1, "quest_guest_test");
-    const run = {
-      ...createRun("GUEST-ONCE", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 }),
-      status: /** @type {const} */ ("won")
-    };
-    shellState.run = run;
-    shellState.questProgress = currentProgress;
-    shellState.runRecords = [];
-    const finished = {
-      activeFirstLight: false,
-      activeDaily: null,
-      currentLabyrinthNumber: 1,
-      currentLevel: getQuestLevel("bright-start"),
-      questProgress: currentProgress,
-      activeRunLocator: null,
-      replayOwnerId: null
-    };
-    const shell = {
-      shellState,
-      bestEscape: () => null,
-      loadClassExpeditionPlay: () => null,
-      applyPendingDeferredCloudQuest: async () => false,
-      saveNextBoundaryLocator: async () => {},
-      loadQuestContinuityController: async () => null,
-      formatStorageSaveWarning: () => "storage warning",
-      markGuestDemoPendingAuthentication: () => {},
-      markGuestDemoComplete: () => {},
-      clearPendingGuestDemo: () => {},
-      activeRegionTheme: () => "foundation",
-      runLoopDeps: { syncDemoAccountAction: () => {} },
-      playerController: { hasAuthenticatedUser: () => true, submitEscapedRun: vi.fn() }
-    };
+    const { shellState, run, finished, shell, persistOutcome } = await makeOutcomeTestContext({
+      seed: "GUEST-ONCE",
+      questId: "quest_guest_test"
+    });
 
     await persistOutcome(run, finished, /** @type {any} */ (shell));
     // The real retry reads the Quest Progress again from the shell.

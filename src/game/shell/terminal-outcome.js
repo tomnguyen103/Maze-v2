@@ -1,4 +1,4 @@
-import { advanceQuest, saveQuestProgress } from "../quest-progress.js";
+import { advanceQuest, loadQuestProgress, saveQuestProgress } from "../quest-progress.js";
 import { GUEST_REPLAY_OWNER_ID, saveRunRecord } from "../storage.js";
 
 // Share idempotency state across primary and ?retry=1 module instances via shellState.
@@ -215,7 +215,10 @@ export async function persistOutcome(currentRun, finished, shell) {
       return /** @type {const} */ ({ kind: "stale", run: currentRun, won });
     }
     if (shellState.questProgress !== finishedProgress && outcomeState.questWrite?.run === currentRun) {
-      outcomeState.questWrite.saved = true;
+      outcomeState.questWrite.progress = shellState.questProgress;
+      const stored = loadQuestProgress();
+      outcomeState.questWrite.saved =
+        stored !== null && JSON.stringify(stored) === JSON.stringify(shellState.questProgress);
     }
     if (won) {
       // The next-Run engine preload must not delay the result card.
