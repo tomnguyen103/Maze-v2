@@ -329,7 +329,7 @@ describe("Server, Billing, Funnel, Security & Gate bug-fix properties", () => {
           }
         };
         const payload = {
-          idempotencyKey: "idem-prop-1",
+          idempotencyKey: "idempotency-prop-key-alpha",
           receipt: /** @type {any} */ (receiptInput),
           deviceInstallationHash: "hash_prop_1",
           contentPackHash: contentPack.hash,
