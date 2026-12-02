@@ -1,8 +1,4 @@
-import {
-  getQuestContentPackId,
-  getQuestIIRegion,
-  QUEST_II_CONTENT_PACK_ID
-} from "../game/quest-content.js";
+import { getQuestIIRegion } from "../game/quest-content.js";
 import {
   getDifficultyBand,
   getQuestLevel
@@ -390,9 +386,4 @@ export function getQuestIIQuestionSet(levelId) {
     })
   );
   return [...questions, ...capstones];
-}
-
-/** @param {string | undefined | null} questId */
-export function isQuestIIQuestionRequest(questId) {
-  return getQuestContentPackId(questId) === QUEST_II_CONTENT_PACK_ID;
 }

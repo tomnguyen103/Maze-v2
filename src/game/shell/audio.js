@@ -125,7 +125,6 @@ function playEventSound(type) {
 
 export {
   activeRegionTheme,
-  currentRegionTheme,
   loadAudio,
   loadRegionTheme,
   playAudio,
