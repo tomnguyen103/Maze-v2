@@ -4,7 +4,12 @@ import {
   utcDateKey
 } from "../src/game/daily-labyrinth.js";
 import { answerDeletedUser } from "./deleted-user-guard.js";
-import { setRetryAfter } from "./http-retry.js";
+import {
+  methodNotAllowed,
+  readJsonBody as readJsonBodyWith,
+  sendJson,
+  setRetryAfter
+} from "./http-retry.js";
 import { getLabyrinthConfig } from "../src/questions/quest-levels.js";
 import { getClassicRunRuleset } from "../src/game/run-ruleset.js";
 import { DailyVersionMismatchError } from "./daily-store.js";
@@ -12,7 +17,7 @@ import { collectTrailMarkers } from "./constellation-markers.js";
 import { ReplayInputError, verifyRunReplay } from "./run-replay.js";
 import { safeErrorName } from "./safe-error-log.js";
 import { UNMETERED } from "./rate-limit-config.js";
-import { sendRateLimited } from "./rate-limit-request.js";
+import { enforceRateLimit } from "./rate-limit-request.js";
 import { URL } from "node:url";
 import {
   dailyRulesetRevision,
@@ -150,21 +155,25 @@ export function createDailyHandler({
     try {
       if (pathname === DAILY_LEADERBOARD_PATH) {
         if (request.method !== "GET") {
-          response.setHeader("allow", "GET");
-          sendJson(response, 405, {
-            error: "Use GET for the Verified Daily Board."
-          });
+          methodNotAllowed(
+            response,
+            "GET",
+            "Use GET for the Verified Daily Board."
+          );
           return;
         }
         // Anonymous and address-bound, like the Global Scoreboard read: each
         // call runs a ranking query whose cost grows with the day's entries.
-        const boardDecision = await rateLimit("leaderboard.read", request, null);
-        if (!boardDecision.allowed) {
-          sendRateLimited(
+        if (
+          !(await enforceRateLimit(
+            rateLimit,
+            "leaderboard.read",
+            request,
+            null,
             response,
-            boardDecision,
             "Too many Verified Daily Board requests. Try again shortly."
-          );
+          ))
+        ) {
           return;
         }
         // A version 2 board stays empty until Accept is on (ADR 0069).
@@ -186,27 +195,27 @@ export function createDailyHandler({
 
       if (pathname === DAILY_CONSTELLATION_PATH) {
         if (request.method !== "GET") {
-          response.setHeader("allow", "GET");
-          sendJson(response, 405, {
-            error: "Use GET for the Daily Trail Constellation."
-          });
+          methodNotAllowed(
+            response,
+            "GET",
+            "Use GET for the Daily Trail Constellation."
+          );
           return;
         }
         // Guests may read this after escaping, so it cannot require an
         // identity — which leaves it the one Daily read an anonymous caller
         // can repeat freely. Each call costs two definer round trips, so it
         // carries the same budget the Verified Daily Board does.
-        const projectionDecision = await rateLimit(
-          "daily.constellation",
-          request,
-          null
-        );
-        if (!projectionDecision.allowed) {
-          sendRateLimited(
+        if (
+          !(await enforceRateLimit(
+            rateLimit,
+            "daily.constellation",
+            request,
+            null,
             response,
-            projectionDecision,
             "Too many Constellation requests. Try again shortly."
-          );
+          ))
+        ) {
           return;
         }
         // Band labels only, for the canonical UTC Daily and no other. A Daily
@@ -224,10 +233,11 @@ export function createDailyHandler({
       }
 
       if (request.method !== "POST") {
-        response.setHeader("allow", "POST");
-        sendJson(response, 405, {
-          error: "Use POST for a verified Daily result."
-        });
+        methodNotAllowed(
+          response,
+          "POST",
+          "Use POST for a verified Daily result."
+        );
         return;
       }
       const userId = await getUserId(request);
@@ -244,13 +254,16 @@ export function createDailyHandler({
         });
         return;
       }
-      const decision = await rateLimit("score.submit", request, userId);
-      if (!decision.allowed) {
-        sendRateLimited(
+      if (
+        !(await enforceRateLimit(
+          rateLimit,
+          "score.submit",
+          request,
+          userId,
           response,
-          decision,
           "Too many Daily result submissions. Try again shortly."
-        );
+        ))
+      ) {
         return;
       }
 
@@ -260,6 +273,7 @@ export function createDailyHandler({
         daily.version === 2 &&
         (await rulesetGeneration2.gate.accept()) !== "on"
       ) {
+        setRetryAfter(response, 503);
         sendJson(response, 503, {
           error: "Verified Daily version 2 is not open yet. Try again shortly."
         });
@@ -418,28 +432,15 @@ export function createDailyHandler({
 }
 
 /** @param {import("node:http").IncomingMessage} request */
-export async function readJsonBody(request) {
-  const contentLength = Number(request.headers["content-length"] ?? 0);
-  if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
-    throw new DailyInputError("Daily result is too large.", 413);
-  }
-  /** @type {Buffer[]} */
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of request) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    size += buffer.length;
-    if (size > MAX_BODY_BYTES) {
-      throw new DailyInputError("Daily result is too large.", 413);
-    }
-    chunks.push(buffer);
-  }
-  const body = Buffer.concat(chunks).toString("utf8");
-  try {
-    return JSON.parse(body);
-  } catch {
-    throw new DailyInputError("Daily result must be valid JSON.");
-  }
+export function readJsonBody(request) {
+  return readJsonBodyWith(request, {
+    maxBytes: MAX_BODY_BYTES,
+    checkContentLength: true,
+    tooLargeMessage: "Daily result is too large.",
+    tooLargeStatus: 413,
+    invalidJsonMessage: "Daily result must be valid JSON.",
+    ErrorClass: DailyInputError
+  });
 }
 
 /** @param {unknown} value @param {ReturnType<typeof createDailyContract>} daily */
@@ -557,17 +558,4 @@ function hasOnlyKeys(value, keys) {
     Object.keys(value).length === keys.length &&
     keys.every((key) => Object.hasOwn(value, key))
   );
-}
-
-/**
- * @param {import("node:http").ServerResponse} response
- * @param {number} status
- * @param {unknown} body
- */
-function sendJson(response, status, body) {
-  response.statusCode = status;
-  setRetryAfter(response, status);
-  response.setHeader("content-type", "application/json; charset=utf-8");
-  response.setHeader("cache-control", "no-store");
-  response.end(JSON.stringify(body));
 }

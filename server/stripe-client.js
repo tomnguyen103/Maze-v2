@@ -21,3 +21,27 @@ export function createLazyStripe(secretKey) {
     return client;
   };
 }
+
+/** @param {unknown} value */
+export function providerId(value) {
+  if (typeof value === "string" && value.length > 0) {
+    return value;
+  }
+  if (value && typeof value === "object") {
+    const id = Reflect.get(value, "id");
+    if (typeof id === "string" && id.length > 0) {
+      return id;
+    }
+  }
+  return null;
+}
+
+/** @param {string} value */
+export function safeHostname(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" ? url.hostname : "";
+  } catch {
+    return "";
+  }
+}

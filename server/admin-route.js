@@ -3,7 +3,12 @@ import { QuestionBankInputError } from "./question-bank-store.js";
 import { RoleWriteError } from "./rbac.js";
 import { safeErrorName } from "./safe-error-log.js";
 import { URL } from "node:url";
-import { setRetryAfter } from "./http-retry.js";
+import {
+  methodNotAllowed,
+  readJsonBody as readJsonBodyWith,
+  sendJson,
+  setRetryAfter
+} from "./http-retry.js";
 
 const MAX_BODY_BYTES = 4 * 1024;
 const ROLE_PATH = /^\/api\/admin\/users\/([A-Za-z0-9_-]{1,255})\/role$/;
@@ -245,8 +250,7 @@ export function createAdminHandler({
    */
   async function handleRole(request, response, decision, targetUserId) {
     if (request.method !== "POST") {
-      response.setHeader("allow", "POST");
-      sendJson(response, 405, { error: "Use POST to change a role." });
+      methodNotAllowed(response, "POST", "Use POST to change a role.");
       return;
     }
 
@@ -306,45 +310,23 @@ export function createAdminHandler({
         sendJson(response, 400, { error: error.message });
         return;
       }
-      console.error("[admin] role change failed", {
-        name: safeErrorName(error)
-      });
-      sendJson(response, 503, { error: "Role changes are unavailable." });
+      unavailable(response, "Role changes", error);
     }
   }
 
   /**
-   * GDPR/support export of any Explorer's data. Reuses the self-export builder
-   * unchanged, so the payload an admin sees is byte-identical to the one the
-   * Explorer can download themselves — one schema, one code path.
-   *
    * @param {import("node:http").IncomingMessage} request
    * @param {import("node:http").ServerResponse} response
-   * @param {{ userId: string, role: import("../shared/permissions.js").Role }} decision
-   * @param {string} targetUserId
-   */
-  /**
-   * `POST /api/admin/users/:id/username` — retire one public name.
-   *
-   * A username is shown to anonymous readers on the Global Scoreboard and the
-   * Explorers choosing them are children. Screening at write time stops the
-   * obvious cases; what gets past it needed a remedy, and until now the only
-   * one staff had was deleting the child's account. This blanks the name and
-   * nothing else: Quest Progress, Run Records and Journal are untouched, and
-   * the Explorer picks a new one on their next visit.
-   *
-   * @param {import("node:http").IncomingMessage} request
-   * @param {import("node:http").ServerResponse} response
-   * @param {{ userId: string, role: import("../shared/permissions.js").Role }} decision
+   * @param {AdminDecision} decision
    * @param {string} targetUserId
    */
   async function handleUsername(request, response, decision, targetUserId) {
     if (request.method !== "POST") {
-      response.setHeader("allow", "POST");
-      sendJson(response, 405, { error: "Use POST to retire a username." });
+      methodNotAllowed(response, "POST", "Use POST to retire a username.");
       return;
     }
     if (!clearUsername) {
+      setRetryAfter(response, 503);
       sendJson(response, 503, { error: "Username changes are unavailable." });
       return;
     }
@@ -364,23 +346,19 @@ export function createAdminHandler({
       });
       sendJson(response, 200, { cleared });
     } catch (error) {
-      console.error("[admin] username clear failed", {
-        name: safeErrorName(error)
-      });
-      sendJson(response, 503, { error: "Username changes are unavailable." });
+      unavailable(response, "Username changes", error);
     }
   }
 
   /**
    * @param {import("node:http").IncomingMessage} request
    * @param {import("node:http").ServerResponse} response
-   * @param {{ userId: string, role: import("../shared/permissions.js").Role }} decision
+   * @param {AdminDecision} decision
    * @param {string} targetUserId
    */
   async function handleExport(request, response, decision, targetUserId) {
     if (request.method !== "GET") {
-      response.setHeader("allow", "GET");
-      sendJson(response, 405, { error: "Use GET for an Explorer's export." });
+      methodNotAllowed(response, "GET", "Use GET for an Explorer's export.");
       return;
     }
     try {
@@ -402,8 +380,7 @@ export function createAdminHandler({
       );
       response.end(JSON.stringify(exported));
     } catch (error) {
-      console.error("[admin] export failed", { name: safeErrorName(error) });
-      sendJson(response, 503, { error: "Exports are unavailable." });
+      unavailable(response, "Exports", error);
     }
   }
 
@@ -698,8 +675,7 @@ export function createAdminHandler({
    */
   async function handleDeadWebhooks(request, response, decision) {
     if (request.method !== "GET") {
-      response.setHeader("allow", "GET");
-      sendJson(response, 405, { error: "Use GET to list dead deliveries." });
+      methodNotAllowed(response, "GET", "Use GET to list dead deliveries.");
       return;
     }
     try {
@@ -726,12 +702,7 @@ export function createAdminHandler({
         }))
       });
     } catch (error) {
-      console.error("[admin] dead webhook listing failed", {
-        name: safeErrorName(error)
-      });
-      sendJson(response, 503, {
-        error: "Dead webhook deliveries are unavailable."
-      });
+      unavailable(response, "Dead webhook deliveries", error);
     }
   }
 
@@ -944,14 +915,13 @@ function questionDraft(body, id) {
   };
 }
 
-/**
- * @param {import("node:http").ServerResponse} response
- * @param {string} allow
- * @param {string} error
- */
-function methodNotAllowed(response, allow, error) {
-  response.setHeader("allow", allow);
-  sendJson(response, 405, { error });
+/** @param {import("node:http").IncomingMessage} request */
+function readJsonBody(request) {
+  return readJsonBodyWith(request, {
+    maxBytes: MAX_BODY_BYTES,
+    requireObject: true,
+    ErrorClass: AdminInputError
+  });
 }
 
 /**
@@ -979,41 +949,6 @@ function unavailable(response, operation, error) {
   console.error(`[admin] ${operation.toLowerCase()} failed`, {
     name: safeErrorName(error)
   });
+  setRetryAfter(response, 503);
   sendJson(response, 503, { error: `${operation} is unavailable.` });
-}
-
-/** @param {import("node:http").IncomingMessage} request */
-async function readJsonBody(request) {
-  let body = "";
-  for await (const chunk of request) {
-    body += chunk;
-    if (Buffer.byteLength(body) > MAX_BODY_BYTES) {
-      throw new AdminInputError("Request body is too large.");
-    }
-  }
-  try {
-    const parsed = JSON.parse(body);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      throw new AdminInputError("Request body must be an object.");
-    }
-    return /** @type {Record<string, unknown>} */ (parsed);
-  } catch (error) {
-    if (error instanceof AdminInputError) {
-      throw error;
-    }
-    throw new AdminInputError("Request body must be valid JSON.");
-  }
-}
-
-/**
- * @param {import("node:http").ServerResponse} response
- * @param {number} status
- * @param {unknown} body
- */
-function sendJson(response, status, body) {
-  response.statusCode = status;
-  setRetryAfter(response, status);
-  response.setHeader("content-type", "application/json; charset=utf-8");
-  response.setHeader("cache-control", "no-store");
-  response.end(JSON.stringify(body));
 }

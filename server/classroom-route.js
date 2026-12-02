@@ -2,7 +2,12 @@ import {
   ClassroomAccessDeniedError,
   ClassroomContextError
 } from "./classroom-context.js";
-import { setRetryAfter } from "./http-retry.js";
+import {
+  methodNotAllowed,
+  readJsonBody as readJsonBodyWith,
+  sendJson,
+  setRetryAfter
+} from "./http-retry.js";
 import { ClassExpeditionStateError } from "./class-expedition-store.js";
 import {
   ClassroomDomainConflictError,
@@ -12,7 +17,7 @@ import {
 } from "./classroom-domain.js";
 import { InputError } from "./player-validation.js";
 import { UNMETERED } from "./rate-limit-config.js";
-import { sendRateLimited } from "./rate-limit-request.js";
+import { enforceRateLimit } from "./rate-limit-request.js";
 import { safeErrorName } from "./safe-error-log.js";
 import { isPublishedLearningDeckRevision } from "../src/questions/learning-deck-identity.js";
 import { randomUUID } from "node:crypto";
@@ -37,47 +42,14 @@ export function isClassroomPath(pathname) {
   );
 }
 
-/** @param {import("node:http").ServerResponse} response */
-function noStore(response) {
-  response.setHeader("cache-control", "no-store");
-}
-
-/**
- * @param {import("node:http").ServerResponse} response
- * @param {number} status
- * @param {unknown} body
- */
-function sendJson(response, status, body) {
-  response.statusCode = status;
-  setRetryAfter(response, status);
-  response.setHeader("content-type", "application/json; charset=utf-8");
-  noStore(response);
-  response.end(JSON.stringify(body));
-}
-
 /** @param {import("node:http").IncomingMessage} request */
-async function readJsonBody(request) {
-  let body = "";
-  for await (const chunk of request) {
-    body += chunk;
-    if (Buffer.byteLength(body) > MAX_BODY_BYTES) {
-      throw new InputError("Request body is too large.");
-    }
-  }
-  let value;
-  try {
-    value = JSON.parse(body);
-  } catch {
-    throw new InputError("Request body must be valid JSON.");
-  }
-  if (
-    value === null ||
-    typeof value !== "object" ||
-    Array.isArray(value)
-  ) {
-    throw new InputError("Request body must be a JSON object.");
-  }
-  return value;
+function readJsonBody(request) {
+  return readJsonBodyWith(request, {
+    maxBytes: MAX_BODY_BYTES,
+    requireObject: true,
+    notObjectMessage: "Request body must be a JSON object.",
+    ErrorClass: InputError
+  });
 }
 
 /** @param {unknown} value */
@@ -341,25 +313,26 @@ export function createClassroomHandler({
           return;
         }
         if (request.method !== "POST") {
-          response.setHeader("allow", "GET, POST");
-          sendJson(response, 405, {
-            error: "Use GET or POST for Classrooms."
-          });
+          methodNotAllowed(response, "GET, POST", "Use GET or POST for Classrooms.");
           return;
         }
         if (!provider) {
+          setRetryAfter(response, 503);
           sendJson(response, 503, {
             error: "Classroom creation is not configured."
           });
           return;
         }
-        const decision = await rateLimit("classroom.create", request, userId);
-        if (!decision.allowed) {
-          sendRateLimited(
+        if (
+          !(await enforceRateLimit(
+            rateLimit,
+            "classroom.create",
+            request,
+            userId,
             response,
-            decision,
             "Too many Classroom changes. Try again shortly."
-          );
+          ))
+        ) {
           return;
         }
         const body = /** @type {Record<string, unknown>} */ (
@@ -396,29 +369,30 @@ export function createClassroomHandler({
           return;
         }
         if (request.method !== "PUT") {
-          response.setHeader("allow", "GET, PUT");
-          sendJson(response, 405, {
-            error: "Use GET or PUT for the Verified Classroom Domain."
-          });
+          methodNotAllowed(
+            response,
+            "GET, PUT",
+            "Use GET or PUT for the Verified Classroom Domain."
+          );
           return;
         }
         if (!provider) {
+          setRetryAfter(response, 503);
           sendJson(response, 503, {
             error: "Classroom domain verification is not configured."
           });
           return;
         }
-        const decision = await rateLimit(
-          "classroom.domain",
-          request,
-          userId
-        );
-        if (!decision.allowed) {
-          sendRateLimited(
+        if (
+          !(await enforceRateLimit(
+            rateLimit,
+            "classroom.domain",
+            request,
+            userId,
             response,
-            decision,
             "Too many Classroom domain changes. Try again shortly."
-          );
+          ))
+        ) {
           return;
         }
         const body = /** @type {Record<string, unknown>} */ (
@@ -450,10 +424,7 @@ export function createClassroomHandler({
       }
       if (pathname.endsWith("/progress") && !expeditionMatch) {
         if (request.method !== "GET") {
-          response.setHeader("allow", "GET");
-          sendJson(response, 405, {
-            error: "Use GET for Classroom progress."
-          });
+          methodNotAllowed(response, "GET", "Use GET for Classroom progress.");
           return;
         }
         const progress = await store.progressForTeacher(
@@ -478,23 +449,23 @@ export function createClassroomHandler({
           return;
         }
         if (request.method !== "POST") {
-          response.setHeader("allow", "GET, POST");
-          sendJson(response, 405, {
-            error: "Use GET or POST for Class Expeditions."
-          });
+          methodNotAllowed(
+            response,
+            "GET, POST",
+            "Use GET or POST for Class Expeditions."
+          );
           return;
         }
-        const decision = await rateLimit(
-          "classroom.expedition",
-          request,
-          userId
-        );
-        if (!decision.allowed) {
-          sendRateLimited(
+        if (
+          !(await enforceRateLimit(
+            rateLimit,
+            "classroom.expedition",
+            request,
+            userId,
             response,
-            decision,
             "Too many Class Expedition changes. Try again shortly."
-          );
+          ))
+        ) {
           return;
         }
         const body = /** @type {Record<string, unknown>} */ (
@@ -548,23 +519,23 @@ export function createClassroomHandler({
             return;
           }
           if (request.method !== "POST") {
-            response.setHeader("allow", "GET, POST");
-            sendJson(response, 405, {
-              error: "Use GET or POST for Classroom Run Grants."
-            });
+            methodNotAllowed(
+              response,
+              "GET, POST",
+              "Use GET or POST for Classroom Run Grants."
+            );
             return;
           }
-          const decision = await rateLimit(
-            "classroom.grant",
-            request,
-            userId
-          );
-          if (!decision.allowed) {
-            sendRateLimited(
+          if (
+            !(await enforceRateLimit(
+              rateLimit,
+              "classroom.grant",
+              request,
+              userId,
               response,
-              decision,
               "Too many Classroom Run Grant requests. Try again shortly."
-            );
+            ))
+          ) {
             return;
           }
           const body = /** @type {Record<string, unknown>} */ (
@@ -592,23 +563,23 @@ export function createClassroomHandler({
         }
         if (subResource === "grants/outcome") {
           if (request.method !== "POST") {
-            response.setHeader("allow", "POST");
-            sendJson(response, 405, {
-              error: "Use POST for Classroom Run outcomes."
-            });
+            methodNotAllowed(
+              response,
+              "POST",
+              "Use POST for Classroom Run outcomes."
+            );
             return;
           }
-          const decision = await rateLimit(
-            "classroom.grant",
-            request,
-            userId
-          );
-          if (!decision.allowed) {
-            sendRateLimited(
+          if (
+            !(await enforceRateLimit(
+              rateLimit,
+              "classroom.grant",
+              request,
+              userId,
               response,
-              decision,
               "Too many Classroom Run Grant requests. Try again shortly."
-            );
+            ))
+          ) {
             return;
           }
           const body = /** @type {Record<string, unknown>} */ (
@@ -641,10 +612,11 @@ export function createClassroomHandler({
         }
         if (subResource === "capacity") {
           if (request.method !== "GET") {
-            response.setHeader("allow", "GET");
-            sendJson(response, 405, {
-              error: "Use GET for Class Expedition capacity."
-            });
+            methodNotAllowed(
+              response,
+              "GET",
+              "Use GET for Class Expedition capacity."
+            );
             return;
           }
           sendJson(response, 200, {
@@ -658,10 +630,11 @@ export function createClassroomHandler({
         }
         if (subResource === "progress") {
           if (request.method !== "GET") {
-            response.setHeader("allow", "GET");
-            sendJson(response, 405, {
-              error: "Use GET for Class Expedition progress."
-            });
+            methodNotAllowed(
+              response,
+              "GET",
+              "Use GET for Class Expedition progress."
+            );
             return;
           }
           sendJson(response, 200, {
@@ -675,10 +648,11 @@ export function createClassroomHandler({
         }
         if (subResource === "constellation") {
           if (request.method !== "GET") {
-            response.setHeader("allow", "GET");
-            sendJson(response, 405, {
-              error: "Use GET for the Class Constellation."
-            });
+            methodNotAllowed(
+              response,
+              "GET",
+              "Use GET for the Class Constellation."
+            );
             return;
           }
           await store.requireTeacher(userId, selectedClassroomId);
@@ -692,23 +666,23 @@ export function createClassroomHandler({
           return;
         }
         if (request.method !== "POST") {
-          response.setHeader("allow", "POST");
-          sendJson(response, 405, {
-            error: "Use POST for Class Expedition changes."
-          });
+          methodNotAllowed(
+            response,
+            "POST",
+            "Use POST for Class Expedition changes."
+          );
           return;
         }
-        const decision = await rateLimit(
-          "classroom.expedition",
-          request,
-          userId
-        );
-        if (!decision.allowed) {
-          sendRateLimited(
+        if (
+          !(await enforceRateLimit(
+            rateLimit,
+            "classroom.expedition",
+            request,
+            userId,
             response,
-            decision,
             "Too many Class Expedition changes. Try again shortly."
-          );
+          ))
+        ) {
           return;
         }
         if (subResource === "license") {
@@ -775,26 +749,31 @@ export function createClassroomHandler({
       }
 
       if (request.method !== "POST") {
-        response.setHeader("allow", "POST");
-        sendJson(response, 405, {
-          error: "Use POST for Classroom invitations."
-        });
+        methodNotAllowed(
+          response,
+          "POST",
+          "Use POST for Classroom invitations."
+        );
         return;
       }
       await store.requireTeacher(userId, selectedClassroomId);
       if (!provider) {
+        setRetryAfter(response, 503);
         sendJson(response, 503, {
           error: "Classroom invitations are not configured."
         });
         return;
       }
-      const decision = await rateLimit("classroom.invite", request, userId);
-      if (!decision.allowed) {
-        sendRateLimited(
+      if (
+        !(await enforceRateLimit(
+          rateLimit,
+          "classroom.invite",
+          request,
+          userId,
           response,
-          decision,
           "Too many Classroom invitations. Try again shortly."
-        );
+        ))
+      ) {
         return;
       }
       const body = /** @type {Record<string, unknown>} */ (

@@ -1,8 +1,8 @@
 import { normalizeQuestProgress } from "../src/game/quest-progress.js";
 import {
-  activeUserGuardCtes,
   DeletedUserError,
-  deletedUserHash
+  deletedUserHash,
+  ensuredPlayerAccessCtes
 } from "./deleted-user-guard.js";
 import { withTenantContext } from "./tenant-context.js";
 import { assertClassroomMembership } from "./classroom-context.js";
@@ -98,22 +98,7 @@ export function createQuestProgressStore(pool) {
           ];
           const result = expectedRevision === 0
             ? await database.query(
-            `WITH ${activeUserGuardCtes("$14")},
-             ensured_access AS (
-               INSERT INTO player_access (clerk_user_id)
-               SELECT $1
-               FROM active_user
-               ON CONFLICT (clerk_user_id) DO NOTHING
-               RETURNING clerk_user_id
-             ),
-             available_access AS (
-               SELECT clerk_user_id FROM ensured_access
-               UNION ALL
-               SELECT clerk_user_id
-               FROM player_access
-               WHERE clerk_user_id = $1
-                 AND EXISTS (SELECT 1 FROM active_user)
-             )
+            `WITH ${ensuredPlayerAccessCtes("$14")}
              INSERT INTO cloud_quest_progress (
                clerk_user_id,
                schema_version,

@@ -1,22 +1,13 @@
 import { URL } from "node:url";
-import { sendRateLimited } from "./rate-limit-request.js";
+import { enforceRateLimit } from "./rate-limit-request.js";
 import { safeErrorName } from "./safe-error-log.js";
-import { setRetryAfter } from "./http-retry.js";
+import {
+  methodNotAllowed,
+  sendJson,
+  setRetryAfter
+} from "./http-retry.js";
 
 export const DATA_EXPORT_PATH = "/api/me/export";
-
-/**
- * @param {import("node:http").ServerResponse} response
- * @param {number} status
- * @param {unknown} body
- */
-function sendJson(response, status, body) {
-  response.statusCode = status;
-  setRetryAfter(response, status);
-  response.setHeader("content-type", "application/json; charset=utf-8");
-  response.setHeader("cache-control", "no-store");
-  response.end(JSON.stringify(body));
-}
 
 /**
  * `GET /api/me/export` — one Explorer downloads everything stored about
@@ -49,8 +40,7 @@ export function createDataExportHandler({
       return;
     }
     if (request.method !== "GET") {
-      response.setHeader("allow", "GET");
-      sendJson(response, 405, { error: "Use GET for your data export." });
+      methodNotAllowed(response, "GET", "Use GET for your data export.");
       return;
     }
     const userId = await getUserId(request);
@@ -58,13 +48,16 @@ export function createDataExportHandler({
       sendJson(response, 401, { error: "Sign in to continue." });
       return;
     }
-    const decision = await rateLimit("export.self", request, userId);
-    if (!decision.allowed) {
-      sendRateLimited(
+    if (
+      !(await enforceRateLimit(
+        rateLimit,
+        "export.self",
+        request,
+        userId,
         response,
-        decision,
         "Your export was generated recently. Try again later."
-      );
+      ))
+    ) {
       return;
     }
     try {
@@ -88,6 +81,7 @@ export function createDataExportHandler({
       console.error("[export] could not build a data export", {
         name: safeErrorName(error)
       });
+      setRetryAfter(response, 503);
       sendJson(response, 503, {
         error: "Your export is unavailable right now. Try again later."
       });

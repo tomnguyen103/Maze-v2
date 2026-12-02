@@ -3,7 +3,11 @@ import {
   InputError,
   validateCloudQuestWrite
 } from "./quest-progress-validation.js";
-import { setRetryAfter } from "./http-retry.js";
+import {
+  methodNotAllowed,
+  readJsonBody,
+  sendJson
+} from "./http-retry.js";
 import { answerDeletedUser } from "./deleted-user-guard.js";
 import { safeErrorName } from "./safe-error-log.js";
 import {
@@ -55,14 +59,19 @@ export function createQuestProgressHandler({
         return;
       }
       if (request.method !== "PUT") {
-        response.setHeader("allow", "GET, PUT");
-        sendJson(response, 405, {
-          error: "Use GET or PUT for Cloud Quest Progress."
-        });
+        methodNotAllowed(
+          response,
+          "GET, PUT",
+          "Use GET or PUT for Cloud Quest Progress."
+        );
         return;
       }
       const { expectedRevision, progress } = validateCloudQuestWrite(
-        await readJsonBody(request)
+        await readJsonBody(request, {
+          maxBytes: MAX_BODY_BYTES,
+          tooLargeMessage: "Quest Progress request body is too large.",
+          ErrorClass: InputError
+        })
       );
       const result = await store.save(
         userId,
@@ -126,33 +135,4 @@ export function createQuestProgressHandler({
       });
     }
   };
-}
-
-/** @param {import("node:http").IncomingMessage} request */
-async function readJsonBody(request) {
-  let body = "";
-  for await (const chunk of request) {
-    body += chunk;
-    if (Buffer.byteLength(body) > MAX_BODY_BYTES) {
-      throw new InputError("Quest Progress request body is too large.");
-    }
-  }
-  try {
-    return JSON.parse(body);
-  } catch {
-    throw new InputError("Request body must be valid JSON.");
-  }
-}
-
-/**
- * @param {import("node:http").ServerResponse} response
- * @param {number} status
- * @param {unknown} body
- */
-function sendJson(response, status, body) {
-  response.statusCode = status;
-  setRetryAfter(response, status);
-  response.setHeader("content-type", "application/json; charset=utf-8");
-  response.setHeader("cache-control", "no-store");
-  response.end(JSON.stringify(body));
 }

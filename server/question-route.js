@@ -1,9 +1,14 @@
 import { QUEST_LEVELS } from "../src/questions/quest-levels.js";
 import { UNMETERED } from "./rate-limit-config.js";
-import { sendRateLimited } from "./rate-limit-request.js";
+import { enforceRateLimit, sendRateLimited } from "./rate-limit-request.js";
 import { URL } from "node:url";
 import { safeErrorName } from "./safe-error-log.js";
-import { setRetryAfter } from "./http-retry.js";
+import {
+  methodNotAllowed,
+  readJsonBody,
+  sendJson,
+  setRetryAfter
+} from "./http-retry.js";
 import { getPublishedLearningDeckOption } from "../src/questions/learning-deck-catalog.js";
 import { isPublishedLearningDeckRevision } from "../src/questions/learning-deck-identity.js";
 
@@ -176,22 +181,6 @@ export function parseQuestionBody(body) {
 
 const MAX_BODY_BYTES = 256 * 1024;
 
-/** @param {import("node:http").IncomingMessage} request */
-async function readJsonBody(request) {
-  let body = "";
-  for await (const chunk of request) {
-    body += chunk;
-    if (Buffer.byteLength(body) > MAX_BODY_BYTES) {
-      throw new QuestionInputError("Question request body is too large.");
-    }
-  }
-  try {
-    return JSON.parse(body);
-  } catch {
-    throw new QuestionInputError("Request body must be valid JSON.");
-  }
-}
-
 /**
  * @param {{
  *   maxRequests?: number,
@@ -267,10 +256,10 @@ export function createQuestionHandler(questionService, options = {}) {
       return;
     }
     if (request.method !== "GET" && request.method !== "POST") {
-      response.statusCode = 405;
-      response.setHeader("allow", "GET, POST");
-      response.end(
-        JSON.stringify({ error: "Use GET or POST for Question requests." })
+      methodNotAllowed(
+        response,
+        "GET, POST",
+        "Use GET or POST for Question requests."
       );
       return;
     }
@@ -289,44 +278,43 @@ export function createQuestionHandler(questionService, options = {}) {
       typeof resolvedUserId === "string" && resolvedUserId
         ? resolvedUserId
         : null;
-    const decision = await rateLimit("question.fetch", request, userId);
-    if (!decision.allowed) {
-      sendRateLimited(
+    if (
+      !(await enforceRateLimit(
+        rateLimit,
+        "question.fetch",
+        request,
+        userId,
         response,
-        decision,
         "Question scrolls are resting. Please try again soon."
-      );
+      ))
+    ) {
       return;
     }
 
     try {
       const questionRequest = request.method === "POST"
-        ? parseQuestionBody(await readJsonBody(request))
+        ? parseQuestionBody(
+            await readJsonBody(request, {
+              maxBytes: MAX_BODY_BYTES,
+              tooLargeMessage: "Question request body is too large.",
+              ErrorClass: QuestionInputError
+            })
+          )
         : parseQuestionRequest(url);
       const result = await questionService.getQuestion(questionRequest);
-      response.statusCode = 200;
-      response.setHeader("content-type", "application/json; charset=utf-8");
-      response.setHeader("cache-control", "no-store");
-      response.end(JSON.stringify(result));
+      sendJson(response, 200, result);
     } catch (error) {
       if (error instanceof QuestionInputError) {
-        response.statusCode = 400;
-        response.setHeader("content-type", "application/json; charset=utf-8");
-        response.end(JSON.stringify({ error: error.message }));
+        sendJson(response, 400, { error: error.message });
         return;
       }
       console.error("[question] request failed", {
         name: safeErrorName(error)
       });
-      response.statusCode = 503;
-      response.setHeader("content-type", "application/json; charset=utf-8");
-      response.setHeader("cache-control", "no-store");
       setRetryAfter(response, 503);
-      response.end(
-        JSON.stringify({
-          error: "Question scrolls are unavailable. Try again."
-        })
-      );
+      sendJson(response, 503, {
+        error: "Question scrolls are unavailable. Try again."
+      });
     }
   };
 }

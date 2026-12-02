@@ -4,6 +4,7 @@ import {
   LifetimeVerificationError,
   LifetimeWebhookVerificationError
 } from "./lifetime-domain.js";
+import { providerId, safeHostname } from "./stripe-client.js";
 
 /**
  * @param {{
@@ -175,9 +176,9 @@ export function normalizeStripeCheckoutSession(session) {
     ownerId: String(
       metadataValue(session.metadata, "clerk_user_id")
     ),
-    paymentIntentId: providerId(session.payment_intent),
+    paymentIntentId: providerId(session.payment_intent) ?? "",
     paymentStatus: String(session.payment_status ?? ""),
-    priceId: providerId(price),
+    priceId: providerId(price) ?? "",
     purchaseId: String(
       metadataValue(session.metadata, "purchase_id")
     ),
@@ -221,24 +222,4 @@ function metadataValue(metadata, key) {
   return metadata && typeof metadata === "object"
     ? Reflect.get(metadata, key) ?? ""
     : "";
-}
-
-/** @param {unknown} value */
-function providerId(value) {
-  if (typeof value === "string") {
-    return value;
-  }
-  return value && typeof value === "object"
-    ? String(Reflect.get(value, "id") ?? "")
-    : "";
-}
-
-/** @param {string} value */
-function safeHostname(value) {
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" ? url.hostname : "";
-  } catch {
-    return "";
-  }
 }

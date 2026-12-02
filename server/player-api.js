@@ -11,7 +11,7 @@ import {
   TrustedReplayContentError,
   offlineReplayConfigFor
 } from "./run-replay.js";
-import { setRetryAfter } from "./http-retry.js";
+import { noStore, sendJson, setRetryAfter } from "./http-retry.js";
 import { createLazyStripe } from "./stripe-client.js";
 import { createAdminHandler, isAdminPath } from "./admin-route.js";
 import { createAdminStore } from "./admin-store.js";
@@ -286,11 +286,8 @@ const PLAYER_PATHS = new Set([
  * @param {string} error
  */
 function sendError(response, status, error) {
-  response.statusCode = status;
   setRetryAfter(response, status);
-  response.setHeader("content-type", "application/json; charset=utf-8");
-  response.setHeader("cache-control", "no-store");
-  response.end(JSON.stringify({ error }));
+  sendJson(response, status, { error });
 }
 
 /** @param {NodeJS.ProcessEnv | Record<string, string | undefined>} env */
@@ -346,25 +343,20 @@ export function createPlayerApi(env = process.env) {
         return;
       }
       if (pathname === "/api/access/config" && request.method === "GET") {
-        response.statusCode = 200;
-        response.setHeader("content-type", "application/json; charset=utf-8");
-        response.setHeader("cache-control", "no-store");
         const dailyDate = utcDateKey();
-        response.end(
-          JSON.stringify({
-            enforcementEnabled: false,
-            guestDemoEnforcementEnabled: false,
-            rulesetGeneration: 1,
-            dailyVersion: dailyVersion(dailyDate, rulesetGeneration2Config),
-            dailyDate
-          })
-        );
+        sendJson(response, 200, {
+          enforcementEnabled: false,
+          guestDemoEnforcementEnabled: false,
+          rulesetGeneration: 1,
+          dailyVersion: dailyVersion(dailyDate, rulesetGeneration2Config),
+          dailyDate
+        });
         return;
       }
       if (pathname === "/api/access/visit" && request.method === "POST") {
         // No database holds the count, so the visit is dropped.
         response.statusCode = 204;
-        response.setHeader("cache-control", "no-store");
+        noStore(response);
         response.end();
         return;
       }
@@ -372,32 +364,22 @@ export function createPlayerApi(env = process.env) {
         pathname === "/api/access/guest-runs" &&
         request.method === "POST"
       ) {
-        response.statusCode = 200;
-        response.setHeader("content-type", "application/json; charset=utf-8");
-        response.setHeader("cache-control", "no-store");
-        response.end(
-          JSON.stringify({
-            allowed: true,
-            duplicate: false,
-            freeRunsRemaining: 0,
-            state: "guest-demo",
-            guestDemoEnforcementEnabled: false,
-            metered: false
-          })
-        );
+        sendJson(response, 200, {
+          allowed: true,
+          duplicate: false,
+          freeRunsRemaining: 0,
+          state: "guest-demo",
+          guestDemoEnforcementEnabled: false,
+          metered: false
+        });
         return;
       }
       if (pathname === "/api/leaderboard" && request.method === "GET") {
-        response.statusCode = 200;
-        response.setHeader("content-type", "application/json; charset=utf-8");
-        response.setHeader("cache-control", "no-store");
-        response.end(
-          JSON.stringify({
-            verification: "casual-v1",
-            entries: [],
-            globalMaxScore: 0
-          })
-        );
+        sendJson(response, 200, {
+          verification: "casual-v1",
+          entries: [],
+          globalMaxScore: 0
+        });
         return;
       }
       if (
@@ -409,17 +391,12 @@ export function createPlayerApi(env = process.env) {
           date,
           dailyVersion(date, rulesetGeneration2Config)
         );
-        response.statusCode = 200;
-        response.setHeader("content-type", "application/json; charset=utf-8");
-        response.setHeader("cache-control", "no-store");
-        response.end(
-          JSON.stringify({
-            date: daily.date,
-            contractVersion: daily.version,
-            verification: "verified-replay-v1",
-            entries: []
-          })
-        );
+        sendJson(response, 200, {
+          date: daily.date,
+          contractVersion: daily.version,
+          verification: "verified-replay-v1",
+          entries: []
+        });
         return;
       }
       sendError(

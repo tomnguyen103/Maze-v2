@@ -2,9 +2,15 @@ import { URL } from "node:url";
 import { classroomIdFromRequest } from "./classroom-context.js";
 import { UNMETERED } from "./rate-limit-config.js";
 import { safeErrorName } from "./safe-error-log.js";
-import { sendRateLimited } from "./rate-limit-request.js";
+import { enforceRateLimit } from "./rate-limit-request.js";
 import { RUN_REPLAY_LIMITS } from "./run-replay.js";
-import { setRetryAfter } from "./http-retry.js";
+import {
+  createUnavailableHandler,
+  methodNotAllowed,
+  readJsonBody,
+  sendJson,
+  setRetryAfter
+} from "./http-retry.js";
 import { answerDeletedUser } from "./deleted-user-guard.js";
 
 /**
@@ -42,20 +48,6 @@ const SAFE_REASONS = new Set([
   "unknown-run"
 ]);
 
-/** @param {import("node:http").ServerResponse} response */
-function noStore(response) {
-  response.setHeader("cache-control", "no-store");
-}
-
-/** @param {import("node:http").ServerResponse} response @param {number} status @param {unknown} body */
-function sendJson(response, status, body) {
-  response.statusCode = status;
-  setRetryAfter(response, status);
-  response.setHeader("content-type", "application/json; charset=utf-8");
-  noStore(response);
-  response.end(JSON.stringify(body));
-}
-
 class SubmissionInputError extends Error {
   /** @param {string} message */
   constructor(message) {
@@ -66,27 +58,16 @@ class SubmissionInputError extends Error {
 
 /** @param {import("node:http").IncomingMessage} request */
 async function readSubmissionRequest(request) {
-  /** @type {Buffer[]} */
-  const chunks = [];
-  let bodyBytes = 0;
-  for await (const chunk of request) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    bodyBytes += buffer.length;
-    if (bodyBytes > MAX_BODY_BYTES) {
-      throw new SubmissionInputError("Submission request is too large.");
-    }
-    chunks.push(buffer);
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  } catch {
-    throw new SubmissionInputError("Submission request must be valid JSON.");
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new SubmissionInputError("Submission request is invalid.");
-  }
-  const input = /** @type {Record<string, unknown>} */ (parsed);
+  const input = /** @type {Record<string, unknown>} */ (
+    await readJsonBody(request, {
+      maxBytes: MAX_BODY_BYTES,
+      requireObject: true,
+      tooLargeMessage: "Submission request is too large.",
+      invalidJsonMessage: "Submission request must be valid JSON.",
+      notObjectMessage: "Submission request is invalid.",
+      ErrorClass: SubmissionInputError
+    })
+  );
   if (
     typeof input.idempotencyKey !== "string" ||
     typeof input.receipt !== "object" ||
@@ -167,10 +148,7 @@ export function createOfflineSubmissionHandler({
       return;
     }
     if (request.method !== "POST") {
-      response.setHeader("allow", "POST");
-      sendJson(response, 405, {
-        error: "Use POST for Offline Run submission."
-      });
+      methodNotAllowed(response, "POST", "Use POST for Offline Run submission.");
       return;
     }
     try {
@@ -185,13 +163,16 @@ export function createOfflineSubmissionHandler({
         });
         return;
       }
-      const decision = await rateLimit("offline.submit", request, userId);
-      if (!decision.allowed) {
-        sendRateLimited(
+      if (
+        !(await enforceRateLimit(
+          rateLimit,
+          "offline.submit",
+          request,
+          userId,
           response,
-          decision,
           "Too many Offline Run submissions. Try again shortly."
-        );
+        ))
+      ) {
         return;
       }
       const submission = await readSubmissionRequest(request);
@@ -218,6 +199,7 @@ export function createOfflineSubmissionHandler({
       console.error("[offline-submission] API request failed", {
         name: safeErrorName(error)
       });
+      setRetryAfter(response, 503);
       sendJson(response, 503, {
         error: "Offline Run submission is temporarily unavailable."
       });
@@ -229,21 +211,5 @@ export function createOfflineSubmissionHandler({
 export function createUnavailableOfflineSubmissionHandler(
   message = "Offline Run submission is not configured."
 ) {
-  /**
-   * @param {import("node:http").IncomingMessage} request
-   * @param {import("node:http").ServerResponse} response
-   * @param {(() => void) | undefined} [next]
-   */
-  return async function unavailableOfflineSubmissionHandler(
-    request,
-    response,
-    next = undefined
-  ) {
-    const pathname = new URL(request.url ?? "", "http://local").pathname;
-    if (!OFFLINE_SUBMISSION_PATHS.has(pathname)) {
-      next?.();
-      return;
-    }
-    sendJson(response, 503, { error: message });
-  };
+  return createUnavailableHandler(OFFLINE_SUBMISSION_PATHS, message);
 }

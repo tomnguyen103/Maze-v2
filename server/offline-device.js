@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 
-export const OFFLINE_DEVICE_NONCE_PATTERN = /^[A-Za-z0-9_-]{16,256}$/;
+const OFFLINE_DEVICE_NONCE_PATTERN = /^[A-Za-z0-9_-]{16,256}$/;
 
 /** A caller-supplied device nonce this module can name a problem with. */
 export class OfflineDeviceInputError extends Error {}
