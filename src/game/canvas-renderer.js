@@ -40,10 +40,7 @@ let lateLoading = null;
  */
 function createDetachedCanvas(width, height) {
   if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(width, height);
-  const tile = document.createElement("canvas");
-  tile.width = width;
-  tile.height = height;
-  return tile;
+  return Object.assign(document.createElement("canvas"), { width, height });
 }
 
 /** @typedef {{ canvas: OffscreenCanvas | HTMLCanvasElement, context: CanvasRenderingContext2D }} Layer */
@@ -235,8 +232,9 @@ export function createCanvasRenderer(
       onLayer(chart, () => paintChart(run, tile));
     }
     // The Fog repaints whole with the chart or when the known set changes, so no stale cell shows.
+    // A generation 2 Run (inSight) draws the Remembered tile, the Warden telegraph and the Pulse range ring.
     // A live gen2 Pulse flap depends on the sight too (ADR 0075).
-    const flapSight = run.pulseVisible.length ? /** @type {{ inSight?: string[] }} */ (run).inSight ?? [] : [];
+    const flapSight = run.pulseVisible.length ? inSight ?? [] : [];
     const nextFogKey = `${run.revealed.join(";")}|${run.pulseVisible.join(";")}|${flapSight.join(";")}`;
     if (chartDirty || nextFogKey !== fogKey) {
       fogKey = "";
@@ -256,17 +254,17 @@ export function createCanvasRenderer(
         revealed.has(`${windway.source.row},${windway.source.col}`) ||
         revealed.has(`${windway.destination.row},${windway.destination.col}`)
       ) {
-        drawWindway(windway, tile);
+        isolated(() => drawWindway(windway, tile));
       }
     }
     for (const bridge of run.echoBridges) {
-      drawEchoBridge(bridge, tile);
+      isolated(() => drawEchoBridge(bridge, tile));
     }
     for (const door of run.tideDoors) {
-      drawTideDoor(door, tile);
+      isolated(() => drawTideDoor(door, tile));
     }
     for (const bell of run.signalBells) {
-      drawSignalBell(bell, tile);
+      isolated(() => drawSignalBell(bell, tile));
     }
     for (const [echoIndex, echo] of run.echoes.entries()) {
       if (!echo.collected && seen.has(`${echo.row},${echo.col}`)) {
@@ -424,7 +422,10 @@ export function createCanvasRenderer(
     if (lateMarks) return draw(lateMarks);
     if (lateWaiting) return;
     lateWaiting = true;
-    (lateLoading ??= import("./canvas-late-marks.js").then((loaded) => (lateMarks = loaded)))
+    (lateLoading ??= import("./canvas-late-marks.js")
+      // @ts-expect-error Vite treats the query as a distinct retry chunk.
+      .catch(() => import("./canvas-late-marks.js?retry=1"))
+      .then((loaded) => (lateMarks = loaded)))
       .then(() => {
         fogKey = "";
         if (lastRun) render(lastRun);
@@ -489,7 +490,6 @@ export function createCanvasRenderer(
     const top = Math.round((box.top - frameBox.top) * deviceRatio);
     const side = canvas.width;
     const tick = 2 * unit;
-    const gap = 2 * unit;
     const half = (unit % 2) / 2;
     neat.clearRect(0, 0, width, height);
     // The Neatline sits on the paper casing in every mode, so it takes the Coastline ink, not the page ink.
@@ -518,9 +518,7 @@ export function createCanvasRenderer(
     // Every tick stays. Label every k-th line, with k the smallest step whose pitch fits the widest label.
     const labelWidth = neat.measureText(String(size)).width + 2 * unit;
     const rowWidth = Math.max(labelWidth, gridSize);
-    const steps = [1, 2, 5, 10];
-    const fits = (/** @type {number} */ candidate) => (candidate * side) / size >= rowWidth;
-    const step = steps.find(fits) ?? steps[steps.length - 1];
+    const step = [1, 2, 5, 10].find((candidate) => (candidate * side) / size >= rowWidth) ?? 10;
     const labelled = (/** @type {number} */ index) =>
       index === 0 || index === size - 1 || (index % step === 0 && size - 1 - index >= step);
     // Column letters sit centred above the top ticks. Row numbers end right at the left ticks.
@@ -529,14 +527,14 @@ export function createCanvasRenderer(
     for (let index = 0; index < size; index += 1) {
       if (!labelled(index)) continue;
       const middle = ((index + 0.5) * side) / size;
-      neat.fillText(String.fromCharCode(65 + index), left + middle, top - unit - tick - gap);
+      neat.fillText(String.fromCharCode(65 + index), left + middle, top - unit - 2 * tick);
     }
     neat.textAlign = "right";
     neat.textBaseline = "middle";
     for (let index = 0; index < size; index += 1) {
       if (!labelled(index)) continue;
       const middle = ((index + 0.5) * side) / size;
-      neat.fillText(String(index + 1), left - unit - tick - gap, top + middle);
+      neat.fillText(String(index + 1), left - unit - 2 * tick, top + middle);
     }
   }
 
@@ -719,25 +717,25 @@ export function createCanvasRenderer(
     context.strokeStyle = palette.boardInk;
     context.stroke();
 
-    context.save();
-    context.beginPath();
-    context.arc(x, y, 6.5 * step, 0, Math.PI * 2);
-    context.setLineDash([2 * step, 2 * step]);
-    context.lineWidth = 1.2 * step;
-    context.strokeStyle = palette.echoText;
-    context.stroke();
-    context.restore();
+    isolated(() => {
+      context.beginPath();
+      context.arc(x, y, 6.5 * step, 0, Math.PI * 2);
+      context.setLineDash([2 * step, 2 * step]);
+      context.lineWidth = 1.2 * step;
+      context.strokeStyle = palette.echoText;
+      context.stroke();
+    });
 
     // design.md: the number draws at 12 CSS px or more; a tile below 24 CSS px keeps the plain mark.
     if (tile < 24 * deviceRatio) return;
-    context.save();
-    context.fillStyle = palette.echoText;
-    context.font =
-      `700 ${Math.max(12 * deviceRatio, tile * 0.22 * scale)}px ${palette.fontBody}`;
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.fillText(String(pairNumber), x, y);
-    context.restore();
+    isolated(() => {
+      context.fillStyle = palette.echoText;
+      context.font =
+        `700 ${Math.max(12 * deviceRatio, tile * 0.22 * scale)}px ${palette.fontBody}`;
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(String(pairNumber), x, y);
+    });
   }
 
   /** @param {Gate} gate @param {number} tile */
@@ -819,7 +817,6 @@ export function createCanvasRenderer(
     const sideX = -rowDelta;
     const sideY = colDelta;
 
-    context.save();
     context.beginPath();
     context.arc(source.x, source.y, tile * 0.18 * scale, 0, Math.PI * 2);
     context.fillStyle = palette.onFill;
@@ -842,7 +839,6 @@ export function createCanvasRenderer(
       endY - rowDelta * tile * 0.18 - sideY * tile * 0.13
     );
     context.stroke();
-    context.restore();
   }
 
   /**
@@ -881,7 +877,6 @@ export function createCanvasRenderer(
     const scale = palette.markScale;
     const color = bridge.open ? palette.light : palette.gate;
 
-    context.save();
     context.strokeStyle = color;
     context.lineCap = "round";
     // The trail is one plain line: dashed while closed, solid once open.
@@ -935,7 +930,6 @@ export function createCanvasRenderer(
       tile,
       0.19
     );
-    context.restore();
   }
 
   /** @param {TideDoor} door @param {number} tile */
@@ -950,7 +944,6 @@ export function createCanvasRenderer(
     const offset = tile * 0.08 * palette.markScale;
     const offsetX = horizontal ? 0 : offset;
     const offsetY = horizontal ? offset : 0;
-    context.save();
     context.strokeStyle = door.open ? palette.light : palette.gate;
     context.lineWidth = Math.max(2, tile * 0.065 * palette.markScale);
     context.lineCap = "round";
@@ -972,7 +965,6 @@ export function createCanvasRenderer(
       tile,
       0.14
     );
-    context.restore();
   }
 
   /** @param {SignalBell} bell @param {number} tile */
@@ -980,7 +972,6 @@ export function createCanvasRenderer(
     const { x, y } = centerOf(bell, tile);
     const scale = palette.markScale;
     const color = bell.spent ? palette.gate : palette.light;
-    context.save();
     context.strokeStyle = color;
     context.fillStyle = palette.onFill;
     context.lineWidth = Math.max(2, tile * 0.06 * scale);
@@ -1024,7 +1015,6 @@ export function createCanvasRenderer(
       context.stroke();
     }
     drawLabel(bell.spent ? "SPENT" : "RING", x, y + tile * 0.04, tile, 0.12);
-    context.restore();
   }
 
   /** @param {Warden} warden @param {number} tile */
@@ -1185,15 +1175,11 @@ export function createCanvasRenderer(
   }
   /** @param {ReturnType<typeof readPalette>} nextPalette */
   function tokenFingerprintOf(nextPalette) {
-    /** @type {Record<string, unknown>} */
-    const resolved = {};
-    for (const [key, value] of Object.entries(nextPalette)) {
-      resolved[key] =
-        typeof value === "string" && key !== "fontBody" && key !== "fontMono"
-          ? resolveColorToken(value)
-          : value;
-    }
-    return JSON.stringify(resolved);
+    return JSON.stringify(nextPalette, (key, value) =>
+      typeof value === "string" && key !== "fontBody" && key !== "fontMono"
+        ? resolveColorToken(value)
+        : value
+    );
   }
   function repaint() {
     paletteStale = true;
@@ -1227,14 +1213,19 @@ export function createCanvasRenderer(
     if ((theme === "light" || theme === "dark") && !forcedColors?.matches) return;
     repaint();
   };
+  /** @type {Array<[MediaQueryList | undefined, () => void]>} */
   const mediaListeners = [
-    { media: window.matchMedia?.("(prefers-color-scheme: dark)"), listener: onSchemeChange },
-    { media: forcedColors, listener: repaint },
-    { media: window.matchMedia?.("(prefers-contrast: more)"), listener: repaint }
+    [window.matchMedia?.("(prefers-color-scheme: dark)"), onSchemeChange],
+    [forcedColors, repaint],
+    [window.matchMedia?.("(prefers-contrast: more)"), repaint]
   ];
-  for (const { media, listener } of mediaListeners) media?.addEventListener?.("change", listener);
-  window.addEventListener("focus", checkTokenDrift);
-  document.addEventListener("visibilitychange", onVisibilityCheck);
+  /** @param {"addEventListener" | "removeEventListener"} method */
+  const toggleListeners = (method) => {
+    for (const [media, listener] of mediaListeners) media?.[method]?.("change", listener);
+    window[method]("focus", checkTokenDrift);
+    document[method]("visibilitychange", onVisibilityCheck);
+  };
+  toggleListeners("addEventListener");
   // Each attribute moves a board token or the mark scale: the theme, the contrast, the large marks and the two palettes.
   const observer = new MutationObserver(repaint);
   observer.observe(document.documentElement, {
@@ -1256,9 +1247,7 @@ export function createCanvasRenderer(
   function destroy() {
     destroyed = true;
     observer.disconnect();
-    for (const { media, listener } of mediaListeners) media?.removeEventListener?.("change", listener);
-    window.removeEventListener("focus", checkTokenDrift);
-    document.removeEventListener("visibilitychange", onVisibilityCheck);
+    toggleListeners("removeEventListener");
     scrollFrame?.removeEventListener("scroll", onFrameScroll);
     colorProbe?.remove();
     colorProbe = null;
@@ -1304,40 +1293,44 @@ function readPalette() {
     if (!value) throw new MissingBoardTokenError(name);
     return value;
   };
+  /** @param {string} name */
+  const c = (name) => color("--color-" + name);
+  /** @type {string} */
+  let land;
   return {
-    coastline: color("--color-coastline"),
-    danger: color("--color-danger-line"),
-    echo: color("--color-board-echo"),
-    echoText: color("--color-board-echo-text"),
-    boardInk: color("--color-board-ink"),
-    casing: color("--color-board-casing"),
-    cover: color("--color-board-cover"),
-    coverInk: color("--color-board-cover-ink"),
-    explorer: color("--color-board-explorer"),
-    explorerDisc: color("--color-board-explorer-disc"),
-    explorerRing: color("--color-board-explorer-ring"),
+    coastline: c("coastline"),
+    danger: c("danger-line"),
+    echo: c("board-echo"),
+    echoText: c("board-echo-text"),
+    boardInk: c("board-ink"),
+    casing: c("board-casing"),
+    cover: c("board-cover"),
+    coverInk: c("board-cover-ink"),
+    explorer: c("board-explorer"),
+    explorerDisc: c("board-explorer-disc"),
+    explorerRing: c("board-explorer-ring"),
     fontBody: color("--font-body"),
     fontMono: color("--font-utility"),
     // High contrast and forced colours keep the art but drop the glow.
     flat:
       document.documentElement.dataset.accessContrast === "strong" ||
       Boolean(window.matchMedia?.("(forced-colors: active)")?.matches),
-    fog: color("--color-fog"),
-    fogEdge: color("--color-fog-edge"),
-    fogSoft: color("--color-fog-soft"),
-    gate: color("--color-board-gate"),
-    gateInk: color("--color-board-gate-ink"),
-    land: color("--color-land"),
-    landLip: color("--color-land-lip"),
-    light: color("--color-board-light"),
-    lightOnFill: color("--color-board-light-on-fill"),
+    fog: c("fog"),
+    fogEdge: c("fog-edge"),
+    fogSoft: c("fog-soft"),
+    gate: c("board-gate"),
+    gateInk: c("board-gate-ink"),
+    land: (land = c("land")),
+    landLip: c("land-lip"),
+    light: c("board-light"),
+    lightOnFill: c("board-light-on-fill"),
     // A negative scale would make `arc` throw, so the scale keeps a positive floor.
     markScale: Math.max(0.25, Number.parseFloat(styles.getPropertyValue("--maze-mark-scale")) || 1),
-    night: color("--color-night-deep"),
-    onFill: color("--color-on-fill"),
+    night: c("night-deep"),
+    onFill: c("on-fill"),
     // The resolved colours decide, so each mode that sets `--color-land` to paper doubles the Coastline, and forced colours does not.
-    paperLand: color("--color-land") === color("--board-paper"),
-    passage: color("--color-passage"),
-    warden: color("--color-board-warden")
+    paperLand: land === color("--board-paper"),
+    passage: c("passage"),
+    warden: c("board-warden")
   };
 }
