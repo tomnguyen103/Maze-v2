@@ -391,6 +391,15 @@ export async function forallAsync(spec, predicate, options = {}) {
 function checkSync(fn) {
   try {
     const result = fn();
+    if (
+      result &&
+      (typeof result === "object" || typeof result === "function") &&
+      typeof /** @type {{ then?: unknown }} */ (result).then === "function"
+    ) {
+      return new Error(
+        "forall received a Promise-like result; use forallAsync instead"
+      );
+    }
     return result === false ? new Error("Predicate returned false") : null;
   } catch (error) {
     return error instanceof Error ? error : new Error(String(error));

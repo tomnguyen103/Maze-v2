@@ -250,6 +250,23 @@ describe("Engine bug-fix properties", () => {
             expect(match).toBeUndefined();
           }
         }
+
+        // Gen2 mask and Tide phase overrides take precedence over stored shortcut.open.
+        const bridgeDisagree = [{ from, to, open: !open, echoIndex: 0 }];
+        const bridgeMatch = shortcutGen2(bridgeDisagree, pos, probeWall, open ? 1 : 0, false);
+        if (open && !wrongWall) {
+          expect(bridgeMatch?.destination).toEqual(expectedDest);
+        } else {
+          expect(bridgeMatch).toBeUndefined();
+        }
+
+        const tideDisagree = [{ from, to, open: !open, id: 0 }];
+        const tideMatch = shortcutGen2(tideDisagree, pos, probeWall, 0, open);
+        if (open && !wrongWall) {
+          expect(tideMatch?.destination).toEqual(expectedDest);
+        } else {
+          expect(tideMatch).toBeUndefined();
+        }
       },
       { seed: "8fd5e15-shortcut-wall", runs: 60, label: "shortcut-midpoint" }
     );
@@ -563,13 +580,51 @@ describe("Engine bug-fix properties", () => {
                   }
                 }
               }
-              expect(planWardens(run).wardens).toEqual(run.wardens);
+              if (run.event.type !== "signal-bell-rung") {
+                expect(planWardens(run).wardens).toEqual(run.wardens);
+              }
             }
           }
         }
       },
       { seed: "57f31ed-gen2-e3", runs: 25, label: "gen2-e3-wardens-and-pulse" }
     );
+
+    // Fixed successful ring-bell fixture: stored plan is Lured and visible Warden does not step.
+    const baseBellRun = createGen2Run("RING-BELL-FIXED", {
+      ...offlineReplayConfigFor("bright-start", 17, "warden-bells-v2"),
+      wardenCount: 1
+    });
+    const inSightPassages = baseBellRun.inSight
+      .map((k) => {
+        const [row, col] = k.split(",").map(Number);
+        return { row, col };
+      })
+      .filter(
+        (p) =>
+          baseBellRun.labyrinth[p.row]?.[p.col] === 1 &&
+          !(p.row === baseBellRun.explorer.row && p.col === baseBellRun.explorer.col)
+      );
+    expect(inSightPassages.length).toBeGreaterThanOrEqual(2);
+    const bellTile = inSightPassages[0];
+    const wardenTile = inSightPassages[inSightPassages.length - 1];
+    const bellReadyRun = {
+      ...baseBellRun,
+      signalBells: [{ id: 0, row: bellTile.row, col: bellTile.col, spent: false }],
+      wardens: [
+        {
+          ...baseBellRun.wardens[0],
+          row: wardenTile.row,
+          col: wardenTile.col,
+          mode: /** @type {const} */ ("patrol"),
+          next: { row: baseBellRun.explorer.row, col: baseBellRun.explorer.col }
+        }
+      ]
+    };
+    const afterBell = applyGen2Action(bellReadyRun, { type: "ring-bell" });
+    expect(afterBell.event.type).toBe("signal-bell-rung");
+    expect(afterBell.wardens[0].mode).toBe("lured");
+    expect({ row: afterBell.wardens[0].row, col: afterBell.wardens[0].col }).toEqual(wardenTile);
   });
 
   it("helpers.everyReachableTileReachesObjectives treats EchoBridge shortcuts as open when checking one-way pockets", () => {

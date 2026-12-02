@@ -31,9 +31,13 @@ import {
 import {
   createDailyContract,
   loadDailyRecord,
+  resolveDailyRequest,
   saveDailyResult
 } from "../../src/game/daily-labyrinth.js";
-import { createQuestProgress } from "../../src/game/quest-progress.js";
+import {
+  createQuestProgress,
+  loadQuestProgress
+} from "../../src/game/quest-progress.js";
 import { projectQuestAtlas } from "../../src/game/quest-atlas.js";
 import {
   applyThemeChoice,
@@ -46,6 +50,7 @@ import { applyAction, createRun } from "../../src/game/engine-gen1/game-session.
 import { getQuestRunRuleset } from "../../src/game/run-ruleset.js";
 import { getLabyrinthConfig, getQuestLevel } from "../../src/questions/quest-levels.js";
 import { persistOutcome } from "../../src/game/shell/terminal-outcome.js";
+import { createJournalWorkshopShell } from "../../src/game/shell/journal-workshop-shell.js";
 import { shellState } from "../../src/game/shell/state.js";
 
 afterEach(() => {
@@ -63,6 +68,7 @@ afterEach(() => {
   shellState.offlineContinuityBridgePromise = null;
   shellState.latestRunAccess = null;
   shellState.activeRunLocator = null;
+  shellState.modalLoadCount = 0;
 });
 
 /**
@@ -386,6 +392,11 @@ describe("Shell, Storage, Recovery, Theme & Atlas bug-fix properties", () => {
           const storedRecords = loadRunRecords(localStorage, null);
           expect(storedRecords).toHaveLength(1);
           expect(storedRecords[0].labyrinthNumber).toBe(labNumber);
+          const reloadedProgress = loadQuestProgress(localStorage);
+          expect(reloadedProgress?.completedLabyrinths).toBe(
+            initialProgress.completedLabyrinths + 1
+          );
+          expect(reloadedProgress?.labyrinthNumber).toBe(labNumber + 1);
           expect(shellState.questProgress.completedLabyrinths).toBe(
             initialProgress.completedLabyrinths + 1
           );
@@ -504,19 +515,19 @@ describe("Shell, Storage, Recovery, Theme & Atlas bug-fix properties", () => {
     );
   });
 
-  it("3a5c391 & 9142706: locator, daily, and modalLoadCount invariants hold across random valid/invalid inputs", () => {
-    forall(
+  it("3a5c391 & 9142706: locator, daily, and modalLoadCount invariants hold across random valid/invalid inputs", async () => {
+    await forallAsync(
       {
         generate: (rng) => ({
           labyrinthNumber: rng.int(1, 20),
           seed: `LOC-${rng.string(3, 8, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")}`,
-          deltas: Array.from({ length: rng.int(1, 10) }, () => rng.bool(0.5) ? 1 : -1),
+          deltas: [-1, ...Array.from({ length: rng.int(1, 10) }, () => (rng.bool(0.5) ? 1 : -1))],
           badDate: rng.pick(["2026-7-1", "2026-07-26T00:00", "not-a-date", "2026-07-26"])
         }),
         shrink: (v) =>
           shrinkInt(v.labyrinthNumber, 1).map((n) => ({ ...v, labyrinthNumber: n }))
       },
-      ({ labyrinthNumber, seed, deltas, badDate }) => {
+      async ({ labyrinthNumber, seed, deltas, badDate }) => {
         const storage = memoryStorage();
         const ruleset = getQuestRunRuleset(labyrinthNumber);
         const locator = {
@@ -532,16 +543,57 @@ describe("Shell, Storage, Recovery, Theme & Atlas bug-fix properties", () => {
         saveActiveRunLocator(locator, storage);
         expect(loadActiveRunLocator(storage)).toEqual(locator);
 
-        // modalLoadCount clamp invariant from 9142706.
-        let modalLoadCount = 0;
-        for (const delta of deltas) {
-          modalLoadCount = Math.max(0, modalLoadCount + delta);
-          expect(modalLoadCount).toBeGreaterThanOrEqual(0);
-        }
+        // Drive the shell's production modalLoadCount acquire/release handler (including release at zero).
+        shellState.modalLoadCount = 0;
+        let expectedCount = 0;
+        let observedPauseLocked = false;
+        const trigger = document.createElement("button");
+        const shell = createJournalWorkshopShell({
+          elements: /** @type {any} */ ({}),
+          shellState,
+          readRequired: /** @type {any} */ (
+            /** @param {string} key */ (key) =>
+              key === "run"
+                ? { status: "active" }
+                : key === "questProgress"
+                  ? createQuestProgress("bright-start", 1)
+                  : []
+          ),
+          playerController: /** @type {any} */ ({}),
+          recordLearningOutcome: () => {},
+          togglePause: () => {},
+          announce: () => {},
+          openDialog: () => {},
+          updateInterface: () => {
+            observedPauseLocked = shellState.modalLoadCount > 0;
+          },
+          lazyShellView: /** @type {any} */ (() => async () => ({
+            showQuestAtlas: async (/** @type {{ onLoadPending?: (pending: boolean) => void }} */ openerDeps) => {
+              for (const delta of deltas) {
+                openerDeps.onLoadPending?.(delta > 0);
+                expectedCount = Math.max(0, expectedCount + delta);
+                expect(shellState.modalLoadCount).toBe(expectedCount);
+                expect(shellState.modalLoadCount).toBeGreaterThanOrEqual(0);
+                expect(observedPauseLocked).toBe(expectedCount > 0);
+              }
+            }
+          })),
+          loadLanternJournalUi: /** @type {any} */ (async () => ({})),
+          reportLanternJournalUnavailable: () => {}
+        });
+        await shell.showQuestAtlas(trigger);
 
-        // 9142706 daily query regex + 3a5c391 daily saveDailyResult on null storage.
-        const isIsoDate = /^\d{4}-\d{2}-\d{2}$/.test(badDate);
-        expect(isIsoDate).toBe(badDate === "2026-07-26");
+        // 9142706 daily query parser + 3a5c391 daily saveDailyResult on null storage.
+        const parsedDaily = resolveDailyRequest(
+          badDate,
+          new Date("2026-07-26T00:00:00.000Z")
+        );
+        expect(parsedDaily.requestedDate).toBe(
+          badDate === "2026-07-26" ? "2026-07-26" : null
+        );
+        expect(parsedDaily.status).toBe(
+          badDate === "2026-07-26" ? "current" : "expired"
+        );
         const saved = saveDailyResult(
           createDailyContract("2026-07-26", 1),
           { outcome: "escaped", moves: 10, elapsedMs: 1000 },

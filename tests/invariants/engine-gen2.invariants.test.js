@@ -72,7 +72,7 @@ describe("Gen2 engine invariants", () => {
     for (let i = 0; i < 36; i += 1) {
       const revision = SUCCESSOR_REVISIONS[i % SUCCESSOR_REVISIONS.length];
       const num = FIRST_LABYRINTH[revision] + (Math.floor(i / 6) % 4);
-      const level = LEVELS[i % LEVELS.length];
+      const level = LEVELS[Math.floor(i / SUCCESSOR_REVISIONS.length) % LEVELS.length];
       const run = createRun(`INV01-${i}`, {
         ...offlineReplayConfigFor(level, num, revision),
         wardenCount: 0
@@ -140,7 +140,7 @@ describe("Gen2 engine invariants", () => {
     for (let i = 0; i < 60; i += 1) {
       const revision = SUCCESSOR_REVISIONS[i % SUCCESSOR_REVISIONS.length];
       const num = FIRST_LABYRINTH[revision] + (Math.floor(i / 6) % 4);
-      const level = LEVELS[i % LEVELS.length];
+      const level = LEVELS[Math.floor(i / SUCCESSOR_REVISIONS.length) % LEVELS.length];
       const run = createRun(`INV04-${i}`, successorRulesRow(revision, level, num));
       if (run.fallback) continue;
       expect(validateRun(run)).toEqual([]);
@@ -237,7 +237,7 @@ describe("Gen2 engine invariants", () => {
     for (let i = 0; i < 60; i += 1) {
       const revision = SUCCESSOR_REVISIONS[i % SUCCESSOR_REVISIONS.length];
       const num = FIRST_LABYRINTH[revision] + (Math.floor(i / 6) % 4);
-      const level = LEVELS[i % LEVELS.length];
+      const level = LEVELS[Math.floor(i / SUCCESSOR_REVISIONS.length) % LEVELS.length];
       let run = createRun(`INV13-${i}`, offlineReplayConfigFor(level, num, revision));
       const rand = mulberry32(i + 2024);
       for (let step = 0; step < 50 && (run.status === "active" || run.status === "challenge"); step += 1) {

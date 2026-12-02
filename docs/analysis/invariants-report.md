@@ -84,7 +84,7 @@ Four additional counterexamples document intentional boundaries or legacy behavi
 - **INV-14**: When `bellDistances` is present in `planWardens`, every visible Warden restricts candidates to `[warden, ...free.filter(p => at(explorerDistances, p) >= distance)]` (`src/game/engine-gen2/game-session.js:895-904`), so `next` never lowers distance to the Explorer tile of the ring.
 - **INV-16**: `wardensDefeated` is assigned only at line 510 via distinct `defeated` flags (`<= wardenCount + (gateWarden ? 1 : 0)`). Vitality only decrements by 1 (`lines 469, 960`) and transitions to `"lost"` at `0`. Terminal `"won"` and `"lost"` states return `run` unchanged on all actions except `"restart"` (`lines 393, 520`).
 - **INV-17**: Across all 3 `QUEST_LEVELS` and 20 Labyrinths (`src/questions/quest-levels.js:47-113`), gen1 max score is `8*50 + 6*100 + 500 = 1500`; gen2 max vitality is `4 + 1 = 5` (`bright-start` with `warden-bells` `+1`), so `escapeScore(5, par, par) = 1500`, and `Math.max(500, ...)` floors wins at `500`.
-- **INV-23 (`EMPIRICALLY TESTED`, N = 1,200)**: Bounded model check across 60 seeded Runs (10 per successor revision) x 20 actions (`1,200` reachable states) confirms `inSight.length >= 2`, finite `par`, and exact `summarizeWardenMode` priority `intercept > hunt > lured > patrol` (`cleared` when empty).
+- **INV-23 (`EMPIRICALLY TESTED`, sampled execution)**: Across 60 seeded Runs (10 per successor revision), every initial Run satisfies `inSight.length >= 2` and finite `par`; stepping up to 20 actions per Run yields at least `1,000` (`1,200` in the current run) observed states confirming exact `summarizeWardenMode` priority `intercept > hunt > lured > patrol` (`cleared` when empty).
 
 ---
 

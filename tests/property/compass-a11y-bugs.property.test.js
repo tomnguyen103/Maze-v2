@@ -197,7 +197,13 @@ describe("Compass, Audio, A11y & Renderer bug-fix properties", () => {
           expect(mentionsExit).toBe(engineAccepts);
 
           if (shortcut) {
-            expect(exitsClause?.[1]).toContain(`${d.compass} open through a shortcut`);
+            const expectedKind =
+              "echoIndex" in shortcut.shortcut
+                ? `Echo Bridge ${shortcut.shortcut.echoIndex + 1}`
+                : "a Tide Door";
+            expect(exitsClause?.[1]).toContain(
+              `${d.compass} open through ${expectedKind}`
+            );
           }
           // 414c772: reveal radius 2 means exits never emit "unexplored".
           expect(stateText).not.toContain(`${d.compass} unexplored`);
@@ -205,6 +211,46 @@ describe("Compass, Audio, A11y & Renderer bug-fix properties", () => {
       },
       { seed: "3d7b502-compass-exits", runs: 40, label: "compass-exit-parity" }
     );
+
+    // Fixed adjacent fixtures guaranteeing both Echo Bridge and Tide Door branches run.
+    const baseShortcutRun = /** @type {any} */ ({
+      version: 1,
+      seed: "CMP-SHORTCUT",
+      status: "active",
+      ruleset: { atlasRegionId: "capable", revision: "echo-bridges-v1", label: "Echo Bridges" },
+      labyrinth: [
+        [0, 0, 0, 0, 0, 0],
+        [0, 1, 0, 0, 0, 0],
+        [0, 1, 1, 0, 1, 0],
+        [0, 0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 0]
+      ],
+      explorer: { row: 2, col: 2, vitality: 3, maxVitality: 3 },
+      gate: { row: 2, col: 4, open: false },
+      wardens: [],
+      echoes: [{ row: 1, col: 1, collected: false }],
+      windways: [],
+      echoBridges: [],
+      tideDoors: [],
+      signalBells: [],
+      revealed: ["1,1", "2,1", "2,2", "2,3", "2,4"],
+      pulseVisible: [],
+      event: { type: "started", message: "" }
+    });
+    expect(
+      describeCompassState({
+        ...baseShortcutRun,
+        echoBridges: [{ echoIndex: 1, from: { row: 2, col: 2 }, to: { row: 2, col: 4 }, open: true }]
+      })
+    ).toContain("east open through Echo Bridge 2 to E3");
+    expect(
+      describeCompassState({
+        ...baseShortcutRun,
+        ruleset: { atlasRegionId: "advanced", revision: "tide-doors-v1", label: "Tide Doors" },
+        tideDoors: [{ id: 0, from: { row: 2, col: 2 }, to: { row: 2, col: 4 }, open: true }]
+      })
+    ).toContain("east open through a Tide Door to E3");
   });
 
   it("4dae3aa: describeListenTargets ranks Wardens nearest-first, then Gate, then Echoes nearest-first, and hides Fog-hidden entities", () => {
@@ -264,6 +310,33 @@ describe("Compass, Audio, A11y & Renderer bug-fix properties", () => {
         const dist = (/** @type {{ row: number, col: number }} */ p) =>
           Math.abs(p.row - explorer.row) + Math.abs(p.col - explorer.col);
 
+        // Eligible target membership derived directly from the fixture before ordering checks.
+        const revealedSet = new Set(revealed);
+        const expectedWardenIds = wardens
+          .filter((w) => revealedSet.has(`${w.row},${w.col}`))
+          .map((w) => w.id)
+          .sort((a, b) => a - b);
+        const expectGate = revealedSet.has(`${gatePos.row},${gatePos.col}`);
+        const expectedEchoNumbers = echoes
+          .map((e, index) => ({ ...e, number: index + 1 }))
+          .filter((e) => !e.collected && revealedSet.has(`${e.row},${e.col}`))
+          .map((e) => e.number)
+          .sort((a, b) => a - b);
+
+        expect(
+          targets
+            .filter((t) => t.kind === "warden")
+            .map((t) => t.item.id)
+            .sort((a, b) => a - b)
+        ).toEqual(expectedWardenIds);
+        expect(targets.some((t) => t.kind === "gate")).toBe(expectGate);
+        expect(
+          targets
+            .filter((t) => t.kind === "echo")
+            .map((t) => t.item.number)
+            .sort((a, b) => a - b)
+        ).toEqual(expectedEchoNumbers);
+
         // Kind precedence: all wardens before gate before all echoes.
         const kinds = targets.map((t) => t.kind);
         const firstGate = kinds.indexOf("gate");
@@ -289,7 +362,6 @@ describe("Compass, Audio, A11y & Renderer bug-fix properties", () => {
         }
 
         // No Fog-hidden entity or collected Echo appears.
-        const revealedSet = new Set(revealed);
         for (const t of targets) {
           expect(revealedSet.has(t.key)).toBe(true);
           if (t.kind === "echo") {
@@ -373,33 +445,42 @@ describe("Compass, Audio, A11y & Renderer bug-fix properties", () => {
 
   it("4dae3aa: createTrailCompass announces failed ring-bell without repeating old event and cancels stale Listen timers", () => {
     vi.useFakeTimers();
-    document.body.innerHTML = `
-      <section id="trail-compass">
-        <button id="compass-describe" type="button">Describe</button>
-        <button id="compass-listen" type="button">Listen</button>
-      </section>`;
-    const run = createGen1Run("CMP-BELL", {
-      ...getLabyrinthConfig("maze-master", 16),
-      ruleset: getQuestRunRuleset(16)
-    });
-    const announcements = /** @type {string[]} */ ([]);
-    const cues = /** @type {Array<{ cue: string, voice?: unknown }>} */ ([]);
-    const compass = createTrailCompass({
-      getRun: () => run,
-      announce: (msg) => announcements.push(msg),
-      playCue: (cue, voice) => cues.push({ cue, voice })
-    });
+    try {
+      document.body.innerHTML = `
+        <section id="trail-compass">
+          <button id="compass-describe" type="button">Describe</button>
+          <button id="compass-listen" type="button">Listen</button>
+        </section>`;
+      const baseRun = createGen1Run("CMP-BELL", {
+        ...getLabyrinthConfig("maze-master", 16),
+        ruleset: getQuestRunRuleset(16)
+      });
+      const run = {
+        ...baseRun,
+        revealed: [...new Set([...baseRun.revealed, `${baseRun.gate.row},${baseRun.gate.col}`])]
+      };
+      const announcements = /** @type {string[]} */ ([]);
+      const cues = /** @type {Array<{ cue: string, voice?: unknown }>} */ ([]);
+      const compass = createTrailCompass({
+        getRun: () => run,
+        announce: (msg) => announcements.push(msg),
+        playCue: (cue, voice) => cues.push({ cue, voice })
+      });
 
-    // Queue Listen cues and immediately cancel via onTransition(sameRun, sameRun, { type: "ring-bell" }).
-    document.getElementById("compass-listen")?.click();
-    compass.onTransition(
-      { ...run, event: { type: "echo", message: "Echo recovered." } },
-      run,
-      { type: "ring-bell" }
-    );
-    vi.advanceTimersByTime(2000);
-    expect(announcements.at(-1)).toBe("No Signal Bell is beside you.");
-    expect(cues).toHaveLength(0);
+      // Queue Listen cues and immediately cancel via onTransition(sameRun, sameRun, { type: "ring-bell" }).
+      document.getElementById("compass-listen")?.click();
+      expect(vi.getTimerCount()).toBeGreaterThan(0);
+      compass.onTransition(
+        { ...run, event: { type: "echo", message: "Echo recovered." } },
+        run,
+        { type: "ring-bell" }
+      );
+      vi.advanceTimersByTime(2000);
+      expect(announcements.at(-1)).toBe("No Signal Bell is beside you.");
+      expect(cues).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("118ccab: announceInto drops all superseded deferred messages across visible RAF and hidden-tab timers", () => {
@@ -441,7 +522,13 @@ describe("Compass, Audio, A11y & Renderer bug-fix properties", () => {
           }
 
           if (hidden) {
-            vi.runAllTimers();
+            while (vi.getTimerCount() > 0) {
+              vi.advanceTimersToNextTimer();
+              // No older message may ever appear once the last call started.
+              for (let i = 0; i < messages.length - 1; i += 1) {
+                expect(region.textContent).not.toBe(messages[i]);
+              }
+            }
           } else {
             while (frames.length > 0) {
               frames.shift()?.(0);
@@ -542,6 +629,11 @@ describe("Compass, Audio, A11y & Renderer bug-fix properties", () => {
           expect(nextOffset).toBeGreaterThanOrEqual(0);
           expect(nextOffset).toBeLessThanOrEqual(start);
           expect(nextOffset + view).toBeGreaterThanOrEqual(start + length);
+          const lower = Math.max(0, start + length - view);
+          const nearest = Math.min(Math.max(current, lower), start);
+          expect(Math.abs(nextOffset - current)).toBeLessThanOrEqual(
+            Math.abs(nearest - current)
+          );
         }
       },
       { seed: "06e580d-tile-floor", runs: 80, label: "tile-floor-and-follow" }

@@ -12,6 +12,7 @@ import {
 } from "../../server/player-validation.js";
 import { resolveEnforcement } from "../../server/lifetime-config.js";
 import { createLifetimeService } from "../../server/lifetime-service.js";
+import { createLifetimeStore } from "../../server/lifetime-store.js";
 import { LIFETIME_AMOUNT } from "../../shared/lifetime-product.js";
 import { transitionFact } from "../../server/financial-facts.js";
 import { createOfflineSubmissionService } from "../../server/offline-submission.js";
@@ -236,6 +237,99 @@ describe("Server, Billing, Funnel, Security & Gate bug-fix properties", () => {
       },
       { seed: "6a54b06-refunded-checkout", runs: 15, label: "refunded-no-checkout" }
     );
+
+    // Exercise the real reservePurchase implementation in server/lifetime-store.js.
+    /** @param {Record<string, unknown>} accessRow */
+    const makeLifetimePool = (accessRow) => {
+      let insertedPurchase = false;
+      /** @param {string} sql */
+      const runQuery = async (sql) => {
+        if (/^(BEGIN|COMMIT|ROLLBACK|SET TRANSACTION)/i.test(sql.trim())) {
+          return { rows: [] };
+        }
+        if (sql.includes("AS deleted")) {
+          return { rows: [{ deleted: false }] };
+        }
+        if (sql.includes("FROM lifetime_purchases")) {
+          return { rows: [] };
+        }
+        if (sql.includes("FROM player_access")) {
+          return { rows: [accessRow] };
+        }
+        if (sql.includes("INSERT INTO lifetime_purchases")) {
+          insertedPurchase = true;
+          return {
+            rows: [{ id: "pur_real_1", checkout_session_id: null, status: "pending" }]
+          };
+        }
+        if (sql.includes("UPDATE lifetime_purchases")) {
+          return { rows: [{ id: "pur_real_1" }] };
+        }
+        return { rows: [] };
+      };
+      return {
+        wasInserted: () => insertedPurchase,
+        pool: /** @type {any} */ ({
+          query: runQuery,
+          connect: async () => ({
+            query: runQuery,
+            release: () => {}
+          })
+        })
+      };
+    };
+
+    const refundedDb = makeLifetimePool({
+      membership_state: "refunded",
+      membership_mode: "test",
+      active_purchase_id: "pur_refunded_real"
+    });
+    const refundedCreateCheckout = vi.fn();
+    const refundedService = createLifetimeService({
+      mode: "test",
+      config: /** @type {any} */ ({
+        mode: "test",
+        priceId: "price_test",
+        appOrigin: "https://echomaze.example",
+        enforcementEnabled: true,
+        canCreateCheckout: () => true
+      }),
+      store: createLifetimeStore(refundedDb.pool, { mode: "test" }),
+      provider: /** @type {any} */ ({ createCheckout: refundedCreateCheckout })
+    });
+    const refundedRes = await refundedService.createCheckout("user_refunded_real");
+    expect(refundedRes.state).toBe("membership_blocked");
+    expect(refundedRes.checkoutUrl).toBeNull();
+    expect(refundedDb.wasInserted()).toBe(false);
+    expect(refundedCreateCheckout).not.toHaveBeenCalled();
+
+    // Control: an eligible account with no membership still reserves and creates Checkout.
+    const eligibleDb = makeLifetimePool({
+      membership_state: "none",
+      membership_mode: null,
+      active_purchase_id: null
+    });
+    const eligibleCreateCheckout = vi.fn(async () => ({
+      sessionId: "cs_test_eligible_1",
+      checkoutUrl: "https://checkout.stripe.com/pay/cs_test_eligible_1"
+    }));
+    const eligibleService = createLifetimeService({
+      mode: "test",
+      config: /** @type {any} */ ({
+        mode: "test",
+        priceId: "price_test",
+        appOrigin: "https://echomaze.example",
+        enforcementEnabled: true,
+        canCreateCheckout: () => true
+      }),
+      store: createLifetimeStore(eligibleDb.pool, { mode: "test" }),
+      provider: /** @type {any} */ ({ createCheckout: eligibleCreateCheckout })
+    });
+    const eligibleRes = await eligibleService.createCheckout("user_eligible_real");
+    expect(eligibleDb.wasInserted()).toBe(true);
+    expect(eligibleCreateCheckout).toHaveBeenCalledTimes(1);
+    expect(eligibleRes.state).toBe("checkout_open");
+    expect(eligibleRes.checkoutUrl).toBe("https://checkout.stripe.com/pay/cs_test_eligible_1");
   });
 
   it("6a54b06 (SG-02) & 4d6601d (Q-04/Q-34): offline submission short-circuits recorded rejections before replay and preserves receipt on TrustedReplayContentError", async () => {
@@ -567,19 +661,26 @@ describe("Server, Billing, Funnel, Security & Gate bug-fix properties", () => {
 
   it("8d80552 & 17a982c & 57f0bf0: transitionFact enforces absorbing full refund, monotonic clock, and sticky first dispute day", async () => {
     await forallAsync(
-      (rng) => ({
-        initialStatus: rng.pick(["paid", "disputed"]),
-        initialCents: rng.int(0, LIFETIME_AMOUNT - 1),
-        currentClock: rng.int(100, 1000),
-        eventClock: rng.int(1, 1200),
-        eventRefundedCents: rng.pick([
-          0,
-          100,
-          LIFETIME_AMOUNT - 1,
-          LIFETIME_AMOUNT
-        ]),
-        requestedState: rng.pick(["active", "disputed", "refunded"])
-      }),
+      (rng) => {
+        const initialStatus = rng.pick(["paid", "disputed", "refunded"]);
+        const initialCents =
+          initialStatus === "refunded"
+            ? LIFETIME_AMOUNT
+            : rng.int(0, LIFETIME_AMOUNT - 1);
+        return {
+          initialStatus,
+          initialCents,
+          currentClock: rng.int(100, 1000),
+          eventClock: rng.int(1, 1200),
+          eventRefundedCents: rng.pick([
+            0,
+            100,
+            LIFETIME_AMOUNT - 1,
+            LIFETIME_AMOUNT
+          ]),
+          requestedState: rng.pick(["active", "disputed", "refunded"])
+        };
+      },
       async ({
         initialStatus,
         initialCents,
@@ -618,7 +719,16 @@ describe("Server, Billing, Funnel, Security & Gate bug-fix properties", () => {
 
         const maxCents = Math.max(initialCents, eventRefundedCents);
         const fullRefund = maxCents >= LIFETIME_AMOUNT;
-        if (fullRefund) {
+        if (initialStatus === "refunded") {
+          const update = queries.find((q) => q.sql.includes("UPDATE financial_facts"));
+          if (requestedState !== "refunded" && eventRefundedCents <= initialCents) {
+            expect(outcome).not.toBe("processed");
+            expect(update).toBeUndefined();
+          } else if (update) {
+            expect(update.params[1]).toBe("refunded");
+            expect(Number(update.params[2])).toBeGreaterThanOrEqual(initialCents);
+          }
+        } else if (fullRefund) {
           expect(outcome).toBe("processed");
           const update = queries.find((q) => q.sql.includes("UPDATE financial_facts"));
           expect(update?.params[1]).toBe("refunded");
@@ -632,6 +742,37 @@ describe("Server, Billing, Funnel, Security & Gate bug-fix properties", () => {
       },
       { seed: "8d80552-transition-fact", runs: 50, label: "financial-facts-transitions" }
     );
+
+    // Deterministic check: a newer `active` event with 0 refunded cents never leaves `refunded` or shrinks cents.
+    const absorbingQueries = /** @type {Array<{ sql: string, params: unknown[] }>} */ ([]);
+    const absorbingOutcome = await transitionFact(
+      {
+        async query(sql, params = []) {
+          absorbingQueries.push({ sql, params });
+          if (sql.includes("FROM financial_facts")) {
+            return {
+              rows: [
+                {
+                  status: "refunded",
+                  refunded_cents: LIFETIME_AMOUNT,
+                  provider_event_created: 500
+                }
+              ]
+            };
+          }
+          return { rows: [] };
+        }
+      },
+      {
+        paymentIntentId: "pi_prop_absorbing",
+        billingMode: "test",
+        eventCreated: 600,
+        requestedState: "active",
+        refundedCents: 0
+      }
+    );
+    expect(absorbingOutcome).toBe("ignored");
+    expect(absorbingQueries.some((q) => q.sql.includes("UPDATE financial_facts"))).toBe(false);
   });
 
   it("daeb782: player-store leaderboard query qualifies best_runs.created_at", async () => {
@@ -725,6 +866,30 @@ describe("Server, Billing, Funnel, Security & Gate bug-fix properties", () => {
       },
       { seed: "da91f85-vitest-gate", runs: 32, label: "vitest-gate-retry" }
     );
+
+    // Fixed case: 4 consecutive native crashes without worker loss exhaust the 3-attempt limit.
+    let persistentCalls = 0;
+    const persistentLogs = /** @type {string[]} */ ([]);
+    await expect(
+      runVitestGate({
+        nodeVersion: "22.23.0",
+        run: async () => {
+          persistentCalls += 1;
+          return {
+            code: NATIVE_CRASH_EXIT_CODE,
+            signal: null,
+            output: "",
+            stderr: "",
+            workerLossDetected: false,
+            report: null
+          };
+        },
+        expected: { testFiles: 1, tests: 1, skipped: 0 },
+        logRetry: (m) => persistentLogs.push(m)
+      })
+    ).rejects.toThrow();
+    expect(persistentCalls).toBe(3);
+    expect(persistentLogs).toHaveLength(2);
   });
 
   it("0ae9f17: api/admin rejects path-traversal and malformed _adminPath values with 404", async () => {
