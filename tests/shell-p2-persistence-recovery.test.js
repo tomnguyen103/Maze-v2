@@ -1218,17 +1218,25 @@ describe("P2 shell storage, recovery, and access contracts", () => {
     vi.resetModules();
     setupP2Dom();
     const { createQuestProgress } = await import("../src/game/quest-progress.js");
+    const { createTerminalRunReplay } = await import("../src/game/run-replay-contract.js");
     const { getQuestLevel } = await import("../src/questions/quest-levels.js");
     const { shellState } = await import("../src/game/shell/state.js");
     const { persistOutcome } = await import("../src/game/shell/terminal-outcome.js");
     const currentProgress = createQuestProgress("bright-start", 1, "quest_guest_test");
+    const baseRun = createRun("GUEST-RETRY", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 });
     const run = {
-      ...createRun("GUEST-RETRY", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 }),
-      status: /** @type {const} */ ("won")
+      ...baseRun,
+      status: /** @type {const} */ ("won"),
+      moves: 1,
+      elapsedMs: 100,
+      echoes: baseRun.echoes.map((echo) => ({ ...echo, collected: true }))
     };
+    const replay = createTerminalRunReplay([{ type: "move", direction: "right", elapsedMs: 100 }], run);
+    expect(replay).not.toBeNull();
     shellState.run = run;
     shellState.questProgress = currentProgress;
     shellState.runRecords = [];
+    shellState.pendingRunReplay = replay;
     const finished = {
       activeFirstLight: false,
       activeDaily: null,
@@ -1263,6 +1271,7 @@ describe("P2 shell storage, recovery, and access contracts", () => {
 
     try {
       const first = await persistOutcome(run, finished, /** @type {any} */ (shell));
+      expect(shellState.pendingRunReplay).toEqual(replay);
       failWrites = false;
       const callsAfterFirst = setItem.mock.calls.length;
       // The real retry reads the Quest Progress again from the shell.
@@ -1273,10 +1282,249 @@ describe("P2 shell storage, recovery, and access contracts", () => {
       );
 
       expect(first).toHaveProperty("storageWarning");
-      expect(setItem.mock.calls.length).toBeGreaterThanOrEqual(callsAfterFirst + 2);
+      const retryKeys = setItem.mock.calls.slice(callsAfterFirst).map(([key]) => key);
+      expect(retryKeys).toEqual([
+        "echo-maze:run-records:v1",
+        "echo-maze:best-run:v1",
+        "echo-maze:quest-progress:v1"
+      ]);
       expect(shellState.runRecords).toHaveLength(1);
+      expect(shellState.runRecords[0].replay).toEqual(replay);
+      expect(shellState.pendingRunReplay).toBeNull();
       expect(shellState.questProgress.labyrinthNumber).toBe(2);
       expect(retried).not.toHaveProperty("storageWarning");
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
+  it("persistOutcome keeps pendingRunReplay on a failed lost-Run save and writes replay on retry without advancing Quest", async () => {
+    vi.resetModules();
+    setupP2Dom();
+    const { createQuestProgress } = await import("../src/game/quest-progress.js");
+    const { createTerminalRunReplay } = await import("../src/game/run-replay-contract.js");
+    const { getQuestLevel } = await import("../src/questions/quest-levels.js");
+    const { shellState } = await import("../src/game/shell/state.js");
+    const { persistOutcome } = await import("../src/game/shell/terminal-outcome.js");
+    const currentProgress = createQuestProgress("bright-start", 1, "quest_guest_lost");
+    const baseRun = createRun("GUEST-LOST-RETRY", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 });
+    const run = {
+      ...baseRun,
+      status: /** @type {const} */ ("lost"),
+      moves: 1,
+      elapsedMs: 100,
+      explorer: { ...baseRun.explorer, vitality: 0 }
+    };
+    const replay = createTerminalRunReplay([{ type: "move", direction: "right", elapsedMs: 100 }], run);
+    expect(replay).not.toBeNull();
+    shellState.run = run;
+    shellState.questProgress = currentProgress;
+    shellState.runRecords = [];
+    shellState.pendingRunReplay = replay;
+    const finished = {
+      activeFirstLight: false,
+      activeDaily: null,
+      currentLabyrinthNumber: 1,
+      currentLevel: getQuestLevel("bright-start"),
+      questProgress: currentProgress,
+      activeRunLocator: null,
+      replayOwnerId: null
+    };
+    const shell = {
+      shellState,
+      bestEscape: () => null,
+      clearActiveRunLocator: () => {},
+      loadClassExpeditionPlay: () => null,
+      applyPendingDeferredCloudQuest: async () => false,
+      saveNextBoundaryLocator: async () => {},
+      loadQuestContinuityController: async () => null,
+      formatStorageSaveWarning: () => "storage warning",
+      markGuestDemoPendingAuthentication: () => {},
+      markGuestDemoComplete: () => {},
+      clearPendingGuestDemo: () => {},
+      activeRegionTheme: () => "foundation",
+      runLoopDeps: { syncDemoAccountAction: () => {} },
+      playerController: { hasAuthenticatedUser: () => true, submitEscapedRun: vi.fn() }
+    };
+
+    let failWrites = true;
+    const setItem = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+      if (failWrites) throw Object.assign(new Error("QuotaExceededError"), { name: "QuotaExceededError" });
+      return Storage.prototype.setItem.call(localStorage, key, value);
+    });
+
+    try {
+      const first = await persistOutcome(run, finished, /** @type {any} */ (shell));
+      expect(first).toHaveProperty("storageWarning");
+      expect(shellState.pendingRunReplay).toEqual(replay);
+
+      failWrites = false;
+      const callsAfterFirst = setItem.mock.calls.length;
+      const retried = await persistOutcome(
+        run,
+        { ...finished, questProgress: shellState.questProgress },
+        /** @type {any} */ (shell)
+      );
+
+      const retryKeys = setItem.mock.calls.slice(callsAfterFirst).map(([key]) => key);
+      expect(retryKeys).toEqual(["echo-maze:run-records:v1"]);
+      expect(shellState.runRecords).toHaveLength(1);
+      expect(shellState.runRecords[0].outcome).toBe("defeated");
+      expect(shellState.runRecords[0].replay).toEqual(replay);
+      expect(shellState.pendingRunReplay).toBeNull();
+      expect(shellState.questProgress.labyrinthNumber).toBe(1);
+      expect(retried).not.toHaveProperty("storageWarning");
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
+  it("persistOutcome does not overwrite applied deferred cloud Quest on retry after a failed Quest write and later throw", async () => {
+    vi.resetModules();
+    setupP2Dom();
+    const { createQuestProgress } = await import("../src/game/quest-progress.js");
+    const { getQuestLevel } = await import("../src/questions/quest-levels.js");
+    const { shellState } = await import("../src/game/shell/state.js");
+    const { persistOutcome } = await import("../src/game/shell/terminal-outcome.js");
+    const currentProgress = createQuestProgress("bright-start", 1, "quest_local_before_cloud");
+    const cloudProgress = createQuestProgress("trail-scout", 3, "quest_cloud_applied");
+    const run = {
+      ...createRun("CLOUD-RETRY", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 }),
+      status: /** @type {const} */ ("won")
+    };
+    shellState.run = run;
+    shellState.questProgress = currentProgress;
+    shellState.runRecords = [];
+    const finished = {
+      activeFirstLight: false,
+      activeDaily: null,
+      currentLabyrinthNumber: 1,
+      currentLevel: getQuestLevel("bright-start"),
+      questProgress: currentProgress,
+      activeRunLocator: null,
+      replayOwnerId: null
+    };
+    let throwOnBoundary = true;
+    const shell = {
+      shellState,
+      bestEscape: () => null,
+      loadClassExpeditionPlay: () => null,
+      applyPendingDeferredCloudQuest: async () => {
+        shellState.questProgress = cloudProgress;
+        return true;
+      },
+      saveNextBoundaryLocator: () => {
+        if (throwOnBoundary) {
+          throw new Error("boundary locator failed");
+        }
+        return Promise.resolve();
+      },
+      loadQuestContinuityController: async () => null,
+      formatStorageSaveWarning: () => "storage warning",
+      markGuestDemoPendingAuthentication: () => {},
+      markGuestDemoComplete: () => {},
+      clearPendingGuestDemo: () => {},
+      activeRegionTheme: () => "foundation",
+      runLoopDeps: { syncDemoAccountAction: () => {} },
+      playerController: { hasAuthenticatedUser: () => true, submitEscapedRun: vi.fn() }
+    };
+
+    let failQuestWrite = true;
+    const setItem = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+      if (failQuestWrite && key === "echo-maze:quest-progress:v1") {
+        throw Object.assign(new Error("QuotaExceededError"), { name: "QuotaExceededError" });
+      }
+      return Storage.prototype.setItem.call(localStorage, key, value);
+    });
+
+    try {
+      await expect(persistOutcome(run, finished, /** @type {any} */ (shell))).rejects.toThrow(
+        "boundary locator failed"
+      );
+      expect(shellState.questProgress).toBe(cloudProgress);
+
+      failQuestWrite = false;
+      throwOnBoundary = false;
+      const callsAfterFirst = setItem.mock.calls.length;
+      const retried = await persistOutcome(
+        run,
+        { ...finished, questProgress: shellState.questProgress },
+        /** @type {any} */ (shell)
+      );
+
+      expect(setItem.mock.calls.slice(callsAfterFirst)).toEqual([]);
+      expect(shellState.questProgress).toBe(cloudProgress);
+      expect(shellState.questProgress.levelId).toBe("trail-scout");
+      expect(shellState.questProgress.labyrinthNumber).toBe(3);
+      expect(retried).toMatchObject({ kind: "quest", progress: cloudProgress });
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
+  it("persistOutcome shares idempotency state between primary and ?retry=1 module instances", async () => {
+    vi.resetModules();
+    setupP2Dom();
+    const { createQuestProgress } = await import("../src/game/quest-progress.js");
+    const { getQuestLevel } = await import("../src/questions/quest-levels.js");
+    const { shellState } = await import("../src/game/shell/state.js");
+    const primary = await import("../src/game/shell/terminal-outcome.js");
+    const retryMod = await import(
+      // @ts-expect-error Vite treats the query as a distinct retry chunk.
+      "../src/game/shell/terminal-outcome.js?retry=1"
+    );
+    expect(retryMod.persistOutcome).not.toBe(primary.persistOutcome);
+
+    const currentProgress = createQuestProgress("bright-start", 1, "quest_retry_chunk");
+    const run = {
+      ...createRun("RETRY-CHUNK", { size: 7, echoCount: 1, wardenCount: 1, vitality: 3, pulses: 1 }),
+      status: /** @type {const} */ ("won")
+    };
+    shellState.run = run;
+    shellState.questProgress = currentProgress;
+    shellState.runRecords = [];
+    const finished = {
+      activeFirstLight: false,
+      activeDaily: null,
+      currentLabyrinthNumber: 1,
+      currentLevel: getQuestLevel("bright-start"),
+      questProgress: currentProgress,
+      activeRunLocator: null,
+      replayOwnerId: null
+    };
+    const shell = {
+      shellState,
+      bestEscape: () => null,
+      loadClassExpeditionPlay: () => null,
+      applyPendingDeferredCloudQuest: async () => false,
+      saveNextBoundaryLocator: async () => {},
+      loadQuestContinuityController: async () => null,
+      formatStorageSaveWarning: () => "storage warning",
+      markGuestDemoPendingAuthentication: () => {},
+      markGuestDemoComplete: () => {},
+      clearPendingGuestDemo: () => {},
+      activeRegionTheme: () => "foundation",
+      runLoopDeps: { syncDemoAccountAction: () => {} },
+      playerController: { hasAuthenticatedUser: () => true, submitEscapedRun: vi.fn() }
+    };
+
+    const setItem = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) =>
+      Storage.prototype.setItem.call(localStorage, key, value)
+    );
+
+    try {
+      await primary.persistOutcome(run, finished, /** @type {any} */ (shell));
+      const callsAfterFirst = setItem.mock.calls.length;
+      const retried = await retryMod.persistOutcome(
+        run,
+        { ...finished, questProgress: shellState.questProgress },
+        /** @type {any} */ (shell)
+      );
+
+      expect(setItem.mock.calls.slice(callsAfterFirst)).toEqual([]);
+      expect(shellState.runRecords).toHaveLength(1);
+      expect(shellState.questProgress.labyrinthNumber).toBe(2);
+      expect(retried).toMatchObject({ kind: "quest", progress: { labyrinthNumber: 2 } });
     } finally {
       setItem.mockRestore();
     }
