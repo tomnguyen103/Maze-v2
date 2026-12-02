@@ -16,6 +16,16 @@ import { defineConfig, devices } from "@playwright/test";
 const jsonReportFile =
   process.env.PLAYWRIGHT_JSON_OUTPUT_NAME || "test-results/e2e-report.json";
 
+/** @type {Record<string, string>} */
+const e2eEnv = {
+  .../** @type {Record<string, string>} */ (
+    Object.fromEntries(
+      Object.entries(process.env).filter(([, value]) => value !== undefined)
+    )
+  ),
+  DATABASE_URL: ""
+};
+
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: true,
@@ -76,6 +86,7 @@ export default defineConfig({
       // production bundle, and `dist/` keeps the production build (B-142).
       command:
         "npx vite build --mode e2e --outDir dist-e2e && npx vite preview --host 127.0.0.1 --port 4173 --strictPort --outDir dist-e2e",
+      env: e2eEnv,
       timeout: 180_000,
       url: "http://127.0.0.1:4173",
       // Reuse attaches to whatever already answers on :4173 and skips the e2e
@@ -89,6 +100,7 @@ export default defineConfig({
     {
       command:
         "npx vite build && npx vite preview --host 127.0.0.1 --port 4174 --strictPort --outDir dist",
+      env: e2eEnv,
       timeout: 180_000,
       url: "http://127.0.0.1:4174",
       reuseExistingServer: process.env.PW_REUSE_SERVER === "1"

@@ -143,8 +143,8 @@ export default defineConfig(({ mode }) => {
         import("./server/security-headers.js")
       ]);
       const env = {
-        ...globalThis.process.env,
-        ...loadEnv(mode, globalThis.process.cwd(), "")
+        ...loadEnv(mode, globalThis.process.cwd(), ""),
+        ...globalThis.process.env
       };
       return {
         securityHeaders: createSecurityHeadersMiddleware(env),
