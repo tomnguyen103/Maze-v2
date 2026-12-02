@@ -376,23 +376,22 @@ function metricTile(label, rawValue, { hero = false, comparedTo, grain }) {
     "article",
     hero ? "admin-metric admin-metric--hero" : "admin-metric"
   );
-  const number = element("strong");
-  number.textContent = value.toLocaleString("en-US");
-  const caption = element("span", "admin-metric__caption");
-  caption.textContent = label;
-  const grainLabel = element("small", "admin-metric__grain");
-  grainLabel.textContent = grain;
-  card.append(number, caption, grainLabel);
+  card.append(
+    element("strong", "", value.toLocaleString("en-US")),
+    element("span", "admin-metric__caption", label),
+    element("small", "admin-metric__grain", grain)
+  );
   if (comparedTo !== undefined) {
     const previous = Number(comparedTo ?? 0);
     const delta = value - previous;
     const direction = delta > 0 ? "up" : delta < 0 ? "down" : "flat";
-    const deltaEl = element(
-      "span",
-      `admin-metric__delta admin-metric__delta--${direction}`
+    card.append(
+      element(
+        "span",
+        `admin-metric__delta admin-metric__delta--${direction}`,
+        `${delta > 0 ? "+" : ""}${delta.toLocaleString("en-US")} vs yesterday (${previous.toLocaleString("en-US")})`
+      )
     );
-    deltaEl.textContent = `${delta > 0 ? "+" : ""}${delta.toLocaleString("en-US")} vs yesterday (${previous.toLocaleString("en-US")})`;
-    card.append(deltaEl);
   }
   return card;
 }
@@ -501,23 +500,23 @@ function renderQuestions(panel, value, access) {
     const latest = versions[0] ?? {};
     const card = element("article", "admin-record");
     const header = element("div", "admin-record__header");
-    const title = document.createElement("h4");
-    title.textContent = String(question.id ?? "Unnamed question");
-    const status = element("span", "admin-badge");
-    status.textContent = String(latest.status ?? "no versions");
-    header.append(title, status);
-    const detail = document.createElement("p");
-    detail.textContent = [
-      question.levelId,
-      question.difficultyBand,
-      `slot ${Number(question.questionOrdinal ?? 0)}`
-    ]
-      .filter(Boolean)
-      .join(" · ");
+    header.append(
+      element("h4", "", String(question.id ?? "Unnamed question")),
+      element("span", "admin-badge", String(latest.status ?? "no versions"))
+    );
+    const detail = element(
+      "p",
+      "",
+      [question.levelId, question.difficultyBand, `slot ${Number(question.questionOrdinal ?? 0)}`]
+        .filter(Boolean)
+        .join(" · ")
+    );
     const content = asRecord(latest.content);
-    const prompt = document.createElement("p");
-    prompt.className = "admin-record__prompt";
-    prompt.textContent = String(content.prompt ?? "");
+    const prompt = element(
+      "p",
+      "admin-record__prompt",
+      String(content.prompt ?? "")
+    );
     card.append(header, detail, prompt);
     const echoLensPreview = renderEchoLensPreview(content);
     if (echoLensPreview) {
@@ -562,22 +561,17 @@ function renderEchoLensPreview(content) {
     }
     const details = element("details", "admin-lens-preview");
     details.dataset.echoLensPreview = "";
-    const summary = document.createElement("summary");
-    summary.textContent = "Preview Echo Lens";
-    const title = document.createElement("strong");
-    title.textContent = question.echoLens.title;
-    const reasoning = document.createElement("p");
-    reasoning.textContent = question.echoLens.reasoning;
     const steps = document.createElement("ol");
     for (const step of question.echoLens.steps) {
-      const item = document.createElement("li");
-      item.textContent = step;
-      steps.append(item);
+      steps.append(element("li", "", step));
     }
-    const visual = document.createElement("p");
-    visual.className = "admin-helper";
-    visual.textContent = describeEchoLensVisual(question.echoLens);
-    details.append(summary, title, reasoning, steps, visual);
+    details.append(
+      element("summary", "", "Preview Echo Lens"),
+      element("strong", "", question.echoLens.title),
+      element("p", "", question.echoLens.reasoning),
+      steps,
+      element("p", "admin-helper", describeEchoLensVisual(question.echoLens))
+    );
     return details;
   } catch {
     return null;
@@ -679,14 +673,17 @@ function appendAuditEvents(target, events) {
   for (const eventValue of events) {
     const event = asRecord(eventValue);
     const item = document.createElement("li");
-    const action = document.createElement("strong");
-    action.textContent = String(event.action ?? "unknown action");
-    const detail = document.createElement("span");
-    detail.textContent = `${String(event.actorId ?? "unknown")} · ${String(event.resourceType ?? "resource")}${event.resourceId ? `:${String(event.resourceId)}` : ""}`;
-    const time = document.createElement("time");
-    time.dateTime = String(event.createdAt ?? "");
-    time.textContent = formatDate(event.createdAt);
-    item.append(action, detail, time);
+    const time = element("time", "", formatDate(event.createdAt));
+    time.setAttribute("datetime", String(event.createdAt ?? ""));
+    item.append(
+      element("strong", "", String(event.action ?? "unknown action")),
+      element(
+        "span",
+        "",
+        `${String(event.actorId ?? "unknown")} · ${String(event.resourceType ?? "resource")}${event.resourceId ? `:${String(event.resourceId)}` : ""}`
+      ),
+      time
+    );
     target.append(item);
   }
 }
@@ -888,11 +885,14 @@ function renderMembershipResult(root, membership, userId) {
     target.append(emptyState("No membership record exists for that Explorer."));
     return;
   }
-  const title = document.createElement("h4");
-  title.textContent = userId;
-  const state = document.createElement("p");
-  state.textContent = `Entitlement: ${String(membership.membershipState ?? "none")} · Purchase: ${String(membership.purchaseStatus ?? "none")}`;
-  target.append(title, state);
+  target.append(
+    element("h4", "", userId),
+    element(
+      "p",
+      "",
+      `Entitlement: ${String(membership.membershipState ?? "none")} · Purchase: ${String(membership.purchaseStatus ?? "none")}`
+    )
+  );
   if (
     membership.membershipState === "active" &&
     membership.purchaseStatus === "paid"
@@ -1061,10 +1061,11 @@ function button(label, type = "button") {
   return result;
 }
 
-/** @param {string} tagName @param {string} [className] */
-function element(tagName, className = "") {
+/** @param {string} tagName @param {string} [className] @param {string} [textContent] */
+function element(tagName, className = "", textContent = undefined) {
   const result = document.createElement(tagName);
-  result.className = className;
+  if (className) result.className = className;
+  if (textContent !== undefined) result.textContent = textContent;
   return result;
 }
 

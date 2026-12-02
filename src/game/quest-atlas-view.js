@@ -137,10 +137,8 @@ function renderAtlas(
     `${atlas.completedLabyrinths} of ${atlas.totalLabyrinths} Labyrinths mapped. ` +
     `${atlas.restoredSigils} of ${atlas.regions.length} Sigils restored. ` +
     `${fossilGuidance} ${milestoneGuidance}`;
-  const shell = document.createElement("div");
-  shell.className = "atlas-shell";
-  const toolbar = document.createElement("div");
-  toolbar.className = "atlas-toolbar";
+  const shell = el("div", "atlas-shell");
+  const toolbar = el("div", "atlas-toolbar");
   toolbar.setAttribute("role", "toolbar");
   toolbar.setAttribute("aria-label", "Atlas view controls");
 
@@ -156,21 +154,18 @@ function renderAtlas(
   center.dataset.atlasCenterCurrent = "";
   toolbar.append(mapView, listView, zoomOut, zoomIn, center);
 
-  const viewport = document.createElement("div");
-  viewport.className = "atlas-viewport";
+  const viewport = el("div", "atlas-viewport");
   viewport.tabIndex = 0;
   viewport.setAttribute("role", "group");
   viewport.setAttribute(
     "aria-label",
     "Echo Atlas map. Shift plus arrow keys pans the map."
   );
-  const canvas = document.createElement("div");
-  canvas.className = "atlas-canvas";
+  const canvas = el("div", "atlas-canvas");
   canvas.dataset.atlasCanvas = "";
   canvas.dataset.zoom = "1";
   canvas.append(createAtlasIllustration());
-  const collection = document.createElement("div");
-  collection.className = "atlas-regions";
+  const collection = el("div", "atlas-regions");
   collection.dataset.atlasLandmarks = "";
   collection.dataset.view = "map";
   /** @type {HTMLButtonElement[]} */
@@ -178,33 +173,29 @@ function renderAtlas(
 
   collection.append(
     ...atlas.regions.map((region) => {
-      const section = document.createElement("section");
-      section.className = "atlas-region";
+      const section = el("section", "atlas-region");
       section.dataset.atlasRegion = region.id;
 
-      const heading = document.createElement("div");
-      heading.className = "atlas-region__heading";
-      const title = document.createElement("h3");
-      title.textContent = region.label;
-      const range = document.createElement("span");
-      range.textContent =
-        `${region.arcName ? `${region.arcName} · ` : ""}${region.themeName} · ${region.rangeLabel} · ${region.motif}`;
-      heading.append(title, range);
+      const heading = el("div", "atlas-region__heading");
+      heading.append(
+        el("h3", "", region.label),
+        el(
+          "span",
+          "",
+          `${region.arcName ? `${region.arcName} · ` : ""}${region.themeName} · ${region.rangeLabel} · ${region.motif}`
+        )
+      );
 
-      const sigil = document.createElement("p");
-      sigil.className = "atlas-sigil";
+      const sigil = el("p", "atlas-sigil", region.sigilLabel);
       sigil.dataset.restored = String(region.sigilRestored);
-      sigil.textContent = region.sigilLabel;
 
-      const nodes = document.createElement("ol");
-      nodes.className = "atlas-nodes";
+      const nodes = el("ol", "atlas-nodes");
       nodes.start = region.nodes[0]?.labyrinthNumber ?? 1;
       nodes.append(
         ...region.nodes.map((node) => {
           const item = document.createElement("li");
-          const button = document.createElement("button");
+          const button = el("button", "atlas-landmark");
           button.type = "button";
-          button.className = "atlas-landmark";
           button.dataset.atlasNode = String(node.labyrinthNumber);
           button.dataset.atlasLandmark = node.id;
           button.dataset.state = node.state;
@@ -214,40 +205,32 @@ function renderAtlas(
             button.setAttribute("aria-current", "step");
             button.tabIndex = 0;
           }
-          const number = document.createElement("strong");
-          number.textContent = String(node.labyrinthNumber);
-          const stateMark = document.createElement("span");
-          stateMark.className = "atlas-node__state-mark";
+          const stateMark = el("span", "atlas-node__state-mark");
           stateMark.dataset.stateMark = node.current
             ? "signal"
             : node.completed
               ? "stamp"
               : "waypoint";
           stateMark.setAttribute("aria-hidden", "true");
-          const milestoneMark = node.milestone
-            ? document.createElement("span")
-            : null;
-          if (milestoneMark) {
-            milestoneMark.className = "atlas-node__milestone";
+          button.append(
+            el("strong", "", String(node.labyrinthNumber)),
+            stateMark
+          );
+          if (node.milestone) {
+            const milestoneMark = el("span", "atlas-node__milestone", "◆");
             milestoneMark.dataset.milestoneMark = "";
             milestoneMark.setAttribute("aria-hidden", "true");
-            milestoneMark.textContent = "◆";
-          }
-          const label = document.createElement("span");
-          label.textContent = node.stateLabel;
-          button.append(number, stateMark);
-          if (milestoneMark) {
             button.append(milestoneMark);
           }
-          button.append(label);
+          button.append(el("span", "", node.stateLabel));
           if (node.fossilCount > 0) {
-            const fossilMark = document.createElement("span");
-            fossilMark.className = "atlas-node__fossil";
+            const fossilMark = el(
+              "span",
+              "atlas-node__fossil",
+              node.fossilCount === 1 ? "Fossil" : `${node.fossilCount} Fossils`
+            );
             fossilMark.dataset.fossilMark = "";
             fossilMark.setAttribute("aria-hidden", "true");
-            fossilMark.textContent = node.fossilCount === 1
-              ? "Fossil"
-              : `${node.fossilCount} Fossils`;
             button.append(fossilMark);
             button.setAttribute(
               "aria-label",
@@ -268,8 +251,7 @@ function renderAtlas(
   canvas.append(collection);
   viewport.append(canvas);
 
-  const detail = document.createElement("aside");
-  detail.className = "atlas-detail";
+  const detail = el("aside", "atlas-detail");
   detail.dataset.atlasDetail = "";
   detail.setAttribute("aria-live", "polite");
 
@@ -504,66 +486,56 @@ function renderDetail(
   node,
   { onContinue, onWatchTrail, onWorkshop, levelId, close }
 ) {
-  const kicker = document.createElement("span");
-  kicker.className = "section-label";
-  kicker.textContent = node.difficultyBand;
-  const title = document.createElement("h3");
+  const title = el("h3", "", `Labyrinth ${node.labyrinthNumber}`);
   title.dataset.atlasDetailTitle = "";
-  title.textContent = `Labyrinth ${node.labyrinthNumber}`;
-  const state = document.createElement("strong");
-  state.textContent = node.stateLabel;
-  const facts = document.createElement("dl");
-  facts.className = "atlas-detail__facts";
+  const facts = el("dl", "atlas-detail__facts");
   appendFact(facts, "Difficulty Band", node.difficultyBand);
   appendFact(facts, "Gate Warden", node.milestone ? "Milestone" : "No");
   appendFact(facts, "Learning focus", node.learningFocus);
-  const note = document.createElement("p");
-  note.className = "atlas-detail__note";
-  note.textContent = node.fieldNote;
-  detail.replaceChildren(kicker, title, state, facts, note);
+  detail.replaceChildren(
+    el("span", "section-label", node.difficultyBand),
+    title,
+    el("strong", "", node.stateLabel),
+    facts,
+    el("p", "atlas-detail__note", node.fieldNote)
+  );
   if (node.storylet) {
-    const storylet = document.createElement("section");
-    storylet.className = "atlas-detail__storylet";
+    const storylet = el("section", "atlas-detail__storylet");
     storylet.dataset.atlasStorylet = node.storylet.id;
-    const storyletLabel = document.createElement("span");
-    storyletLabel.className = "section-label";
-    storyletLabel.textContent = `${node.storylet.beat} beat`;
-    const storyletTitle = document.createElement("h4");
+    const storyletTitle = el("h4", "", node.storylet.title);
     storyletTitle.dataset.atlasStoryletTitle = "";
-    storyletTitle.textContent = node.storylet.title;
-    const storyletBody = document.createElement("p");
-    storyletBody.textContent = node.storylet.body;
-    const storyletTie = document.createElement("p");
+    const storyletTie = el("p", "", `Gameplay tie: ${node.storylet.gameplayTie}`);
     storyletTie.dataset.atlasStoryletTie = "";
-    storyletTie.textContent = `Gameplay tie: ${node.storylet.gameplayTie}`;
-    storylet.append(storyletLabel, storyletTitle, storyletBody, storyletTie);
+    storylet.append(
+      el("span", "section-label", `${node.storylet.beat} beat`),
+      storyletTitle,
+      el("p", "", node.storylet.body),
+      storyletTie
+    );
     detail.append(storylet);
   }
   if (node.fossils.length > 0) {
-    const fossilSection = document.createElement("section");
-    fossilSection.className = "atlas-detail__fossils";
+    const fossilSection = el("section", "atlas-detail__fossils");
     fossilSection.dataset.atlasFossils = "";
-    const fossilHeading = document.createElement("h4");
-    fossilHeading.textContent = node.fossils.length === 1
-      ? "Echo Fossil"
-      : "Echo Fossils";
-    const fossilList = document.createElement("ul");
-    fossilList.className = "atlas-detail__fossil-list";
+    const fossilList = el("ul", "atlas-detail__fossil-list");
     for (const fossil of node.fossils) {
       const fossilItem = document.createElement("li");
       fossilItem.dataset.atlasFossil = fossil.fossilId;
-      const stamp = document.createElement("span");
-      stamp.className = "atlas-fossil-stamp";
+      const stamp = el(
+        "span",
+        "atlas-fossil-stamp",
+        fossil.wardenOutcome === "escaped-the-wardens"
+          ? "Trail kept — escaped"
+          : "Trail kept — defeated"
+      );
       stamp.dataset.visualStamp = fossil.visualStampId;
-      stamp.textContent = fossil.wardenOutcome === "escaped-the-wardens"
-        ? "Trail kept — escaped"
-        : "Trail kept — defeated";
-      const fossilNote = document.createElement("p");
-      fossilNote.textContent = fossil.fieldNote;
-      fossilItem.append(stamp, fossilNote);
+      fossilItem.append(stamp, el("p", "", fossil.fieldNote));
       fossilList.append(fossilItem);
     }
-    fossilSection.append(fossilHeading, fossilList);
+    fossilSection.append(
+      el("h4", "", node.fossils.length === 1 ? "Echo Fossil" : "Echo Fossils"),
+      fossilList
+    );
     detail.append(fossilSection);
   }
   if (node.current) {
@@ -584,12 +556,15 @@ function renderDetail(
     });
     detail.append(action);
   } else {
-    const preview = document.createElement("p");
-    preview.className = "atlas-detail__availability";
-    preview.textContent = node.completed
-      ? "Completed landmark. No retained Trail is available."
-      : "Preview only. Continue the current Labyrinth to reach this landmark.";
-    detail.append(preview);
+    detail.append(
+      el(
+        "p",
+        "atlas-detail__availability",
+        node.completed
+          ? "Completed landmark. No retained Trail is available."
+          : "Preview only. Continue the current Labyrinth to reach this landmark."
+      )
+    );
   }
   const workshop = controlButton("Open Workshop");
   workshop.dataset.atlasWorkshop = "";
@@ -604,24 +579,32 @@ function renderDetail(
 }
 
 /**
+ * @template {keyof HTMLElementTagNameMap} K
+ * @param {K} tag
+ * @param {string} [className]
+ * @param {string} [text]
+ * @returns {HTMLElementTagNameMap[K]}
+ */
+function el(tag, className = "", text = undefined) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+/**
  * @param {HTMLDListElement} list
  * @param {string} term
  * @param {string} description
  */
 function appendFact(list, term, description) {
-  const dt = document.createElement("dt");
-  dt.textContent = term;
-  const dd = document.createElement("dd");
-  dd.textContent = description;
-  list.append(dt, dd);
+  list.append(el("dt", "", term), el("dd", "", description));
 }
 
 /** @param {string} label */
 function controlButton(label) {
-  const button = document.createElement("button");
+  const button = el("button", "control-button", label);
   button.type = "button";
-  button.className = "control-button";
-  button.textContent = label;
   return button;
 }
 
