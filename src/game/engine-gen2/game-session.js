@@ -847,6 +847,23 @@ function collectEcho(run) {
 const stepWardens = (run) => ({ ...run, wardens: run.wardens.map((w) => ({ ...w, ...w.next })) });
 
 /**
+ * Rule 6 (ADR 0070): a Warden never steps onto a Windway source. A locked Gate is
+ * free only while the Explorer stands on it (A-49). Planning also excludes uncollected
+ * Echoes; returnToPost permits them per ADR 0076:36 and frozen golden logs.
+ *
+ * @param {GameRun} run
+ * @param {boolean} [post]
+ * @returns {Set<string>}
+ */
+function reservedTiles(run, post) {
+  return new Set([
+    ...(samePosition(run.explorer, run.gate) || (post && run.gate.open) ? [] : [positionKey(run.gate)]),
+    ...run.windways.map((w) => positionKey(w.source)),
+    ...(post ? [] : run.echoes.filter((e) => !e.collected).map(positionKey))
+  ]);
+}
+
+/**
  * Rule 4 (ADR 0072): store the mode and the next tile of each Warden. The
  * engine plans at the end of an action, so the next step only reads the plan.
  * A given bell plans the visible Wardens as Lured (rule 5).
@@ -857,13 +874,8 @@ const stepWardens = (run) => ({ ...run, wardens: run.wardens.map((w) => ({ ...w,
  */
 export function planWardens(run, bell = null) {
   const shortcuts = [...run.echoBridges, ...run.tideDoors];
-  // Rule 6 (ADR 0070): a Warden never steps onto a Windway source. A locked Gate is
-  // free only while the Explorer stands on it (A-49). Reserved tiles also bound every distance (N-27).
-  const reserved = new Set([
-    ...(samePosition(run.explorer, run.gate) ? [] : [positionKey(run.gate)]),
-    ...run.windways.map(({ source }) => positionKey(source)),
-    ...run.echoes.filter((echo) => !echo.collected).map((echo) => positionKey(echo))
-  ]);
+  // Reserved tiles also bound every distance (N-27).
+  const reserved = reservedTiles(run);
   const explorerDistances = distancesFrom(run.labyrinth, run.explorer, shortcuts, reserved);
   const bellDistances = bell ? distancesFrom(run.labyrinth, bell, shortcuts, reserved) : null;
   const visible = new Set([...run.inSight, ...run.pulseVisible]);
@@ -994,9 +1006,15 @@ const lose = (run, explorer, message) => ({ ...run, explorer, challenge: null, s
 function returnToPost(run, id, mark = {}) {
   const warden = /** @type {Warden} */ (run.wardens.find((candidate) => candidate.id === id));
   // Another Warden still steps to its next tile in this action, so that tile counts as taken.
-  const taken = new Set([run.explorer, ...run.wardens.flatMap((other) => (other === warden ? [] : [other, other.next]))].map(positionKey));
-  const key = [...distancesFrom(run.labyrinth, warden.spawn).keys()].find((tile) => !taken.has(tile));
-  const [row, col] = /** @type {string} */ (key).split(",").map(Number);
+  const taken = new Set(run.wardens.flatMap((other) => (other === warden ? [run.explorer] : [other, other.next])).map(positionKey));
+  const reserved = reservedTiles(run, true);
+  const [row, col] = /** @type {string} */ (
+    [...distancesFrom(run.labyrinth, warden.spawn).keys()]
+      .filter((tile) => !taken.has(tile))
+      .sort((a, b) => +reserved.has(a) - +reserved.has(b))[0]
+  )
+    .split(",")
+    .map(Number);
   return {
     ...run,
     wardens: run.wardens.map((candidate) =>

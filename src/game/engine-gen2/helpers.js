@@ -269,8 +269,8 @@ export function tidePhaseOpen(moves, period, offset) {
   return Math.floor((moves + offset) / period) % 2 === 0;
 }
 
-let parSeen = new Int32Array(1 << 20);
-let parQ = new Int32Array(1 << 20);
+let parSeen = new Int32Array(0);
+let parQ = new Int32Array(0);
 let parGen = 0;
 
 /**

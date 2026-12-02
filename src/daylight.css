@@ -1849,16 +1849,8 @@ body[data-run-mode="first-light"] .play-workbench {
   }
 }
 
-@media (max-width: 22rem) {
-  .seed-copy__hint {
-    display: none;
-  }
-
-  .seed-copy strong {
-    max-width: 6.5rem;
-  }
-
-  /* The pad needs its full width here, so the buttons take their own rows. */
+@media (max-width: 26rem) {
+  /* The pad needs its full width here, so the buttons take their own rows without clipping Pulse. */
   .action-rail {
     grid-template-areas: "pad" "pause" "pulse";
     grid-template-columns: minmax(0, 1fr);
@@ -1866,6 +1858,16 @@ body[data-run-mode="first-light"] .play-workbench {
 
   .touch-controls {
     justify-self: center;
+  }
+}
+
+@media (max-width: 22rem) {
+  .seed-copy__hint {
+    display: none;
+  }
+
+  .seed-copy strong {
+    max-width: 6.5rem;
   }
 }
 

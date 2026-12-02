@@ -143,10 +143,15 @@ function describeExit(run, direction) {
   if (run.labyrinth[row][col] !== 1) {
     return null;
   }
-  const windway = run.windways.find(
-    (candidate) =>
-      candidate.source.row === row && candidate.source.col === col
-  );
+  const gen2 = Boolean(/** @type {{ inSight?: string[] }} */ (run).inSight);
+  const windway = run.windways.find((candidate) => {
+    const dir = /** @type {{ direction?: string }} */ (candidate).direction;
+    return (
+      candidate.source.row === row &&
+      candidate.source.col === col &&
+      (!gen2 || !dir || COMPASS_WORDS[dir] === direction.name)
+    );
+  });
   if (!windway) {
     return `${direction.name} open`;
   }

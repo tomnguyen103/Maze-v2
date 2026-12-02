@@ -12,7 +12,7 @@ import {
 import { validateRun } from "../../src/game/engine-gen2/validator.js";
 import { SUCCESSOR_REVISIONS } from "../../src/game/engine-gen2/successor-revisions.js";
 import { successorRulesRow } from "../../src/game/engine-gen2/successor-table.js";
-import { describeListenTargets } from "../../src/game/trail-compass.js";
+import { describeCompassState, describeListenTargets } from "../../src/game/trail-compass.js";
 import { summarizeWardenMode } from "../../src/game/warden-mode.js";
 import { findSoftLock } from "../../scripts/sweep-e4-soft-lock.mjs";
 import { offlineReplayConfigFor } from "../../server/run-replay.js";
@@ -353,5 +353,94 @@ describe("Gen2 engine invariants", () => {
       }
     }
     expect(statesChecked).toBeGreaterThanOrEqual(1000);
+  });
+
+  it("INV-12: Trail Compass describeExit matches gen2 Windway entry direction on non-carry and carry exits", () => {
+    const words = /** @type {const} */ ({ up: "north", right: "east", down: "south", left: "west" });
+    const r0 = createRun("TC-WW-1", offlineReplayConfigFor("trail-scout", 6, "windways-v3"));
+    const seen = new Set([positionKey(r0.explorer)]);
+    const queue = [r0];
+    let nonCarryChecked = 0;
+    let carryChecked = 0;
+
+    for (let qi = 0; qi < queue.length && queue.length <= 200; qi += 1) {
+      const cur = queue[qi];
+      const text = describeCompassState(cur);
+      for (const direction of DIRECTIONS) {
+        const adj = neighborOf(cur, direction);
+        const w = cur.windways.find((ww) => ww.source.row === adj.row && ww.source.col === adj.col);
+        const next = applyAction(cur, { type: "move", direction });
+        const word = words[direction];
+        if (w && w.direction !== direction) {
+          nonCarryChecked += 1;
+          expect(next.event.type).not.toBe("windway-travel");
+          expect(text).toContain(`${word} open`);
+          expect(text).not.toContain(`${word} onto a Windway`);
+        } else if (w && w.direction === direction) {
+          carryChecked += 1;
+          if (next.status === "active") {
+            expect(next.event.type).toBe("windway-travel");
+          }
+          expect(text).toContain(`${word} onto a Windway`);
+        }
+      }
+      for (const direction of DIRECTIONS) {
+        let nxt = applyAction(cur, { type: "move", direction });
+        if (nxt.status === "challenge") {
+          nxt = applyAction(nxt, { type: "provide-question", question: QUESTION });
+          nxt = applyAction(nxt, { type: "answer-question", answerId: "a" });
+        }
+        if (nxt.status !== "active") continue;
+        const k = positionKey(nxt.explorer);
+        if (!seen.has(k)) {
+          seen.add(k);
+          queue.push(nxt);
+        }
+      }
+    }
+
+    expect(nonCarryChecked).toBeGreaterThan(0);
+    expect(carryChecked).toBeGreaterThan(0);
+  });
+
+  it("INV-15: returnToPost never places a defeated Warden onto a Windway source or locked unshared Gate", () => {
+    /** @type {Array<[string, number, string, number, number]>} */
+    const runs = [
+      ["R2P-LIVE-380", 8, "windways-v3", 381, 120],
+      ["R2P-GATE-1", 17, "warden-bells-v2", 4242, 120]
+    ];
+    let totalDefeated = 0;
+
+    for (const [seed, num, revision, rngSeed, maxSteps] of runs) {
+      let run = createRun(seed, offlineReplayConfigFor("maze-master", num, revision));
+      const rand = mulberry32(rngSeed);
+      for (let step = 0; step < maxSteps && (run.status === "active" || run.status === "challenge"); step += 1) {
+        const prevDefeated = run.wardensDefeated;
+        run = applyAction(
+          run,
+          run.status === "challenge"
+            ? !run.challenge?.question
+              ? { type: "provide-question", question: QUESTION }
+              : { type: "answer-question", answerId: "a" }
+            : { type: "move", direction: DIRECTIONS[Math.floor(rand() * 4)] }
+        );
+        if (run.wardensDefeated > prevDefeated) totalDefeated += 1;
+        if (run.status === "active") {
+          const windwaySources = new Set(run.windways.map((w) => positionKey(w.source)));
+          const gateKey = positionKey(run.gate);
+          const explorerOnGate = positionKey(run.explorer) === gateKey;
+          for (const warden of run.wardens) {
+            const wKey = positionKey(warden);
+            expect(windwaySources.has(wKey)).toBe(false);
+            // ADR 0076:36 permits uncollected Echoes on returnToPost (locked by frozen golden logs); locked Gate without Explorer stays excluded.
+            if (!run.gate.open && !explorerOnGate) {
+              expect(wKey).not.toBe(gateKey);
+            }
+          }
+        }
+      }
+    }
+
+    expect(totalDefeated).toBeGreaterThan(0);
   });
 });
