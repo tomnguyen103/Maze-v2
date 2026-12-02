@@ -54,7 +54,7 @@ afterEach(() => {
   document.head.innerHTML = "";
   document.body.innerHTML = "";
   delete document.documentElement.dataset.theme;
-  shellState.run = null;
+  shellState.run = /** @type {any} */ (null);
   shellState.runRecords = [];
   shellState.questProgress = /** @type {any} */ (null);
   shellState.pendingRunReplay = null;
