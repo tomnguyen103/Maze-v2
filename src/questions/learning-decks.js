@@ -12,6 +12,8 @@ import {
 } from "./quest-levels.js";
 import { reviewedContentDigest } from "./reviewed-content-hash.js";
 import {
+  collectFocusedQuestions as collectFocusedQuestionsFrom,
+  createFocusedCapstone,
   createReviewedQuestionRevisionId,
   reviewedQuestionPresentationDigest
 } from "./reviewed-question-revision.js";
@@ -185,61 +187,15 @@ function collectFocusedQuestions(
   startOrdinal = 0,
   usedPresentationDigests = new Set()
 ) {
-  /** @type {WardenQuestion[]} */
-  const questions = [];
-  let questionOrdinal = startOrdinal;
-  const searchLimit = startOrdinal + count * 16 + 64;
-  while (questions.length < count && questionOrdinal < searchLimit) {
-    const question = getBundledQuestion({
-      levelId,
-      seed: "PUBLISHED-LEARNING-DECK",
-      wardenId: 0,
-      labyrinthNumber,
-      questionOrdinal
-    });
-    const presentationDigest =
-      reviewedQuestionPresentationDigest(question);
-    if (
-      focusedObjectiveIds.includes(question.learningObjectiveId) &&
-      !usedPresentationDigests.has(presentationDigest)
-    ) {
-      questions.push(question);
-      usedPresentationDigests.add(presentationDigest);
-    }
-    questionOrdinal += 1;
-  }
-  if (questions.length !== count) {
-    throw new Error(
-      `Learning Deck focus is missing reviewed content for ${levelId}.`
-    );
-  }
-  return questions;
-}
-
-/**
- * @param {WardenQuestion} source
- * @param {string} capstoneId
- */
-function createFocusedCapstone(source, capstoneId) {
-  const content = normalizeQuestion({
-    id: capstoneId,
-    prompt: source.prompt,
-    choices: source.choices,
-    answerId: source.answerId,
-    hint: source.hint,
-    explanation: source.explanation,
-    difficultyBand: source.difficultyBand,
-    difficultyRank: source.difficultyRank,
-    topicId: source.topicId,
-    learningObjectiveId: source.learningObjectiveId
-  });
-  return normalizeQuestion({
-    ...content,
-    reviewedRevisionId: createReviewedQuestionRevisionId(
-      content,
-      "learning-deck"
-    )
-  });
+  return collectFocusedQuestionsFrom(
+    getBundledQuestion,
+    levelId,
+    labyrinthNumber,
+    focusedObjectiveIds,
+    count,
+    startOrdinal,
+    usedPresentationDigests
+  );
 }
 
 /** @param {Omit<LearningDeckRevision, "revisionId">} revision */

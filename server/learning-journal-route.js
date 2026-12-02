@@ -2,7 +2,11 @@ import {
   createLanternJournal,
   normalizeLanternJournal
 } from "../src/learning/lantern-journal.js";
-import { setRetryAfter } from "./http-retry.js";
+import {
+  methodNotAllowed,
+  readJsonBody,
+  sendJson
+} from "./http-retry.js";
 import { URL } from "node:url";
 import { safeErrorName } from "./safe-error-log.js";
 import {
@@ -69,7 +73,12 @@ export function createLearningJournalHandler({
         return;
       }
       if (request.method === "PUT") {
-        const raw = await readJsonBody(request);
+        const raw = await readJsonBody(request, {
+          maxBytes: MAX_BODY_BYTES,
+          tooLargeMessage: "Journal request is too large.",
+          invalidJsonMessage: "Journal request must be valid JSON.",
+          ErrorClass: JournalInputError
+        });
         const input = normalizeInput(raw);
         if (!input) {
           sendJson(response, 400, {
@@ -119,10 +128,11 @@ export function createLearningJournalHandler({
         sendJson(response, 200, state);
         return;
       }
-      response.setHeader("allow", "GET, PUT, DELETE");
-      sendJson(response, 405, {
-        error: "Use GET, PUT, or DELETE for the Lantern Journal."
-      });
+      methodNotAllowed(
+        response,
+        "GET, PUT, DELETE",
+        "Use GET, PUT, or DELETE for the Lantern Journal."
+      );
     } catch (error) {
       if (error instanceof JournalInputError) {
         sendJson(response, 400, { error: error.message });
@@ -208,35 +218,6 @@ function normalizeState(value) {
         ? Number(state.clearGeneration)
         : 0
   };
-}
-
-/** @param {import("node:http").IncomingMessage} request */
-async function readJsonBody(request) {
-  /** @type {Buffer[]} */
-  const chunks = [];
-  let bodyBytes = 0;
-  for await (const chunk of request) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    bodyBytes += buffer.length;
-    if (bodyBytes > MAX_BODY_BYTES) {
-      throw new JournalInputError("Journal request is too large.");
-    }
-    chunks.push(buffer);
-  }
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  } catch {
-    throw new JournalInputError("Journal request must be valid JSON.");
-  }
-}
-
-/** @param {import("node:http").ServerResponse} response @param {number} status @param {unknown} body */
-function sendJson(response, status, body) {
-  response.statusCode = status;
-  setRetryAfter(response, status);
-  response.setHeader("content-type", "application/json; charset=utf-8");
-  response.setHeader("cache-control", "no-store");
-  response.end(JSON.stringify(body));
 }
 
 class JournalInputError extends Error {}

@@ -11,7 +11,10 @@
 // Usage: node scripts/prune-webhook-inbox.mjs [--older-than-days 30]
 
 import { Pool } from "pg";
-import { normalizeDatabaseConnectionString } from "../server/database.js";
+import {
+  createQueryAdapter,
+  normalizeDatabaseConnectionString
+} from "../server/database.js";
 import { createWebhookInboxStore } from "../server/webhook-inbox.js";
 
 const DAYS_ARGUMENT = process.argv.indexOf("--older-than-days");
@@ -45,18 +48,7 @@ try {
     connectionTimeoutMillis: 10000,
     query_timeout: 60000
   });
-  const store = createWebhookInboxStore({
-    /**
-     * @param {string} sql
-     * @param {unknown[]} [values]
-     */
-    async query(sql, values) {
-      const result = await /** @type {Pool} */ (pool).query(sql, values);
-      return {
-        rows: /** @type {Record<string, unknown>[]} */ (result.rows)
-      };
-    }
-  });
+  const store = createWebhookInboxStore(createQueryAdapter(pool));
   const pruned = await store.prune({
     olderThanMs: days * 24 * 60 * 60 * 1000
   });

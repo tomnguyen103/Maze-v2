@@ -1,5 +1,4 @@
 import {
-  createPrivateKey,
   createPublicKey,
   sign as signBytes,
   verify as verifyBytes
@@ -28,17 +27,6 @@ import {
  */
 
 const SIGNATURE_ENCODING = "ieee-p1363";
-
-/**
- * Turns the configured PKCS#8 PEM into the key object the signer takes. Kept
- * at this edge so the signer itself never has to decide whether it was handed
- * a key or a string that looks like one.
- *
- * @param {string} pem
- */
-export function offlineSigningKeyFrom(pem) {
-  return createPrivateKey(pem);
-}
 
 /**
  * @param {import("node:crypto").KeyObject} publicKey

@@ -1,4 +1,5 @@
 import { ACTIVE_RUN_RECOVERY_KEY, scrubActiveRunRecovery } from "./local-recovery-scrub.js";
+import { resolveStorage } from "./storage-safe.js";
 
 /**
  * Shared-device cleanup for offline state, per ADR 0034.
@@ -64,18 +65,6 @@ function suffixedPracticeKeys(storage) {
     return [];
   }
   return keys.filter((key) => key.startsWith(OFFLINE_PRACTICE_PIN_PREFIX));
-}
-
-/** @param {StorageLike | undefined | null} [storage] */
-function resolveStorage(storage) {
-  if (storage !== undefined) {
-    return storage;
-  }
-  try {
-    return globalThis.localStorage;
-  } catch {
-    return null;
-  }
 }
 
 /**

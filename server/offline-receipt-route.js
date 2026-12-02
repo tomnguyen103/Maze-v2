@@ -14,9 +14,14 @@ import {
 } from "./run-access-route.js";
 import { answerDeletedUser } from "./deleted-user-guard.js";
 import { questIdentityMatches } from "../shared/quest-identity.js";
-import { setRetryAfter } from "./http-retry.js";
+import {
+  createUnavailableHandler,
+  methodNotAllowed,
+  readJsonBody,
+  sendJson
+} from "./http-retry.js";
 import { UNMETERED } from "./rate-limit-config.js";
-import { sendRateLimited } from "./rate-limit-request.js";
+import { enforceRateLimit } from "./rate-limit-request.js";
 
 export const OFFLINE_RECEIPT_PATH = "/api/offline/receipt";
 export const OFFLINE_RECEIPT_PATHS = new Set([OFFLINE_RECEIPT_PATH]);
@@ -47,34 +52,12 @@ const MAX_BODY_BYTES = 8 * 1024;
 /** @typedef {OfflineReceiptFields & { classroomId: string | null, questId: string }} OfflineReceiptAdmission */
 
 /** @param {import("node:http").ServerResponse} response */
-function noStore(response) {
-  response.setHeader("cache-control", "no-store");
-}
-
-/** @param {import("node:http").ServerResponse} response @param {number} status @param {unknown} body */
-function sendJson(response, status, body) {
-  response.statusCode = status;
-  setRetryAfter(response, status);
-  response.setHeader("content-type", "application/json; charset=utf-8");
-  noStore(response);
-  response.end(JSON.stringify(body));
-}
-
 /** @param {import("node:http").IncomingMessage} request */
 async function readReceiptRequest(request) {
-  let body = "";
-  for await (const chunk of request) {
-    body += chunk;
-    if (Buffer.byteLength(body) > MAX_BODY_BYTES) {
-      throw new RunAccessInputError("Request body is too large.");
-    }
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(body);
-  } catch {
-    throw new RunAccessInputError("Request body must be valid JSON.");
-  }
+  const parsed = await readJsonBody(request, {
+    maxBytes: MAX_BODY_BYTES,
+    ErrorClass: RunAccessInputError
+  });
   const input =
     parsed && typeof parsed === "object"
       ? /** @type {Record<string, unknown>} */ (parsed)
@@ -207,8 +190,7 @@ export function createOfflineReceiptHandler({
     }
     try {
       if (request.method !== "POST") {
-        response.setHeader("allow", "POST");
-        sendJson(response, 405, { error: "Use POST for Offline Continuity." });
+        methodNotAllowed(response, "POST", "Use POST for Offline Continuity.");
         return;
       }
       // Identity and the limiter come first, so an anonymous or throttled
@@ -224,13 +206,16 @@ export function createOfflineReceiptHandler({
         });
         return;
       }
-      const decision = await rateLimit("offline.receipt", request, userId);
-      if (!decision.allowed) {
-        sendRateLimited(
+      if (
+        !(await enforceRateLimit(
+          rateLimit,
+          "offline.receipt",
+          request,
+          userId,
           response,
-          decision,
           "Too many Offline Continuity requests. Try again shortly."
-        );
+        ))
+      ) {
         return;
       }
       const input = await readReceiptRequest(request);
@@ -386,26 +371,9 @@ export function createOfflineReceiptHandler({
   };
 }
 
-
 /** @param {string} [message] */
 export function createUnavailableOfflineReceiptHandler(
   message = "Offline Continuity is not configured."
 ) {
-  /**
-   * @param {import("node:http").IncomingMessage} request
-   * @param {import("node:http").ServerResponse} response
-   * @param {(() => void) | undefined} [next]
-   */
-  return async function unavailableOfflineReceiptHandler(
-    request,
-    response,
-    next = undefined
-  ) {
-    const pathname = new URL(request.url ?? "", "http://local").pathname;
-    if (!OFFLINE_RECEIPT_PATHS.has(pathname)) {
-      next?.();
-      return;
-    }
-    sendJson(response, 503, { error: message });
-  };
+  return createUnavailableHandler(OFFLINE_RECEIPT_PATHS, message);
 }

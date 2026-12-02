@@ -4,7 +4,7 @@ import {
 } from "./rate-limit-config.js";
 import { safeErrorName } from "./safe-error-log.js";
 
-export { RATE_LIMIT_BUDGETS, UNMETERED };
+export { RATE_LIMIT_BUDGETS };
 
 /** @typedef {import("./rate-limit-config.js").RateLimitBudget} RateLimitBudget */
 

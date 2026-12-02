@@ -11,7 +11,10 @@
 // Usage: node scripts/list-dead-webhooks.mjs [--limit 100]
 
 import { Pool } from "pg";
-import { normalizeDatabaseConnectionString } from "../server/database.js";
+import {
+  createQueryAdapter,
+  normalizeDatabaseConnectionString
+} from "../server/database.js";
 import { createWebhookInboxStore } from "../server/webhook-inbox.js";
 
 const LIMIT_ARGUMENT = process.argv.indexOf("--limit");
@@ -42,18 +45,7 @@ try {
     connectionTimeoutMillis: 10000,
     query_timeout: 60000
   });
-  const store = createWebhookInboxStore({
-    /**
-     * @param {string} sql
-     * @param {unknown[]} [values]
-     */
-    async query(sql, values) {
-      const result = await /** @type {Pool} */ (pool).query(sql, values);
-      return {
-        rows: /** @type {Record<string, unknown>[]} */ (result.rows)
-      };
-    }
-  });
+  const store = createWebhookInboxStore(createQueryAdapter(pool));
   const dead = await store.listDead({ limit });
   if (dead.length === 0) {
     console.log("PASS no dead webhook deliveries.");

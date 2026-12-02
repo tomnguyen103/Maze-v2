@@ -3,7 +3,11 @@ import { URL } from "node:url";
 import { safeErrorName } from "./safe-error-log.js";
 import { SYSTEM_ACTORS } from "./audit.js";
 import { verifiedEmailDomain } from "./classroom-domain.js";
-import { setRetryAfter } from "./http-retry.js";
+import {
+  methodNotAllowed,
+  readRawBody,
+  sendJson
+} from "./http-retry.js";
 
 export const CLERK_WEBHOOK_PATH = "/api/clerk-webhook";
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -61,13 +65,19 @@ export function createClerkWebhookHandler({
       return;
     }
     if (request.method !== "POST") {
-      response.setHeader("allow", "POST");
-      sendJson(response, 405, { error: "Use POST for Clerk webhooks." });
+      methodNotAllowed(response, "POST", "Use POST for Clerk webhooks.");
       return;
     }
     let event;
     try {
-      event = await verify(request, await readRawBody(request));
+      event = await verify(
+        request,
+        await readRawBody(request, {
+          maxBytes: MAX_BODY_BYTES,
+          tooLargeMessage: "Clerk webhook body is too large.",
+          ErrorClass: Error
+        })
+      );
     } catch (error) {
       if (error instanceof WebhookConfigurationError) {
         sendJson(response, 503, {
@@ -272,31 +282,3 @@ function deliveryIdFrom(request) {
 }
 
 class WebhookConfigurationError extends Error {}
-
-/** @param {import("node:http").IncomingMessage} request */
-async function readRawBody(request) {
-  const chunks = [];
-  let bytes = 0;
-  for await (const chunk of request) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    bytes += buffer.byteLength;
-    if (bytes > MAX_BODY_BYTES) {
-      throw new Error("Clerk webhook body is too large.");
-    }
-    chunks.push(buffer);
-  }
-  return Buffer.concat(chunks);
-}
-
-/**
- * @param {import("node:http").ServerResponse} response
- * @param {number} status
- * @param {unknown} body
- */
-function sendJson(response, status, body) {
-  response.statusCode = status;
-  setRetryAfter(response, status);
-  response.setHeader("content-type", "application/json; charset=utf-8");
-  response.setHeader("cache-control", "no-store");
-  response.end(JSON.stringify(body));
-}

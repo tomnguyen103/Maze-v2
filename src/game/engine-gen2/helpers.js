@@ -114,20 +114,19 @@ export function normalizeSeed(seed) {
 }
 
 /**
- * @param {(EchoBridge | TideDoor)[]} shortcuts
+ * @param {(EchoBridge | TideDoor | Shortcut)[]} shortcuts
  * @param {Position} position
  * @param {Position} wall
+ * @param {number} [mask]
+ * @param {boolean} [open]
  */
-export function openShortcutAcrossWall(shortcuts, position, wall) {
+export function openShortcutAcrossWall(shortcuts, position, wall, mask, open) {
   for (const shortcut of shortcuts) {
-    if (!shortcut.open) {
+    const sc = /** @type {any} */ (shortcut);
+    if (!(mask === undefined ? sc.open : sc.echoIndex >= 0 ? (mask >> sc.echoIndex) & 1 : open)) {
       continue;
     }
-    const midpoint = {
-      row: (shortcut.from.row + shortcut.to.row) / 2,
-      col: (shortcut.from.col + shortcut.to.col) / 2
-    };
-    if (!samePosition(midpoint, wall)) {
+    if (sc.from.row + sc.to.row !== wall.row * 2 || sc.from.col + sc.to.col !== wall.col * 2) {
       continue;
     }
     if (samePosition(shortcut.from, position)) {
@@ -149,15 +148,10 @@ export function openShortcutAcrossWall(shortcuts, position, wall) {
  * @param {Pick<GameRun, "labyrinth" | "explorer" | "gate" | "echoes" | "windways">} run
  */
 export function explorerCanBeTrapped(run) {
-  if (run.windways.length === 0) return false;
-  const objectives = [
-    run.gate,
-    ...run.echoes.filter((echo) => !echo.collected)
-  ];
-  return !everyReachableTileReachesObjectives(
+  return run.windways.length > 0 && !everyReachableTileReachesObjectives(
     run.labyrinth,
     run.explorer,
-    objectives,
+    [run.gate, ...run.echoes.filter((e) => !e.collected)],
     run.windways,
     []
   );
@@ -185,22 +179,6 @@ export function everyReachableTileReachesObjectives(
   windways,
   shortcuts
 ) {
-  const destinationsBySource = new Map(
-    windways.map(({ source, destination, direction }) => [
-      `${positionKey(source)}:${direction}`,
-      destination
-    ])
-  );
-  /** @type {Map<string, Position>} */
-  const crossings = new Map();
-  for (const { from, to } of shortcuts) {
-    const wall = positionKey({
-      row: (from.row + to.row) / 2,
-      col: (from.col + to.col) / 2
-    });
-    crossings.set(`${positionKey(from)}>${wall}`, to);
-    crossings.set(`${positionKey(to)}>${wall}`, from);
-  }
   /**
    * @param {Position} position
    * @param {{ name: string, row: number, col: number }} direction
@@ -213,7 +191,7 @@ export function everyReachableTileReachesObjectives(
       col: position.col + direction.col
     };
     const crossing = withShortcuts
-      ? crossings.get(`${positionKey(position)}>${positionKey(target)}`)
+      ? openShortcutAcrossWall(shortcuts, position, target, ~0, true)?.destination
       : undefined;
     if (crossing) {
       return crossing;
@@ -221,7 +199,7 @@ export function everyReachableTileReachesObjectives(
     if (!isPassage(labyrinth, target)) {
       return undefined;
     }
-    const destination = destinationsBySource.get(`${positionKey(target)}:${direction.name}`);
+    const destination = windways.find((w) => w.direction === direction.name && samePosition(w.source, target))?.destination;
     if (!destination) {
       return target;
     }
@@ -291,6 +269,10 @@ export function tidePhaseOpen(moves, period, offset) {
   return Math.floor((moves + offset) / period) % 2 === 0;
 }
 
+let parSeen = new Int32Array(1 << 20);
+let parQ = new Int32Array(1 << 20);
+let parGen = 0;
+
 /**
  * Par (rule 11): the fewest Moves that collect each Echo from `mask` and reach the Gate.
  *
@@ -298,31 +280,73 @@ export function tidePhaseOpen(moves, period, offset) {
  * @param {number} mask
  */
 export function findPar(run, mask) {
-  const { labyrinth, echoes, gate, windways, echoBridges, tideDoors } = run;
-  const tidePeriod = /** @type {number} */ (run.tidePeriod);
-  const tideOffset = /** @type {number} */ (run.tideOffset);
-  const seen = new Set();
-  const queue = [{ row: 1, col: 1, mask, moves: 0 }];
-  // Without Tide Doors the phase term is NaN for every state, so it never splits a key.
-  for (const s of queue) {
-    if (s.mask + 1 >> echoes.length && samePosition(s, gate)) return s.moves;
-    const key = `${s.row},${s.col},${s.mask},${s.moves % (2 * tidePeriod)}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const open = tidePhaseOpen(s.moves, tidePeriod, tideOffset);
-    const shortcuts = /** @type {any} */ ([
-      ...echoBridges.map((bridge) => ({ ...bridge, open: s.mask >> bridge.echoIndex & 1 })),
-      ...tideDoors.map((door) => ({ ...door, open }))
-    ]);
-    for (const { row, col, name } of DIRECTIONS) {
-      const target = { row: s.row + row, col: s.col + col };
-      const shortcut = openShortcutAcrossWall(shortcuts, s, target);
-      if (!shortcut && !isPassage(labyrinth, target)) continue;
-      const next = shortcut?.destination ??
-        windways.find((w) => w.direction === name && samePosition(w.source, target))?.destination ?? target;
-      const echo = echoes.findIndex((e) => samePosition(e, next));
-      queue.push({ ...next, mask: s.mask | (echo < 0 ? 0 : 1 << echo), moves: s.moves + 1 });
+  const { labyrinth, echoes, gate, windways, echoBridges, tideDoors, tidePeriod, tideOffset } = run;
+  const cols = labyrinth[0]?.length || 0;
+  const area = labyrinth.length * cols;
+  if (labyrinth[gate.row]?.[gate.col] === undefined) return Infinity;
+  const ec = echoes.length;
+  const em = (1 << ec) - 1;
+  const gi = gate.row * cols + gate.col;
+  const ea = new Int32Array(area);
+  for (let i = 0; i < ec; i += 1) {
+    const e = echoes[i];
+    const ei = e.row * cols + e.col;
+    if (labyrinth[e.row]?.[e.col] === undefined || ea[ei]) {
+      if (!(mask & (1 << i))) return Infinity;
+    } else ea[ei] = 1 << i;
+  }
+  const tp = /** @type {number} */ (tidePeriod);
+  const to = /** @type {number} */ (tideOffset);
+  const np = tideDoors.length && tp > 0 && tp < 1e9 ? 2 * tp : 1;
+  const tot = (area << ec) * np;
+  if (tot > parSeen.length) {
+    parSeen = new Int32Array(tot);
+    parQ = new Int32Array(tot);
+  }
+  const gen = ++parGen;
+  /** @type {(EchoBridge | TideDoor)[]} */
+  const scs = [...echoBridges, ...tideDoors];
+  parSeen[(parQ[0] = ((cols + 1) << ec) | (mask & em)) * np] = gen;
+  let head = 0;
+  let tail = 1;
+  let moves = 0;
+  let levelEnd = 1;
+  while (head < tail) {
+    const open = np > 1 && tidePhaseOpen(moves, tp, to);
+    const nextPhase = (moves + 1) % np;
+    while (head < levelEnd) {
+      const im = parQ[head++];
+      const idx = im >>> ec;
+      const m = im & em;
+      if (idx === gi && m === em) return moves;
+      const r = (idx / cols) | 0;
+      const c = idx - r * cols;
+      for (const d of DIRECTIONS) {
+        const nr = r + d.row;
+        const nc = c + d.col;
+        /** @type {number} */
+        let ni;
+        if (labyrinth[nr]?.[nc] !== 1) {
+          const sc = scs.length ? openShortcutAcrossWall(scs, { row: r, col: c }, { row: nr, col: nc }, m, open) : undefined;
+          if (!sc) continue;
+          ni = sc.destination.row * cols + sc.destination.col;
+        } else {
+          const w = windways.find((x) => x.direction === d.name && x.source.row === nr && x.source.col === nc);
+          if (w) {
+            if (!isPassage(labyrinth, w.destination)) continue;
+            ni = w.destination.row * cols + w.destination.col;
+          } else ni = nr * cols + nc;
+        }
+        const nim = (ni << ec) | m | ea[ni];
+        const ns = nim * np + nextPhase;
+        if (parSeen[ns] !== gen) {
+          parSeen[ns] = gen;
+          parQ[tail++] = nim;
+        }
+      }
     }
+    moves += 1;
+    levelEnd = tail;
   }
   return Infinity;
 }
@@ -338,16 +362,14 @@ export function findPar(run, mask) {
 export function distancesFrom(labyrinth, start, shortcuts = [], reserved = new Set()) {
   const distances = new Map([[positionKey(start), 0]]);
   const queue = [start];
-
+  const d = [0];
   for (let index = 0; index < queue.length; index += 1) {
-    const current = queue[index];
-    const distance = distances.get(positionKey(current)) ?? 0;
-    for (const neighbor of passageNeighbors(labyrinth, current, shortcuts)) {
+    const distance = d[index] + 1;
+    for (const neighbor of passageNeighbors(labyrinth, queue[index], shortcuts)) {
       const key = positionKey(neighbor);
-      if (distances.has(key) || reserved.has(key)) {
-        continue;
-      }
-      distances.set(key, distance + 1);
+      if (distances.has(key) || reserved.has(key)) continue;
+      distances.set(key, distance);
+      d.push(distance);
       queue.push(neighbor);
     }
   }
@@ -360,22 +382,17 @@ export function distancesFrom(labyrinth, start, shortcuts = [], reserved = new S
  * @param {(EchoBridge | TideDoor)[]} [shortcuts]
  */
 export function passageNeighbors(labyrinth, position, shortcuts = []) {
-  const direct = DIRECTIONS.map((direction) => ({
-    row: position.row + direction.row,
-    col: position.col + direction.col
-  })).filter((candidate) => isPassage(labyrinth, candidate));
-  const shortcutNeighbors = shortcuts
-    .filter((shortcut) => shortcut.open)
-    .flatMap((shortcut) => {
-      if (samePosition(shortcut.from, position)) {
-        return [{ ...shortcut.to }];
-      }
-      if (samePosition(shortcut.to, position)) {
-        return [{ ...shortcut.from }];
-      }
-      return [];
-    });
-  return [...direct, ...shortcutNeighbors];
+  const out = [];
+  for (const d of DIRECTIONS) {
+    const p = { row: position.row + d.row, col: position.col + d.col };
+    if (isPassage(labyrinth, p)) out.push(p);
+  }
+  for (const sc of shortcuts) {
+    if (!sc.open) continue;
+    if (samePosition(sc.from, position)) out.push({ ...sc.to });
+    else if (samePosition(sc.to, position)) out.push({ ...sc.from });
+  }
+  return out;
 }
 
 /**
@@ -402,24 +419,14 @@ export const escapeScore = (vitality, moves, par) => Math.max(500, 1000 + 100 * 
  */
 export function countsMatch(run) {
   const { echoes, rules, config } = run;
-  const { windways, tideDoors, signalBells } = rules.twistCounts;
-  const expected = {
-    echoes: config.echoCount,
-    wardens: config.wardenCount,
-    gateWardens: config.gateWarden && holdsQuestions(run) ? 1 : 0,
-    windways: rules.twist === "windways" ? windways : 0,
-    echoBridges: rules.twist === "echo-bridges" ? config.echoCount : 0,
-    tideDoors: rules.twist === "tide-doors" ? tideDoors : 0,
-    signalBells: rules.twist === "warden-bells" ? signalBells : 0
-  };
-  const actual = {
-    echoes: echoes.length,
-    wardens: run.wardens.length,
-    gateWardens: run.gateWarden ? 1 : 0,
-    windways: run.windways.length,
-    echoBridges: run.echoBridges.length,
-    tideDoors: run.tideDoors.length,
-    signalBells: run.signalBells.length
-  };
-    return Object.keys(expected).every((name) => expected[/** @type {keyof typeof expected} */ (name)] === actual[/** @type {keyof typeof actual} */ (name)]);
+  const { twist, twistCounts: c } = rules;
+  return (
+    echoes.length === config.echoCount &&
+    run.wardens.length === config.wardenCount &&
+    !run.gateWarden === !(config.gateWarden && holdsQuestions(run)) &&
+    run.windways.length === (twist === "windways" ? c.windways : 0) &&
+    run.echoBridges.length === (twist === "echo-bridges" ? config.echoCount : 0) &&
+    run.tideDoors.length === (twist === "tide-doors" ? c.tideDoors : 0) &&
+    run.signalBells.length === (twist === "warden-bells" ? c.signalBells : 0)
+  );
 }

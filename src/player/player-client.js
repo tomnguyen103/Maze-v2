@@ -86,40 +86,44 @@ export function createPlayerApiClient({
     }
   }
 
+  /**
+   * @param {string} method
+   * @param {string} path
+   * @param {unknown} [body]
+   * @param {boolean} [authenticated]
+   * @param {boolean} [classroomScoped]
+   */
+  const send = (method, path, body, authenticated = true, classroomScoped = false) =>
+    request(
+      path,
+      {
+        method,
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {})
+      },
+      authenticated,
+      classroomScoped
+    );
+  const enc = encodeURIComponent;
+  /** @param {string} classroomId @param {string} [suffix] @param {string | null} [expeditionId] */
+  const classroomPath = (classroomId, suffix = "", expeditionId = null) =>
+    `/api/classrooms/${enc(classroomId)}${expeditionId ? `/expeditions/${enc(expeditionId)}` : ""}${suffix}`;
+
   return {
-    async listClassrooms() {
-      return request("/api/classrooms");
-    },
+    listClassrooms: () => request("/api/classrooms"),
     /** @param {string} name */
-    async createClassroom(name) {
-      return request("/api/classrooms", {
-        method: "POST",
-        body: JSON.stringify({ name })
-      });
-    },
+    createClassroom: (name) => send("POST", "/api/classrooms", { name }),
     /** @param {string} classroomId */
-    async getClassroomProgress(classroomId) {
-      return request(
-        `/api/classrooms/${encodeURIComponent(classroomId)}/progress`
-      );
-    },
+    getClassroomProgress: (classroomId) =>
+      request(classroomPath(classroomId, "/progress")),
     /** @param {string} classroomId */
     async getClassroomDomain(classroomId) {
-      const payload = await request(
-        `/api/classrooms/${encodeURIComponent(classroomId)}/domain`
-      );
-      return classroomDomainFrom(payload);
+      return classroomDomainFrom(await request(classroomPath(classroomId, "/domain")));
     },
     /** @param {string} classroomId @param {string} domain */
     async registerClassroomDomain(classroomId, domain) {
-      const payload = await request(
-        `/api/classrooms/${encodeURIComponent(classroomId)}/domain`,
-        {
-          method: "PUT",
-          body: JSON.stringify({ domain })
-        }
+      const registered = classroomDomainFrom(
+        await send("PUT", classroomPath(classroomId, "/domain"), { domain })
       );
-      const registered = classroomDomainFrom(payload);
       if (!registered.domain) {
         throw new PlayerApiError(
           "Classroom service returned an invalid domain.",
@@ -129,21 +133,11 @@ export function createPlayerApiClient({
       return { domain: registered.domain };
     },
     /** @param {string} classroomId @param {string} email */
-    async inviteClassroomStudent(classroomId, email) {
-      return request(
-        `/api/classrooms/${encodeURIComponent(classroomId)}/invitations`,
-        {
-          method: "POST",
-          body: JSON.stringify({ email })
-        }
-      );
-    },
+    inviteClassroomStudent: (classroomId, email) =>
+      send("POST", classroomPath(classroomId, "/invitations"), { email }),
     /** @param {string} classroomId */
-    async listClassExpeditions(classroomId) {
-      return request(
-        `/api/classrooms/${encodeURIComponent(classroomId)}/expeditions`
-      );
-    },
+    listClassExpeditions: (classroomId) =>
+      request(classroomPath(classroomId, "/expeditions")),
     /**
      * @param {string} classroomId
      * @param {{
@@ -154,31 +148,15 @@ export function createPlayerApiClient({
      *   completionDate?: string | null
      * }} input
      */
-    async createClassExpedition(classroomId, input) {
-      return request(
-        `/api/classrooms/${encodeURIComponent(classroomId)}/expeditions`,
-        {
-          method: "POST",
-          body: JSON.stringify(input)
-        }
-      );
-    },
+    createClassExpedition: (classroomId, input) =>
+      send("POST", classroomPath(classroomId, "/expeditions"), input),
     /**
      * @param {string} classroomId
      * @param {string} expeditionId
      * @param {{ runId: string, labyrinthNumber: number }} input
      */
-    async issueClassRunGrant(classroomId, expeditionId, input) {
-      return request(
-        `/api/classrooms/${encodeURIComponent(
-          classroomId
-        )}/expeditions/${encodeURIComponent(expeditionId)}/grants`,
-        {
-          method: "POST",
-          body: JSON.stringify(input)
-        }
-      );
-    },
+    issueClassRunGrant: (classroomId, expeditionId, input) =>
+      send("POST", classroomPath(classroomId, "/grants", expeditionId), input),
     /**
      * @param {string} classroomId
      * @param {string} expeditionId
@@ -188,309 +166,114 @@ export function createPlayerApiClient({
      *   outcome: "escaped" | "defeated"
      * }} input
      */
-    async recordClassRunOutcome(classroomId, expeditionId, input) {
-      return request(
-        `/api/classrooms/${encodeURIComponent(
-          classroomId
-        )}/expeditions/${encodeURIComponent(expeditionId)}/grants/outcome`,
-        {
-          method: "POST",
-          body: JSON.stringify(input)
-        }
-      );
-    },
+    recordClassRunOutcome: (classroomId, expeditionId, input) =>
+      send("POST", classroomPath(classroomId, "/grants/outcome", expeditionId), input),
     /** @param {string} classroomId @param {string} expeditionId */
-    async listClassExpeditionGrants(classroomId, expeditionId) {
-      return request(
-        `/api/classrooms/${encodeURIComponent(
-          classroomId
-        )}/expeditions/${encodeURIComponent(expeditionId)}/grants`
-      );
-    },
+    listClassExpeditionGrants: (classroomId, expeditionId) =>
+      request(classroomPath(classroomId, "/grants", expeditionId)),
     /** @param {string} classroomId @param {string} expeditionId */
-    async getClassExpeditionProgress(classroomId, expeditionId) {
-      return request(
-        `/api/classrooms/${encodeURIComponent(
-          classroomId
-        )}/expeditions/${encodeURIComponent(expeditionId)}/progress`
-      );
-    },
+    getClassExpeditionProgress: (classroomId, expeditionId) =>
+      request(classroomPath(classroomId, "/progress", expeditionId)),
     /** @param {string} classroomId @param {string} expeditionId */
-    async getClassExpeditionConstellation(classroomId, expeditionId) {
-      return request(
-        `/api/classrooms/${encodeURIComponent(
-          classroomId
-        )}/expeditions/${encodeURIComponent(expeditionId)}/constellation`
-      );
-    },
+    getClassExpeditionConstellation: (classroomId, expeditionId) =>
+      request(classroomPath(classroomId, "/constellation", expeditionId)),
     /** @param {string} classroomId @param {string} expeditionId */
-    async getClassExpeditionCapacity(classroomId, expeditionId) {
-      return request(
-        `/api/classrooms/${encodeURIComponent(
-          classroomId
-        )}/expeditions/${encodeURIComponent(expeditionId)}/capacity`
-      );
-    },
-    /**
-     * @param {string} classroomId
-     * @param {string} expeditionId
-     * @param {"base" | "extension"} kind
-     */
-    async purchaseClassExpeditionLicense(classroomId, expeditionId, kind) {
-      return request(
-        `/api/classrooms/${encodeURIComponent(
-          classroomId
-        )}/expeditions/${encodeURIComponent(expeditionId)}/license`,
-        {
-          method: "POST",
-          body: JSON.stringify({ kind })
-        }
-      );
-    },
-    /**
-     * @param {string} classroomId
-     * @param {string} expeditionId
-     * @param {"open" | "closed"} status
-     */
-    async setClassExpeditionStatus(classroomId, expeditionId, status) {
-      return request(
-        `/api/classrooms/${encodeURIComponent(
-          classroomId
-        )}/expeditions/${encodeURIComponent(expeditionId)}/status`,
-        {
-          method: "POST",
-          body: JSON.stringify({ status })
-        }
-      );
-    },
-    async listAdminUsers() {
-      return request("/api/admin/users");
-    },
+    getClassExpeditionCapacity: (classroomId, expeditionId) =>
+      request(classroomPath(classroomId, "/capacity", expeditionId)),
+    /** @param {string} classroomId @param {string} expeditionId @param {"base" | "extension"} kind */
+    purchaseClassExpeditionLicense: (classroomId, expeditionId, kind) =>
+      send("POST", classroomPath(classroomId, "/license", expeditionId), { kind }),
+    /** @param {string} classroomId @param {string} expeditionId @param {"open" | "closed"} status */
+    setClassExpeditionStatus: (classroomId, expeditionId, status) =>
+      send("POST", classroomPath(classroomId, "/status", expeditionId), { status }),
+    listAdminUsers: () => request("/api/admin/users"),
     /** @param {string} userId */
-    async exportAdminUser(userId) {
-      return request(`/api/admin/users/${encodeURIComponent(userId)}/export`);
-    },
+    exportAdminUser: (userId) => request(`/api/admin/users/${enc(userId)}/export`),
     /** @param {string} userId @param {string} role */
-    async updateAdminRole(userId, role) {
-      return request(`/api/admin/users/${encodeURIComponent(userId)}/role`, {
-        method: "POST",
-        body: JSON.stringify({ role })
-      });
-    },
-    async listAdminQuestions() {
-      return request("/api/admin/questions");
-    },
+    updateAdminRole: (userId, role) =>
+      send("POST", `/api/admin/users/${enc(userId)}/role`, { role }),
+    listAdminQuestions: () => request("/api/admin/questions"),
     /** @param {string} questionId @param {unknown} draft */
-    async saveAdminQuestion(questionId, draft) {
-      return request(
-        `/api/admin/questions/${encodeURIComponent(questionId)}`,
-        { method: "PUT", body: JSON.stringify(draft) }
-      );
-    },
+    saveAdminQuestion: (questionId, draft) =>
+      send("PUT", `/api/admin/questions/${enc(questionId)}`, draft),
     /** @param {string} questionId @param {number} version */
-    async publishAdminQuestion(questionId, version) {
-      return request(
-        `/api/admin/questions/${encodeURIComponent(questionId)}/publish`,
-        { method: "POST", body: JSON.stringify({ version }) }
-      );
-    },
+    publishAdminQuestion: (questionId, version) =>
+      send("POST", `/api/admin/questions/${enc(questionId)}/publish`, { version }),
     /** @param {string} questionId */
-    async deleteAdminQuestion(questionId) {
-      return request(
-        `/api/admin/questions/${encodeURIComponent(questionId)}`,
-        { method: "DELETE" }
-      );
-    },
+    deleteAdminQuestion: (questionId) =>
+      send("DELETE", `/api/admin/questions/${enc(questionId)}`),
     /** @param {string} userId */
-    async getAdminMembership(userId) {
-      return request(
-        `/api/admin/memberships/${encodeURIComponent(userId)}`
-      );
-    },
+    getAdminMembership: (userId) =>
+      request(`/api/admin/memberships/${enc(userId)}`),
     /** @param {string} userId */
-    async issueAdminRefund(userId) {
-      return request(
-        `/api/admin/memberships/${encodeURIComponent(userId)}/refund`,
-        { method: "POST" }
-      );
-    },
+    issueAdminRefund: (userId) =>
+      send("POST", `/api/admin/memberships/${enc(userId)}/refund`),
     /** @param {number | null} [before] */
-    async listAdminAudit(before = null) {
-      const query = before === null ? "" : `?before=${before}`;
-      return request(`/api/admin/audit${query}`);
-    },
-    async getAdminMetrics() {
-      return request("/api/admin/metrics");
-    },
-    async listDeadWebhooks() {
-      return request("/api/admin/webhooks/dead");
-    },
+    listAdminAudit: (before = null) =>
+      request(`/api/admin/audit${before === null ? "" : `?before=${before}`}`),
+    getAdminMetrics: () => request("/api/admin/metrics"),
+    listDeadWebhooks: () => request("/api/admin/webhooks/dead"),
     async getRunAccessConfig() {
       return rememberRunAccessConfig(await request("/api/access/config", {}, false));
     },
-    async getRunAccess() {
-      return request("/api/access");
-    },
-    async getProfile() {
-      return request("/api/profile");
-    },
-    async getAccessSettings() {
-      return request("/api/me/settings");
-    },
+    getRunAccess: () => request("/api/access"),
+    getProfile: () => request("/api/profile"),
+    getAccessSettings: () => request("/api/me/settings"),
     /** @param {Record<string, unknown>} settings @param {number} expectedRevision */
-    async saveAccessSettings(settings, expectedRevision) {
-      return request("/api/me/settings", {
-        method: "PUT",
-        body: JSON.stringify({ settings, expectedRevision })
-      });
-    },
-    async getQuestProgress() {
-      return request("/api/quest-progress", {}, true, true);
-    },
+    saveAccessSettings: (settings, expectedRevision) =>
+      send("PUT", "/api/me/settings", { settings, expectedRevision }),
+    getQuestProgress: () => request("/api/quest-progress", {}, true, true),
     /**
      * @param {{ username: FormDataEntryValue | string, explorerPalette: FormDataEntryValue | string, playgroundPalette: FormDataEntryValue | string }} profile
      */
-    async saveProfile(profile) {
-      return request("/api/profile", {
-        method: "PUT",
-        body: JSON.stringify(profile)
-      });
-    },
-    /**
-     * @param {{ atlasRegionId: string, rulesetRevision: string }} partition
-     */
-    async getLeaderboard(partition) {
-      const query = new URLSearchParams({
-        region: partition.atlasRegionId,
-        rules: partition.rulesetRevision
-      });
-      return request(`/api/leaderboard?${query}`);
-    },
-    async getVerifiedDailyLeaderboard() {
-      return request("/api/daily/leaderboard", {}, false);
-    },
-    async getDailyConstellation() {
-      return request("/api/daily/constellation", {}, false);
-    },
-    async getLearningJournal() {
-      return request("/api/learning-journal", {}, true, true);
-    },
+    saveProfile: (profile) => send("PUT", "/api/profile", profile),
+    /** @param {{ atlasRegionId: string, rulesetRevision: string }} partition */
+    getLeaderboard: (partition) =>
+      request(
+        `/api/leaderboard?${new URLSearchParams({
+          region: partition.atlasRegionId,
+          rules: partition.rulesetRevision
+        })}`
+      ),
+    getVerifiedDailyLeaderboard: () => request("/api/daily/leaderboard", {}, false),
+    getDailyConstellation: () => request("/api/daily/constellation", {}, false),
+    getLearningJournal: () => request("/api/learning-journal", {}, true, true),
     /** @param {unknown} journal @param {number} clearGeneration */
-    async saveLearningJournal(journal, clearGeneration) {
-      return request(
-        "/api/learning-journal",
-        {
-          method: "PUT",
-          body: JSON.stringify({ journal, clearGeneration })
-        },
-        true,
-        true
-      );
-    },
-    async clearLearningJournal() {
-      return request(
-        "/api/learning-journal",
-        { method: "DELETE" },
-        true,
-        true
-      );
-    },
+    saveLearningJournal: (journal, clearGeneration) =>
+      send("PUT", "/api/learning-journal", { journal, clearGeneration }, true, true),
+    clearLearningJournal: () =>
+      send("DELETE", "/api/learning-journal", undefined, true, true),
     /** @param {string} questId */
-    async getFossils(questId) {
-      return request(
-        `/api/echo-fossils?questId=${encodeURIComponent(questId)}`
-      );
-    },
+    getFossils: (questId) =>
+      request(`/api/echo-fossils?questId=${enc(questId)}`),
     /** @param {unknown} collection */
-    async saveFossils(collection) {
-      return request("/api/echo-fossils", {
-        method: "PUT",
-        body: JSON.stringify({ collection })
-      });
-    },
+    saveFossils: (collection) => send("PUT", "/api/echo-fossils", { collection }),
     /** @param {{ runId: string, seed: string, levelId: string, labyrinthNumber: number }} run */
-    async authorizeRun(run) {
-      return request("/api/access/runs", {
-        method: "POST",
-        body: JSON.stringify(run)
-      });
-    },
+    authorizeRun: (run) => send("POST", "/api/access/runs", run),
     /**
      * @param {{ runId: string, seed: string, levelId: string, labyrinthNumber: number, rulesetRevision: string, questId: string }} run
      * @param {string} deviceInstallationNonce
      */
-    async issueOfflineReceipt(run, deviceInstallationNonce) {
-      return request("/api/offline/receipt", {
-        method: "POST",
-        body: JSON.stringify({ ...run, deviceInstallationNonce })
-      });
-    },
+    issueOfflineReceipt: (run, deviceInstallationNonce) =>
+      send("POST", "/api/offline/receipt", { ...run, deviceInstallationNonce }),
     /** @param {Record<string, unknown>} submission */
-    async submitOfflineRun(submission) {
-      return request(
-        "/api/offline/submission",
-        {
-          method: "POST",
-          body: JSON.stringify(submission)
-        },
-        true,
-        false
-      );
-    },
+    submitOfflineRun: (submission) =>
+      send("POST", "/api/offline/submission", submission, true, false),
     /** @param {{ runId: string, seed: string, levelId: string, labyrinthNumber: number }} run */
-    async authorizeGuestRun(run) {
-      return request(
-        "/api/access/guest-runs",
-        {
-          method: "POST",
-          body: JSON.stringify(run)
-        },
-        false
-      );
-    },
+    authorizeGuestRun: (run) =>
+      send("POST", "/api/access/guest-runs", run, false),
     /** @param {Record<string, unknown>} progress @param {number} expectedRevision */
-    async saveQuestProgress(progress, expectedRevision) {
-      return request(
-        "/api/quest-progress",
-        {
-          method: "PUT",
-          body: JSON.stringify({ progress, expectedRevision })
-        },
-        true,
-        true
-      );
-    },
-    async createLifetimeCheckout() {
-      return request("/api/lifetime-checkout", {
-        method: "POST"
-      });
-    },
+    saveQuestProgress: (progress, expectedRevision) =>
+      send("PUT", "/api/quest-progress", { progress, expectedRevision }, true, true),
+    createLifetimeCheckout: () => send("POST", "/api/lifetime-checkout"),
     /** @param {string} sessionId */
-    async confirmLifetimeCheckout(sessionId) {
-      return request("/api/lifetime-confirm", {
-        method: "POST",
-        body: JSON.stringify({ sessionId })
-      });
-    },
+    confirmLifetimeCheckout: (sessionId) =>
+      send("POST", "/api/lifetime-confirm", { sessionId }),
     /** @param {Record<string, unknown>} run */
-    async submitScore(run) {
-      return request(
-        "/api/scores",
-        {
-          method: "POST",
-          body: JSON.stringify(run)
-        },
-        true,
-        true
-      );
-    },
+    submitScore: (run) => send("POST", "/api/scores", run, true, true),
     /** @param {Record<string, unknown>} submission */
-    async submitVerifiedDaily(submission) {
-      return request("/api/daily/scores", {
-        method: "POST",
-        body: JSON.stringify(submission)
-      });
-    }
+    submitVerifiedDaily: (submission) =>
+      send("POST", "/api/daily/scores", submission)
   };
 }
 

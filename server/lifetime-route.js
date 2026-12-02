@@ -3,14 +3,17 @@ import {
   LifetimeWebhookVerificationError
 } from "./lifetime-domain.js";
 import { answerDeletedUser } from "./deleted-user-guard.js";
-import { setRetryAfter } from "./http-retry.js";
 import {
-  LifetimeOwnershipError
-} from "./lifetime-service.js";
+  methodNotAllowed,
+  readJsonBody,
+  readRawBody,
+  sendJson
+} from "./http-retry.js";
+import { LifetimeOwnershipError } from "./lifetime-service.js";
 import { safeErrorName } from "./safe-error-log.js";
 import { SYSTEM_ACTORS } from "./audit.js";
 import { UNMETERED } from "./rate-limit-config.js";
-import { sendRateLimited } from "./rate-limit-request.js";
+import { enforceRateLimit } from "./rate-limit-request.js";
 
 export const LIFETIME_PATHS = new Set([
   "/api/lifetime-checkout",
@@ -74,8 +77,7 @@ export function createLifetimeHandler({
       return;
     }
     if (request.method !== "POST") {
-      response.setHeader("allow", "POST");
-      sendJson(response, 405, { error: "Method not allowed." });
+      methodNotAllowed(response, "POST", "Method not allowed.");
       return;
     }
     if (pathname === "/api/stripe-webhook") {
@@ -96,16 +98,24 @@ export function createLifetimeHandler({
     }
     try {
       if (pathname === "/api/lifetime-checkout") {
-        const decision = await rateLimit("lifetime.checkout", request, userId);
-        if (!decision.allowed) {
-          sendRateLimited(
+        if (
+          !(await enforceRateLimit(
+            rateLimit,
+            "lifetime.checkout",
+            request,
+            userId,
             response,
-            decision,
             "Too many Checkout attempts. Try again shortly."
-          );
+          ))
+        ) {
           return;
         }
-        const body = await readJsonBody(request, true);
+        const body = await readJsonBody(request, {
+          maxBytes: 4096,
+          allowEmpty: true,
+          requireObject: true,
+          ErrorClass: LifetimeInputError
+        });
         if (Object.keys(body).length > 0) {
           throw new LifetimeInputError(
             "Checkout does not accept commercial fields."
@@ -124,7 +134,11 @@ export function createLifetimeHandler({
         sendJson(response, 200, checkout);
         return;
       }
-      const body = await readJsonBody(request, false);
+      const body = await readJsonBody(request, {
+        maxBytes: 4096,
+        requireObject: true,
+        ErrorClass: LifetimeInputError
+      });
       if (
         Object.keys(body).length !== 1 ||
         !validSessionId(body.sessionId)
@@ -228,7 +242,10 @@ export function createLifetimeHandler({
       return;
     }
     try {
-      const rawBody = await readRawBody(request, 512 * 1024);
+      const rawBody = await readRawBody(request, {
+        maxBytes: 512 * 1024,
+        ErrorClass: LifetimeInputError
+      });
       const result = inbox
         ? await receiveThroughInbox(rawBody, signature)
         : await service.processWebhook(rawBody, signature);
@@ -261,64 +278,10 @@ export function createLifetimeHandler({
   }
 }
 
-/**
- * @param {import("node:http").IncomingMessage} request
- * @param {boolean} allowEmpty
- */
-async function readJsonBody(request, allowEmpty) {
-  const raw = await readRawBody(request, 4096);
-  if (raw.length === 0 && allowEmpty) {
-    return {};
-  }
-  try {
-    const parsed = JSON.parse(raw.toString("utf8"));
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      throw new LifetimeInputError("Request body must be an object.");
-    }
-    return /** @type {Record<string, unknown>} */ (parsed);
-  } catch (error) {
-    if (error instanceof LifetimeInputError) {
-      throw error;
-    }
-    throw new LifetimeInputError("Request body must be valid JSON.");
-  }
-}
-
-/**
- * @param {import("node:http").IncomingMessage} request
- * @param {number} maximumBytes
- */
-async function readRawBody(request, maximumBytes) {
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of request) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    size += buffer.length;
-    if (size > maximumBytes) {
-      throw new LifetimeInputError("Request body is too large.");
-    }
-    chunks.push(buffer);
-  }
-  return Buffer.concat(chunks);
-}
-
 /** @param {unknown} value */
 function validSessionId(value) {
   return (
     typeof value === "string" &&
     /^cs_[A-Za-z0-9_]{6,255}$/.test(value)
   );
-}
-
-/**
- * @param {import("node:http").ServerResponse} response
- * @param {number} status
- * @param {Record<string, unknown>} body
- */
-function sendJson(response, status, body) {
-  response.statusCode = status;
-  setRetryAfter(response, status);
-  response.setHeader("content-type", "application/json; charset=utf-8");
-  response.setHeader("cache-control", "no-store");
-  response.end(JSON.stringify(body));
 }

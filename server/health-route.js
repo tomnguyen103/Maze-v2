@@ -1,5 +1,5 @@
 import { URL } from "node:url";
-import { setRetryAfter } from "./http-retry.js";
+import { methodNotAllowed, sendJson } from "./http-retry.js";
 
 export const HEALTH_PATH = "/api/health";
 export const READY_PATH = "/api/ready";
@@ -7,19 +7,6 @@ export const READY_PATH = "/api/ready";
 /** @param {string} pathname */
 export function isHealthPath(pathname) {
   return pathname === HEALTH_PATH || pathname === READY_PATH;
-}
-
-/**
- * @param {import("node:http").ServerResponse} response
- * @param {number} status
- * @param {unknown} body
- */
-function sendJson(response, status, body) {
-  response.statusCode = status;
-  setRetryAfter(response, status);
-  response.setHeader("content-type", "application/json; charset=utf-8");
-  response.setHeader("cache-control", "no-store");
-  response.end(JSON.stringify(body));
 }
 
 /**
@@ -80,8 +67,7 @@ export function createHealthHandler({
       return;
     }
     if (request.method !== "GET") {
-      response.setHeader("allow", "GET");
-      sendJson(response, 405, { error: "Use GET for health checks." });
+      methodNotAllowed(response, "GET", "Use GET for health checks.");
       return;
     }
     if (pathname === HEALTH_PATH) {

@@ -6,7 +6,12 @@ import {
 import { utcDateKey } from "../src/game/daily-labyrinth.js";
 import { campaignCodeFor } from "../shared/campaign-codes.js";
 import { sendRateLimited } from "./rate-limit-request.js";
-import { setRetryAfter } from "./http-retry.js";
+import {
+  methodNotAllowed,
+  noStore,
+  readJsonBody,
+  sendJson
+} from "./http-retry.js";
 import { answerDeletedUser } from "./deleted-user-guard.js";
 import { RunAccessConflictError } from "./run-access-store.js";
 import { safeErrorName } from "./safe-error-log.js";
@@ -25,24 +30,6 @@ export const ACCESS_PATHS = new Set([
 // user agent counts as a bot too. A Cubot phone is a browser.
 const BOT_USER_AGENT =
   /(?<!cu)bot(?![a-z])|crawl|spider|slurp|preview|facebookexternalhit|headless|lighthouse|phantomjs|inspectiontool|mediapartners|monitor|pinger|pingdom|health-?check|curl|wget|python|node-fetch|axios|okhttp|go-http-client|^$/i;
-
-/** @param {import("node:http").ServerResponse} response */
-function noStore(response) {
-  response.setHeader("cache-control", "no-store");
-}
-
-/**
- * @param {import("node:http").ServerResponse} response
- * @param {number} status
- * @param {unknown} body
- */
-function sendJson(response, status, body) {
-  response.statusCode = status;
-  setRetryAfter(response, status);
-  response.setHeader("content-type", "application/json; charset=utf-8");
-  noStore(response);
-  response.end(JSON.stringify(body));
-}
 
 /** A caller-supplied Run request this module can name a problem with. */
 export class RunAccessInputError extends Error {}
@@ -95,26 +82,13 @@ export function validateRunRequest(value) {
 }
 
 /** @param {import("node:http").IncomingMessage} request */
-async function readJsonBody(request) {
-  let body = "";
-  for await (const chunk of request) {
-    body += chunk;
-    if (Buffer.byteLength(body) > MAX_BODY_BYTES) {
-      throw new RunAccessInputError("Request body is too large.");
-    }
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(body);
-  } catch {
-    throw new RunAccessInputError("Request body must be valid JSON.");
-  }
-  return parsed;
-}
-
-/** @param {import("node:http").IncomingMessage} request */
 async function readRunRequest(request) {
-  return validateRunRequest(await readJsonBody(request));
+  return validateRunRequest(
+    await readJsonBody(request, {
+      maxBytes: MAX_BODY_BYTES,
+      ErrorClass: RunAccessInputError
+    })
+  );
 }
 
 /**
@@ -227,10 +201,7 @@ export function createRunAccessHandler({
     try {
       if (pathname === "/api/access/config") {
         if (request.method !== "GET") {
-          response.setHeader("allow", "GET");
-          sendJson(response, 405, {
-            error: "Use GET for Run Access configuration."
-          });
+          methodNotAllowed(response, "GET", "Use GET for Run Access configuration.");
           return;
         }
         const dailyDate = utcDateKey(now());
@@ -247,8 +218,7 @@ export function createRunAccessHandler({
       }
       if (pathname === "/api/access/visit") {
         if (request.method !== "POST") {
-          response.setHeader("allow", "POST");
-          sendJson(response, 405, { error: "Use POST to count a visit." });
+          methodNotAllowed(response, "POST", "Use POST to count a visit.");
           return;
         }
         const limitDecision = await rateLimit("access.visit", request, null);
@@ -260,7 +230,10 @@ export function createRunAccessHandler({
           );
           return;
         }
-        const body = await readJsonBody(request);
+        const body = await readJsonBody(request, {
+          maxBytes: MAX_BODY_BYTES,
+          ErrorClass: RunAccessInputError
+        });
         const userAgent = request.headers["user-agent"] ?? "";
         // An unmetered request has no rate budget, so it counts nothing.
         if (
@@ -289,10 +262,7 @@ export function createRunAccessHandler({
       }
       if (pathname === "/api/access/guest-runs") {
         if (request.method !== "POST") {
-          response.setHeader("allow", "POST");
-          sendJson(response, 405, {
-            error: "Use POST to start a guest Run."
-          });
+          methodNotAllowed(response, "POST", "Use POST to start a guest Run.");
           return;
         }
         const runRequest = await readRunRequest(request);
@@ -415,8 +385,7 @@ export function createRunAccessHandler({
 
       if (pathname === "/api/access") {
         if (request.method !== "GET") {
-          response.setHeader("allow", "GET");
-          sendJson(response, 405, { error: "Use GET for Run Access." });
+          methodNotAllowed(response, "GET", "Use GET for Run Access.");
           return;
         }
         sendJson(response, 200, {
@@ -427,8 +396,7 @@ export function createRunAccessHandler({
       }
 
       if (request.method !== "POST") {
-        response.setHeader("allow", "POST");
-        sendJson(response, 405, { error: "Use POST to start a Run." });
+        methodNotAllowed(response, "POST", "Use POST to start a Run.");
         return;
       }
       // One meter for every entry path, enforced or not (B-116). A decision

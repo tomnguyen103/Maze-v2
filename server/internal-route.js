@@ -1,9 +1,12 @@
 import { safeErrorName } from "./safe-error-log.js";
 import { timingSafeEqual } from "node:crypto";
 import { URL } from "node:url";
-import { setRetryAfter } from "./http-retry.js";
+import {
+  methodNotAllowed,
+  sendJson
+} from "./http-retry.js";
 
-export const INTERNAL_RETRY_PATH = "/api/internal/webhook-retry";
+const INTERNAL_RETRY_PATH = "/api/internal/webhook-retry";
 export const INTERNAL_AUDIT_CHECKPOINT_PATH =
   "/api/internal/audit-checkpoint";
 
@@ -104,10 +107,11 @@ export function createInternalHandler({
     // Vercel cron issues GET. POST is accepted too so the endpoint can be
     // driven by hand without pretending to be the scheduler.
     if (request.method !== "GET" && request.method !== "POST") {
-      response.setHeader("allow", "GET, POST");
-      sendJson(response, 405, {
-        error: "Use GET or POST for internal maintenance."
-      });
+      methodNotAllowed(
+        response,
+        "GET, POST",
+        "Use GET or POST for internal maintenance."
+      );
       return;
     }
     if (pathname === INTERNAL_AUDIT_CHECKPOINT_PATH) {
@@ -220,17 +224,4 @@ async function runPrune(what, prune) {
     });
     return null;
   }
-}
-
-/**
- * @param {import("node:http").ServerResponse} response
- * @param {number} status
- * @param {unknown} body
- */
-function sendJson(response, status, body) {
-  response.statusCode = status;
-  setRetryAfter(response, status);
-  response.setHeader("content-type", "application/json; charset=utf-8");
-  response.setHeader("cache-control", "no-store");
-  response.end(JSON.stringify(body));
 }

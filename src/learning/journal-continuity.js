@@ -4,6 +4,10 @@ import {
   normalizeLanternJournal,
   recordLearningOutcome
 } from "./lantern-journal.js";
+import {
+  isDeletedAccountError,
+  resolveFallbackStorage
+} from "../game/storage-safe.js";
 
 const STORAGE_PREFIX = "echo-maze:lantern-journal";
 
@@ -25,7 +29,7 @@ export function createJournalContinuity({
   onChange = () => {},
   onStatus = () => {}
 }) {
-  const deviceStorage = resolveStorage(storage);
+  const deviceStorage = resolveFallbackStorage(storage);
   let selectedUserId = "";
   let authEpoch = 0;
   let journal = createLanternJournal();
@@ -368,26 +372,6 @@ export function createJournalContinuity({
   }
 }
 
-/**
- * @param {Pick<Storage, "getItem" | "setItem" | "removeItem"> | undefined} storage
- */
-function resolveStorage(storage) {
-  if (storage) return storage;
-  try {
-    const browserStorage = globalThis.localStorage;
-    if (browserStorage) return browserStorage;
-  } catch {
-    // Fall through to the unavailable adapter.
-  }
-  return {
-    getItem: () => null,
-    setItem: () => {
-      throw new Error("Device storage is unavailable.");
-    },
-    removeItem: () => {}
-  };
-}
-
 /** @param {string} userId */
 function journalKey(userId) {
   return userId
@@ -420,14 +404,4 @@ function cloudState(value, fallbackGeneration) {
         ? generation
         : fallbackGeneration
   };
-}
-
-/** @param {unknown} error */
-function isDeletedAccountError(error) {
-  return Boolean(
-    error &&
-    typeof error === "object" &&
-    "status" in error &&
-    error.status === 410
-  );
 }

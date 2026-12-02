@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { normalizeLifetimeProviderEvent } from "./lifetime-domain.js";
+import { providerId, safeHostname } from "./stripe-client.js";
 
-export const EXPEDITION_PURCHASE_KIND = "class_expedition_license";
+const EXPEDITION_PURCHASE_KIND = "class_expedition_license";
 
-export class ExpeditionBillingError extends Error {
+class ExpeditionBillingError extends Error {
   /** @param {string} message */
   constructor(message) {
     super(message);
@@ -297,28 +298,4 @@ function objectMetadata(value) {
   return metadata && typeof metadata === "object"
     ? /** @type {Record<string, unknown>} */ (metadata)
     : null;
-}
-
-/** @param {unknown} value */
-function providerId(value) {
-  if (typeof value === "string" && value.length > 0) {
-    return value;
-  }
-  if (value && typeof value === "object") {
-    const id = Reflect.get(value, "id");
-    if (typeof id === "string" && id.length > 0) {
-      return id;
-    }
-  }
-  return null;
-}
-
-/** @param {string} value */
-function safeHostname(value) {
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" ? url.hostname : "";
-  } catch {
-    return "";
-  }
 }

@@ -1,7 +1,11 @@
 import { URL } from "node:url";
 import { answerDeletedUser } from "./deleted-user-guard.js";
 import { safeErrorName } from "./safe-error-log.js";
-import { setRetryAfter } from "./http-retry.js";
+import {
+  methodNotAllowed,
+  readJsonBody,
+  sendJson
+} from "./http-retry.js";
 
 export const ACCESS_SETTINGS_PATH = "/api/me/settings";
 const MAX_BODY_BYTES = 4096;
@@ -73,15 +77,20 @@ export function createAccessSettingsHandler({
         return;
       }
       if (request.method !== "PUT") {
-        response.setHeader("allow", "GET, PUT");
-        sendJson(response, 405, {
-          error: "Use GET or PUT for Explorer Access Settings."
-        });
+        methodNotAllowed(
+          response,
+          "GET, PUT",
+          "Use GET or PUT for Explorer Access Settings."
+        );
         return;
       }
 
       const { expectedRevision, settings } = validateWrite(
-        await readJsonBody(request)
+        await readJsonBody(request, {
+          maxBytes: MAX_BODY_BYTES,
+          tooLargeMessage: "Explorer Access Settings request body is too large.",
+          ErrorClass: AccessSettingsInputError
+        })
       );
       const result = await store.save(userId, expectedRevision, settings);
       if (result.conflict) {
@@ -169,35 +178,4 @@ function validateWrite(value) {
     expectedRevision: Number(expectedRevision),
     settings: /** @type {AccessSettings} */ (candidate)
   };
-}
-
-/** @param {import("node:http").IncomingMessage} request */
-async function readJsonBody(request) {
-  let body = "";
-  for await (const chunk of request) {
-    body += chunk;
-    if (Buffer.byteLength(body) > MAX_BODY_BYTES) {
-      throw new AccessSettingsInputError(
-        "Explorer Access Settings request body is too large."
-      );
-    }
-  }
-  try {
-    return JSON.parse(body);
-  } catch {
-    throw new AccessSettingsInputError("Request body must be valid JSON.");
-  }
-}
-
-/**
- * @param {import("node:http").ServerResponse} response
- * @param {number} status
- * @param {unknown} body
- */
-function sendJson(response, status, body) {
-  response.statusCode = status;
-  setRetryAfter(response, status);
-  response.setHeader("content-type", "application/json; charset=utf-8");
-  response.setHeader("cache-control", "no-store");
-  response.end(JSON.stringify(body));
 }

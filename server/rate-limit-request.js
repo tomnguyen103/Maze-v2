@@ -74,3 +74,26 @@ export function sendRateLimited(response, decision, message) {
     JSON.stringify({ error: message, retryAfter: decision.retryAfterSeconds })
   );
 }
+
+/**
+ * @param {RateLimit} rateLimit
+ * @param {import("./rate-limit-config.js").RateLimitBudget} budget
+ * @param {import("node:http").IncomingMessage} request
+ * @param {string | null} userId
+ * @param {import("node:http").ServerResponse} response
+ * @param {string} message
+ * @returns {Promise<boolean>} true when allowed, false after answering 429
+ */
+export async function enforceRateLimit(
+  rateLimit,
+  budget,
+  request,
+  userId,
+  response,
+  message
+) {
+  const decision = await rateLimit(budget, request, userId);
+  if (decision.allowed) return true;
+  sendRateLimited(response, decision, message);
+  return false;
+}

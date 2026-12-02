@@ -6,10 +6,14 @@ import {
   validateScoreSubmission
 } from "./player-validation.js";
 import { answerDeletedUser } from "./deleted-user-guard.js";
-import { setRetryAfter } from "./http-retry.js";
+import {
+  methodNotAllowed,
+  readJsonBody,
+  sendJson
+} from "./http-retry.js";
 import { safeErrorName } from "./safe-error-log.js";
 import { UNMETERED } from "./rate-limit-config.js";
-import { sendRateLimited } from "./rate-limit-request.js";
+import { enforceRateLimit } from "./rate-limit-request.js";
 import { URL } from "node:url";
 import {
   ClassroomAccessDeniedError,
@@ -46,47 +50,6 @@ const runGrantMissing = () =>
     "run-grant-missing",
     "This Run has no Run Grant, so it cannot enter a Scoreboard."
   );
-
-/** @param {import("node:http").ServerResponse} response */
-function noStore(response) {
-  response.setHeader("cache-control", "no-store");
-}
-
-/**
- * @param {import("node:http").ServerResponse} response
- * @param {number} status
- * @param {unknown} body
- */
-function sendJson(response, status, body) {
-  response.statusCode = status;
-  setRetryAfter(response, status);
-  response.setHeader("content-type", "application/json; charset=utf-8");
-  noStore(response);
-  response.end(JSON.stringify(body));
-}
-
-/**
- * @param {import("node:http").IncomingMessage} request
- * @param {number} [maxBytes]
- */
-async function readJsonBody(request, maxBytes = MAX_BODY_BYTES) {
-  /** @type {Buffer[]} */
-  const chunks = [];
-  let bytes = 0;
-  for await (const chunk of request) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    bytes += buffer.length;
-    if (bytes > maxBytes) {
-      throw new InputError("Request body is too large.");
-    }
-    chunks.push(buffer);
-  }
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  } catch {
-    throw new InputError("Request body must be valid JSON.");
-  }
-}
 
 /** @param {Record<string, unknown> | null} profile */
 function publicProfile(profile) {
@@ -317,8 +280,7 @@ export function createPlayerApiHandler({
     try {
       if (url.pathname === "/api/leaderboard") {
         if (request.method !== "GET") {
-          response.setHeader("allow", "GET");
-          sendJson(response, 405, { error: "Use GET for the Global Scoreboard." });
+          methodNotAllowed(response, "GET", "Use GET for the Global Scoreboard.");
           return;
         }
         const partition = validateScorePartition({
@@ -327,17 +289,16 @@ export function createPlayerApiHandler({
         });
         // Metered before the read, not after: the cost this budget exists to
         // bound is the query itself.
-        const leaderboardDecision = await rateLimit(
-          "leaderboard.read",
-          request,
-          null
-        );
-        if (!leaderboardDecision.allowed) {
-          sendRateLimited(
+        if (
+          !(await enforceRateLimit(
+            rateLimit,
+            "leaderboard.read",
+            request,
+            null,
             response,
-            leaderboardDecision,
             "The Global Scoreboard is busy. Try again shortly."
-          );
+          ))
+        ) {
           return;
         }
         const leaderboard = await store.getLeaderboard(partition);
@@ -366,16 +327,24 @@ export function createPlayerApiHandler({
           return;
         }
         if (request.method === "PUT") {
-          const decision = await rateLimit("profile.write", request, userId);
-          if (!decision.allowed) {
-            sendRateLimited(
+          if (
+            !(await enforceRateLimit(
+              rateLimit,
+              "profile.write",
+              request,
+              userId,
               response,
-              decision,
               "Too many Player Profile changes. Try again shortly."
-            );
+            ))
+          ) {
             return;
           }
-          const profile = validateProfileInput(await readJsonBody(request));
+          const profile = validateProfileInput(
+            await readJsonBody(request, {
+              maxBytes: MAX_BODY_BYTES,
+              ErrorClass: InputError
+            })
+          );
           const before = publicProfile(await store.getProfile(userId));
           const after = publicProfile(await store.saveProfile(userId, profile));
           await recordAudit(request, {
@@ -388,23 +357,24 @@ export function createPlayerApiHandler({
           sendJson(response, 200, { profile: after });
           return;
         }
-        response.setHeader("allow", "GET, PUT");
-        sendJson(response, 405, { error: "Use GET or PUT for Player Profiles." });
+        methodNotAllowed(response, "GET, PUT", "Use GET or PUT for Player Profiles.");
         return;
       }
 
       if (request.method !== "POST") {
-        response.setHeader("allow", "POST");
-        sendJson(response, 405, { error: "Use POST for Run Scores." });
+        methodNotAllowed(response, "POST", "Use POST for Run Scores.");
         return;
       }
-      const decision = await rateLimit("score.submit", request, userId);
-      if (!decision.allowed) {
-        sendRateLimited(
+      if (
+        !(await enforceRateLimit(
+          rateLimit,
+          "score.submit",
+          request,
+          userId,
           response,
-          decision,
           "Too many Run Score submissions. Try again shortly."
-        );
+        ))
+      ) {
         return;
       }
       if (!(await store.getProfile(userId))) {
@@ -413,7 +383,10 @@ export function createPlayerApiHandler({
         });
         return;
       }
-      const body = await readJsonBody(request, RUN_REPLAY_LIMITS.maxOfflineBytes);
+      const body = await readJsonBody(request, {
+        maxBytes: RUN_REPLAY_LIMITS.maxOfflineBytes,
+        ErrorClass: InputError
+      });
       // Accept runs before any normalizer or write: a successor must not reach the CHECK.
       // A non-string field skips the gate; the validator answers it with 400.
       const verdict =

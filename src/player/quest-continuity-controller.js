@@ -5,6 +5,7 @@ import {
 } from "../game/quest-continuity.js";
 import { setFossilSnapshotReader } from "../game/fossil-atlas-state.js";
 import { normalizeQuestProgress } from "../game/quest-progress.js";
+import { isDeletedAccountError } from "../game/storage-safe.js";
 
 const PENDING_KEY = "echo-maze:quest-sync-pending:v1";
 const LOCAL_CHOICE_KEY = "echo-maze:quest-sync-local-choice:v1";
@@ -378,16 +379,6 @@ export function createQuestContinuityController({
       session.epoch === authEpoch
     );
   }
-}
-
-/** @param {unknown} error */
-function isDeletedAccountError(error) {
-  return Boolean(
-    error &&
-    typeof error === "object" &&
-    "status" in error &&
-    error.status === 410
-  );
 }
 
 /** @param {QuestStorage} storage */

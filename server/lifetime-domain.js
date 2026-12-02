@@ -2,6 +2,7 @@ import {
   LIFETIME_AMOUNT,
   LIFETIME_CURRENCY
 } from "../shared/lifetime-product.js";
+import { providerId } from "./stripe-client.js";
 
 export {
   LIFETIME_AMOUNT,
@@ -134,19 +135,4 @@ export function normalizeLifetimeProviderEvent(event) {
 /** @param {unknown} value */
 function nonEmptyString(value) {
   return typeof value === "string" && value.length > 0;
-}
-
-/** @param {unknown} value */
-function providerId(value) {
-  if (nonEmptyString(value)) {
-    return String(value);
-  }
-  if (
-    value &&
-    typeof value === "object" &&
-    nonEmptyString(Reflect.get(value, "id"))
-  ) {
-    return String(Reflect.get(value, "id"));
-  }
-  return null;
 }

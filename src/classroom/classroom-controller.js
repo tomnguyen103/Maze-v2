@@ -839,6 +839,29 @@ export async function renderClassroom(root, dependencies = {}) {
         domainSubmit.textContent = "Save domain";
       }
     });
+    /**
+     * @param {HTMLFormElement} targetForm
+     * @param {HTMLElement} statusEl
+     * @param {string} pendingText
+     * @param {() => Promise<void>} run
+     * @param {string} fallbackError
+     */
+    function bindSubmit(targetForm, statusEl, pendingText, run, fallbackError) {
+      targetForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const submit = targetForm.querySelector("button[type='submit']");
+        if (submit instanceof HTMLButtonElement) submit.disabled = true;
+        statusEl.textContent = pendingText;
+        try {
+          await run();
+        } catch (error) {
+          statusEl.textContent = readableError(error, fallbackError);
+        } finally {
+          if (submit instanceof HTMLButtonElement) submit.disabled = false;
+        }
+      });
+    }
+
     const form = /** @type {HTMLFormElement} */ (
       panel.querySelector("[data-classroom-invite]")
     );
@@ -848,16 +871,12 @@ export async function renderClassroom(root, dependencies = {}) {
     const formStatus = /** @type {HTMLElement} */ (
       form.querySelector(".classroom-form__status")
     );
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const submit = form.querySelector("button[type='submit']");
-      if (submit instanceof HTMLButtonElement) submit.disabled = true;
-      formStatus.textContent = "Sending through Clerk…";
-      try {
-        const result = await client.inviteClassroomStudent(
-          entry.id,
-          email.value
-        );
+    bindSubmit(
+      form,
+      formStatus,
+      "Sending through Clerk…",
+      async () => {
+        const result = await client.inviteClassroomStudent(entry.id, email.value);
         formStatus.textContent = `Invitation sent to ${result.invitation.emailAddress}.`;
         renderInvitationResult(
           /** @type {HTMLElement} */ (
@@ -866,15 +885,9 @@ export async function renderClassroom(root, dependencies = {}) {
           result.invitation
         );
         email.value = "";
-      } catch (error) {
-        formStatus.textContent = readableError(
-          error,
-          "Invitation failed. Confirm the email and try again."
-        );
-      } finally {
-        if (submit instanceof HTMLButtonElement) submit.disabled = false;
-      }
-    });
+      },
+      "Invitation failed. Confirm the email and try again."
+    );
     panel
       .querySelector("[data-action='refresh-progress']")
       ?.addEventListener("click", () => void loadProgress());
@@ -885,21 +898,19 @@ export async function renderClassroom(root, dependencies = {}) {
       expeditionForm.querySelector("select[name='learningDeckId']")
     );
     for (const option of getPublishedLearningDeckOptions()) {
-      const element = document.createElement("option");
+      const element = el("option", "", `${option.label} — ${option.description}`);
       element.value = option.deckId;
       element.dataset.revision = option.revisionId;
-      element.textContent = `${option.label} — ${option.description}`;
       expeditionDeckSelect.append(element);
     }
     const expeditionStatus = /** @type {HTMLElement} */ (
       expeditionForm.querySelector(".classroom-form__status")
     );
-    expeditionForm.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const submit = expeditionForm.querySelector("button[type='submit']");
-      if (submit instanceof HTMLButtonElement) submit.disabled = true;
-      expeditionStatus.textContent = "Assigning the Class Expedition…";
-      try {
+    bindSubmit(
+      expeditionForm,
+      expeditionStatus,
+      "Assigning the Class Expedition…",
+      async () => {
         const region = Number(
           /** @type {HTMLSelectElement} */ (
             expeditionForm.querySelector("select[name='atlasRegion']")
@@ -924,15 +935,9 @@ export async function renderClassroom(root, dependencies = {}) {
         expeditionStatus.textContent =
           "Class Expedition assigned. Students can start from their Classroom page once the License is paid.";
         void loadExpeditions();
-      } catch (error) {
-        expeditionStatus.textContent = readableError(
-          error,
-          "The Class Expedition could not be assigned. Try again."
-        );
-      } finally {
-        if (submit instanceof HTMLButtonElement) submit.disabled = false;
-      }
-    });
+      },
+      "The Class Expedition could not be assigned. Try again."
+    );
     panel
       .querySelector("[data-action='refresh-expeditions']")
       ?.addEventListener("click", () => void loadExpeditions());
@@ -979,46 +984,68 @@ export async function renderClassroom(root, dependencies = {}) {
       }
     }
 
-    async function loadExpeditions() {
-      const requestEpoch = ++expeditionEpoch;
-      const listContent = /** @type {HTMLElement} */ (
-        panel.querySelector(".classroom-expeditions__list")
-      );
-      listContent.setAttribute("aria-busy", "true");
+    /**
+     * @template T
+     * @param {string} selector
+     * @param {() => number} bumpEpoch
+     * @param {() => number} currentEpoch
+     * @param {() => Promise<T>} loadFn
+     * @param {(container: HTMLElement, data: T) => void} render
+     * @param {string} errorFallback
+     */
+    async function loadSection(
+      selector,
+      bumpEpoch,
+      currentEpoch,
+      loadFn,
+      render,
+      errorFallback
+    ) {
+      const requestEpoch = bumpEpoch();
+      const container = /** @type {HTMLElement} */ (panel.querySelector(selector));
+      container.setAttribute("aria-busy", "true");
       try {
-        const result = await client.listClassExpeditions(entry.id);
-        if (requestEpoch !== expeditionEpoch) return;
-        listContent.removeAttribute("aria-busy");
-        listContent.replaceChildren();
-        const expeditions = Array.isArray(result.expeditions)
-          ? /** @type {Record<string, unknown>[]} */ (result.expeditions)
-          : [];
-        if (expeditions.length === 0) {
-          listContent.innerHTML = `
-            <div class="classroom-empty">
-              <p class="section-label">No Expeditions yet</p>
-              <h3>Assign the first Region journey below.</h3>
-            </div>
-          `;
-          return;
-        }
-        for (const record of expeditions) {
-          listContent.append(expeditionCard(record));
-        }
+        const result = await loadFn();
+        if (requestEpoch !== currentEpoch()) return;
+        container.removeAttribute("aria-busy");
+        container.replaceChildren();
+        render(container, result);
       } catch (error) {
-        if (requestEpoch !== expeditionEpoch) return;
-        listContent.removeAttribute("aria-busy");
-        listContent.innerHTML = `
+        if (requestEpoch !== currentEpoch()) return;
+        container.removeAttribute("aria-busy");
+        container.innerHTML = `
           <p class="classroom-inline-error" role="alert">
-            ${escapeHtml(
-              readableError(
-                error,
-                "Class Expeditions are unavailable. Try again."
-              )
-            )}
+            ${escapeHtml(readableError(error, errorFallback))}
           </p>
         `;
       }
+    }
+
+    function loadExpeditions() {
+      return loadSection(
+        ".classroom-expeditions__list",
+        () => ++expeditionEpoch,
+        () => expeditionEpoch,
+        () => client.listClassExpeditions(entry.id),
+        (listContent, result) => {
+          const expeditions = Array.isArray(result.expeditions)
+            ? /** @type {Record<string, unknown>[]} */ (result.expeditions)
+            : [];
+          if (expeditions.length === 0) {
+            listContent.innerHTML = `
+              <div class="classroom-empty">
+                <p class="section-label">No Expeditions yet</p>
+                <h3>Assign the first Region journey below.</h3>
+              </div>
+            `;
+            return;
+          }
+          for (const record of expeditions) {
+            listContent.append(expeditionCard(record));
+          }
+        },
+        "Class Expeditions are unavailable. Try again."
+      );
     }
 
     /** @param {Record<string, unknown>} record */
@@ -1246,82 +1273,61 @@ export async function renderClassroom(root, dependencies = {}) {
       return levelId;
     }
 
-    async function loadProgress() {
-      const requestEpoch = ++progressEpoch;
-      const progressContent = /** @type {HTMLElement} */ (
-        panel.querySelector(".classroom-progress__content")
-      );
-      progressContent.setAttribute("aria-busy", "true");
-      try {
-        const result = await client.getClassroomProgress(entry.id);
-        if (requestEpoch !== progressEpoch) return;
-        progressContent.removeAttribute("aria-busy");
-        progressContent.replaceChildren();
-        const progress = Array.isArray(result.progress) ? result.progress : [];
-        if (progress.length === 0) {
-          progressContent.innerHTML = `
-            <div class="classroom-empty">
-              <p class="section-label">No counts yet</p>
-              <h3>Class Play practice has not reached the privacy threshold yet.</h3>
-              <p>Objective signals appear after three or more Classroom responses.</p>
-            </div>
-          `;
-          return;
-        }
-        const list = document.createElement("div");
-        list.className = "progress-list";
-        for (const row of progress) {
-          list.append(progressCard(row));
-        }
-        const nextSteps = buildReviewedNextStepCards(progress);
-        if (nextSteps.length > 0) {
-          const nextStepSection = document.createElement("section");
-          nextStepSection.className = "classroom-debrief__next-steps";
-          const nextStepLabel = document.createElement("p");
-          nextStepLabel.className = "section-label";
-          nextStepLabel.textContent = "Reviewed next steps";
-          const nextStepHeading = document.createElement("h3");
-          nextStepHeading.textContent = "Activities ready for your next session";
-          const nextStepList = document.createElement("div");
-          nextStepList.className = "next-step-list";
-          for (const nextStep of nextSteps) {
-            const card = document.createElement("article");
-            card.className = "next-step-card";
-            const title = document.createElement("h4");
-            title.textContent = nextStep.title;
-            const topic = document.createElement("p");
-            topic.className = "next-step-card__topic";
-            topic.textContent = nextStep.topicLabel;
-            const activity = document.createElement("p");
-            activity.textContent = nextStep.activity;
-            card.append(title, topic, activity);
-            nextStepList.append(card);
+    function loadProgress() {
+      return loadSection(
+        ".classroom-progress__content",
+        () => ++progressEpoch,
+        () => progressEpoch,
+        () => client.getClassroomProgress(entry.id),
+        (progressContent, result) => {
+          const progress = Array.isArray(result.progress) ? result.progress : [];
+          if (progress.length === 0) {
+            progressContent.innerHTML = `
+              <div class="classroom-empty">
+                <p class="section-label">No counts yet</p>
+                <h3>Class Play practice has not reached the privacy threshold yet.</h3>
+                <p>Objective signals appear after three or more Classroom responses.</p>
+              </div>
+            `;
+            return;
           }
-          nextStepSection.append(nextStepLabel, nextStepHeading, nextStepList);
-          progressContent.append(nextStepSection);
-        }
-        if (result.truncated === true) {
-          const note = document.createElement("p");
-          note.className = "classroom-inline-note";
-          note.textContent =
-            "Showing the first 100 thresholded objective signals. Refresh after more Classroom practice syncs.";
-          progressContent.append(note);
-        }
-        progressContent.append(list);
-      } catch (error) {
-        if (requestEpoch !== progressEpoch) return;
-        progressContent.removeAttribute("aria-busy");
-        progressContent.innerHTML = `
-          <p class="classroom-inline-error" role="alert">
-            ${escapeHtml(
-              readableError(
-                error,
-                "Progress counts are unavailable. Try again."
+          const list = el("div", "progress-list");
+          for (const row of progress) {
+            list.append(progressCard(row));
+          }
+          const nextSteps = buildReviewedNextStepCards(progress);
+          if (nextSteps.length > 0) {
+            const nextStepSection = el("section", "classroom-debrief__next-steps");
+            const nextStepList = el("div", "next-step-list");
+            for (const nextStep of nextSteps) {
+              const card = el("article", "next-step-card");
+              card.append(
+                el("h4", "", nextStep.title),
+                el("p", "next-step-card__topic", nextStep.topicLabel),
+                el("p", "", nextStep.activity)
+              );
+              nextStepList.append(card);
+            }
+            nextStepSection.append(
+              el("p", "section-label", "Reviewed next steps"),
+              el("h3", "", "Activities ready for your next session"),
+              nextStepList
+            );
+            progressContent.append(nextStepSection);
+          }
+          if (result.truncated === true) {
+            progressContent.append(
+              el(
+                "p",
+                "classroom-inline-note",
+                "Showing the first 100 thresholded objective signals. Refresh after more Classroom practice syncs."
               )
-            )}
-          </p>
-        `;
-      }
+            );
+          }
+          progressContent.append(list);
+        },
+        "Progress counts are unavailable. Try again."
+      );
     }
   }
 
@@ -1388,16 +1394,7 @@ function normalizeClassrooms(value) {
 
 /** @param {Record<string, unknown>} row */
 function progressCard(row) {
-  const card = document.createElement("article");
-  card.className = "progress-card";
-  const heading = document.createElement("h4");
-  heading.textContent = "Classroom objective signal";
-  const objective = document.createElement("p");
-  objective.className = "progress-card__objective";
-  objective.textContent =
-    typeof row.objectiveId === "string"
-      ? row.objectiveId.replaceAll("-", " ")
-      : "Learning objective";
+  const card = el("article", "progress-card");
   const counts = document.createElement("ul");
   for (const [label, value] of [
     ["correct", row.correct],
@@ -1405,35 +1402,51 @@ function progressCard(row) {
     ["hints", row.hints],
     ["skips", row.skips]
   ]) {
-    const item = document.createElement("li");
-    item.textContent = `${Number(value) || 0} ${label}`;
-    counts.append(item);
+    counts.append(el("li", "", `${Number(value) || 0} ${label}`));
   }
-  card.append(heading, objective, counts);
+  card.append(
+    el("h4", "", "Classroom objective signal"),
+    el(
+      "p",
+      "progress-card__objective",
+      typeof row.objectiveId === "string"
+        ? row.objectiveId.replaceAll("-", " ")
+        : "Learning objective"
+    ),
+    counts
+  );
   return card;
 }
 
 /** @param {string[]} prompts */
 function privateReflectionCard(prompts) {
-  const section = document.createElement("section");
-  section.className = "classroom-reflection";
+  const section = el("section", "classroom-reflection");
   section.dataset.privateReflection = "true";
-  const label = document.createElement("p");
-  label.className = "section-label";
-  label.textContent = "Private reflection";
-  const heading = document.createElement("h5");
-  heading.textContent = "Think about your Expedition";
-  const note = document.createElement("p");
-  note.textContent =
-    "These prompts stay on this device. No answers are sent to your Teacher.";
   const list = document.createElement("ul");
   for (const prompt of prompts) {
-    const item = document.createElement("li");
-    item.textContent = prompt;
-    list.append(item);
+    list.append(el("li", "", prompt));
   }
-  section.append(label, heading, note, list);
+  section.append(
+    el("p", "section-label", "Private reflection"),
+    el("h5", "", "Think about your Expedition"),
+    el("p", "", "These prompts stay on this device. No answers are sent to your Teacher."),
+    list
+  );
   return section;
+}
+
+/**
+ * @template {keyof HTMLElementTagNameMap} K
+ * @param {K} tag
+ * @param {string} [className]
+ * @param {string} [text]
+ * @returns {HTMLElementTagNameMap[K]}
+ */
+function el(tag, className = "", text = undefined) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
 }
 
 function loadingMarkup() {

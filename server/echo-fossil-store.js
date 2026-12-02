@@ -4,9 +4,9 @@ import {
   normalizeFossilCollection
 } from "../src/game/quest-fossils.js";
 import {
-  activeUserGuardCtes,
   DeletedUserError,
-  deletedUserHash
+  deletedUserHash,
+  ensuredPlayerAccessCtes
 } from "./deleted-user-guard.js";
 import { withTenantContext } from "./tenant-context.js";
 
@@ -70,22 +70,7 @@ export function createEchoFossilStore(pool) {
             ? mergeEchoFossilCollections(collection, stored)
             : collection;
           const result = await database.query(
-            `WITH ${activeUserGuardCtes("$4")},
-         ensured_access AS (
-           INSERT INTO player_access (clerk_user_id)
-           SELECT $1
-           FROM active_user
-           ON CONFLICT (clerk_user_id) DO NOTHING
-           RETURNING clerk_user_id
-         ),
-         available_access AS (
-           SELECT clerk_user_id FROM ensured_access
-           UNION ALL
-           SELECT clerk_user_id
-           FROM player_access
-           WHERE clerk_user_id = $1
-             AND EXISTS (SELECT 1 FROM active_user)
-         )
+            `WITH ${ensuredPlayerAccessCtes("$4")}
          INSERT INTO echo_fossil_collections (
            player_id,
            quest_id,

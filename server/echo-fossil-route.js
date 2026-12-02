@@ -2,7 +2,11 @@ import { URL } from "node:url";
 import {
   normalizeFossilCollection
 } from "../src/game/quest-fossils.js";
-import { setRetryAfter } from "./http-retry.js";
+import {
+  methodNotAllowed,
+  readJsonBody,
+  sendJson
+} from "./http-retry.js";
 import { answerDeletedUser } from "./deleted-user-guard.js";
 import { safeErrorName } from "./safe-error-log.js";
 
@@ -55,13 +59,21 @@ export function createEchoFossilHandler({
         return;
       }
       if (request.method !== "PUT") {
-        response.setHeader("allow", "GET, PUT");
-        sendJson(response, 405, {
-          error: "Use GET or PUT for Echo Fossil memory."
-        });
+        methodNotAllowed(
+          response,
+          "GET, PUT",
+          "Use GET or PUT for Echo Fossil memory."
+        );
         return;
       }
-      const input = normalizeInput(await readJsonBody(request));
+      const input = normalizeInput(
+        await readJsonBody(request, {
+          maxBytes: MAX_BODY_BYTES,
+          tooLargeMessage: "Echo Fossil request is too large.",
+          invalidJsonMessage: "Echo Fossil request must be valid JSON.",
+          ErrorClass: FossilInputError
+        })
+      );
       if (!input) {
         throw new FossilInputError(
           "Echo Fossil memory must contain only reviewed coarse outcomes."
@@ -126,35 +138,6 @@ function normalizeInput(value) {
   }
   const collection = normalizeFossilCollection(input.collection);
   return collection ? { collection } : null;
-}
-
-/** @param {import("node:http").IncomingMessage} request */
-async function readJsonBody(request) {
-  /** @type {Buffer[]} */
-  const chunks = [];
-  let bodyBytes = 0;
-  for await (const chunk of request) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    bodyBytes += buffer.length;
-    if (bodyBytes > MAX_BODY_BYTES) {
-      throw new FossilInputError("Echo Fossil request is too large.");
-    }
-    chunks.push(buffer);
-  }
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  } catch {
-    throw new FossilInputError("Echo Fossil request must be valid JSON.");
-  }
-}
-
-/** @param {import("node:http").ServerResponse} response @param {number} status @param {unknown} body */
-function sendJson(response, status, body) {
-  response.statusCode = status;
-  setRetryAfter(response, status);
-  response.setHeader("content-type", "application/json; charset=utf-8");
-  response.setHeader("cache-control", "no-store");
-  response.end(JSON.stringify(body));
 }
 
 class FossilInputError extends Error {}
