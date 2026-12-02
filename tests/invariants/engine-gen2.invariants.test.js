@@ -403,7 +403,7 @@ describe("Gen2 engine invariants", () => {
     expect(carryChecked).toBeGreaterThan(0);
   });
 
-  it("INV-15: returnToPost never places a defeated Warden onto a Windway source or locked unshared Gate", () => {
+  it("INV-15: returnToPost never places a defeated Warden onto a Windway source or unshared Gate", () => {
     /** @type {Array<[string, number, string, number, number]>} */
     const runs = [
       ["R2P-LIVE-380", 8, "windways-v3", 381, 120],
@@ -432,8 +432,8 @@ describe("Gen2 engine invariants", () => {
           for (const warden of run.wardens) {
             const wKey = positionKey(warden);
             expect(windwaySources.has(wKey)).toBe(false);
-            // ADR 0076:36 permits uncollected Echoes on returnToPost (locked by frozen golden logs); locked Gate without Explorer stays excluded.
-            if (!run.gate.open && !explorerOnGate) {
+            // ADR 0076:36 permits uncollected Echoes on returnToPost (locked by frozen golden logs); unshared Gate stays excluded.
+            if (!explorerOnGate) {
               expect(wKey).not.toBe(gateKey);
             }
           }

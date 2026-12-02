@@ -847,8 +847,8 @@ function collectEcho(run) {
 const stepWardens = (run) => ({ ...run, wardens: run.wardens.map((w) => ({ ...w, ...w.next })) });
 
 /**
- * Rule 6 (ADR 0070): a Warden never steps onto a Windway source. A locked Gate is
- * free only while the Explorer stands on it (A-49). Planning also excludes uncollected
+ * Rule 6 (ADR 0070): a Warden never steps onto a Windway source or unshared Gate
+ * unless the Explorer stands on the Gate (A-49). Planning also excludes uncollected
  * Echoes; returnToPost permits them per ADR 0076:36 and frozen golden logs.
  *
  * @param {GameRun} run
@@ -857,7 +857,7 @@ const stepWardens = (run) => ({ ...run, wardens: run.wardens.map((w) => ({ ...w,
  */
 function reservedTiles(run, post) {
   return new Set([
-    ...(samePosition(run.explorer, run.gate) || (post && run.gate.open) ? [] : [positionKey(run.gate)]),
+    ...(samePosition(run.explorer, run.gate) ? [] : [positionKey(run.gate)]),
     ...run.windways.map((w) => positionKey(w.source)),
     ...(post ? [] : run.echoes.filter((e) => !e.collected).map(positionKey))
   ]);
