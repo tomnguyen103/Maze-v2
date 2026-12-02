@@ -803,6 +803,36 @@ function normalizeActionLogV2(value) {
 }
 
 /**
+ * @param {Record<string, unknown>} candidate
+ * @param {number} elapsedMs
+ * @param {readonly string[]} simpleTypes
+ */
+function normalizeMoveOrSimple(candidate, elapsedMs, simpleTypes) {
+  if (
+    candidate.type === "move" &&
+    hasOnlyKeys(candidate, ["type", "direction", "elapsedMs"]) &&
+    typeof candidate.direction === "string" &&
+    ["up", "right", "down", "left"].includes(candidate.direction)
+  ) {
+    return {
+      type: /** @type {"move"} */ ("move"),
+      direction: /** @type {"up" | "right" | "down" | "left"} */ (
+        candidate.direction
+      ),
+      elapsedMs
+    };
+  }
+  if (
+    typeof candidate.type === "string" &&
+    simpleTypes.includes(candidate.type) &&
+    hasOnlyKeys(candidate, ["type", "elapsedMs"])
+  ) {
+    return { type: candidate.type, elapsedMs };
+  }
+  return null;
+}
+
+/**
  * @param {unknown} value
  * @returns {import("./run-action-log-v2.js").RunActionV2Entry | null}
  */
@@ -815,25 +845,9 @@ function normalizeActionLogV2Entry(value) {
   if (elapsedMs === null) {
     return null;
   }
-  if (
-    candidate.type === "move" &&
-    hasOnlyKeys(value, ["type", "direction", "elapsedMs"]) &&
-    typeof candidate.direction === "string" &&
-    ["up", "right", "down", "left"].includes(candidate.direction)
-  ) {
-    return {
-      type: "move",
-      direction: /** @type {"up" | "right" | "down" | "left"} */ (
-        candidate.direction
-      ),
-      elapsedMs
-    };
-  }
-  if (
-    (candidate.type === "pulse" || candidate.type === "ring-bell") &&
-    hasOnlyKeys(value, ["type", "elapsedMs"])
-  ) {
-    return { type: candidate.type, elapsedMs };
+  const base = normalizeMoveOrSimple(candidate, elapsedMs, ["pulse", "ring-bell"]);
+  if (base) {
+    return /** @type {import("./run-action-log-v2.js").RunActionV2Entry} */ (base);
   }
   if (
     (candidate.type === "reveal-hint" || candidate.type === "skip-question") &&
@@ -881,31 +895,9 @@ function normalizeAction(value) {
   if (elapsedMs === null) {
     return null;
   }
-  if (
-    candidate.type === "move" &&
-    hasOnlyKeys(value, ["type", "direction", "elapsedMs"]) &&
-    typeof candidate.direction === "string" &&
-    ["up", "right", "down", "left"].includes(candidate.direction)
-  ) {
-    return {
-      type: "move",
-      direction: /** @type {"up" | "right" | "down" | "left"} */ (
-        candidate.direction
-      ),
-      elapsedMs
-    };
-  }
-  if (
-    typeof candidate.type === "string" &&
-    ["pulse", "ring-bell", "reveal-hint"].includes(candidate.type) &&
-    hasOnlyKeys(value, ["type", "elapsedMs"])
-  ) {
-    return {
-      type: /** @type {"pulse" | "ring-bell" | "reveal-hint"} */ (
-        candidate.type
-      ),
-      elapsedMs
-    };
+  const base = normalizeMoveOrSimple(candidate, elapsedMs, ["pulse", "ring-bell", "reveal-hint"]);
+  if (base) {
+    return /** @type {RecoveryAction} */ (base);
   }
   if (
     candidate.type === "challenge-outcome" &&

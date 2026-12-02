@@ -436,18 +436,11 @@ export function createOfflineContinuityController({
     accountScope = nextAccountScope;
   }
 
-  /**
-   * @param {{
-   *   run: OfflineRunIdentity,
-   *   previous: Parameters<typeof tryAppendRunActionV2>[1],
-   *   action: Parameters<typeof tryAppendRunActionV2>[2],
-   *   next: Parameters<typeof tryAppendRunActionV2>[3]
-   * }} transition
-   */
-  async function recordTransition({ run, previous, action, next }) {
+  /** @param {OfflineRunIdentity} run */
+  function loadPreparedPackage(run) {
     const target = targetStorage();
     if (!target) {
-      return { ok: false, reason: "storage", durable: false };
+      return { ok: false, reason: "storage" };
     }
     const envelope = readJson(target, OFFLINE_ACTION_LOG_KEY);
     const receipt = readJson(target, OFFLINE_RECEIPT_KEY);
@@ -459,11 +452,28 @@ export function createOfflineContinuityController({
       !receiptMatchesRun(receipt, run) ||
       !current
     ) {
-      return { ok: false, reason: "unprepared", durable: false };
+      return { ok: false, reason: "unprepared" };
     }
     if (!sameRunIdentity(envelope.run, run)) {
-      return { ok: false, reason: "binding", durable: false };
+      return { ok: false, reason: "binding" };
     }
+    return { ok: true, target, envelope, receipt, current };
+  }
+
+  /**
+   * @param {{
+   *   run: OfflineRunIdentity,
+   *   previous: Parameters<typeof tryAppendRunActionV2>[1],
+   *   action: Parameters<typeof tryAppendRunActionV2>[2],
+   *   next: Parameters<typeof tryAppendRunActionV2>[3]
+   * }} transition
+   */
+  async function recordTransition({ run, previous, action, next }) {
+    const loaded = loadPreparedPackage(run);
+    if (!loaded.ok) {
+      return { ok: false, reason: loaded.reason, durable: false };
+    }
+    const { target, envelope, receipt, current } = /** @type {{ target: StorageLike, envelope: Record<string, unknown>, receipt: OfflineReceipt, current: RunActionLogV2 }} */ (loaded);
     if (
       envelope.terminal === true ||
       runRecord(readJson(target, OFFLINE_RUN_RECORD_KEY))
@@ -523,23 +533,15 @@ export function createOfflineContinuityController({
     outcome,
     terminalAt = now()
   }) {
-    const target = targetStorage();
-    if (!target) {
-      return { ok: false, reason: "storage", durable: false };
+    const loaded = loadPreparedPackage(run);
+    if (!loaded.ok) {
+      return {
+        ok: false,
+        reason: loaded.reason === "binding" ? "unprepared" : loaded.reason,
+        durable: false
+      };
     }
-    const envelope = readJson(target, OFFLINE_ACTION_LOG_KEY);
-    const receipt = readJson(target, OFFLINE_RECEIPT_KEY);
-    const current = readActionLog(envelope);
-    if (
-      !isRecord(envelope) ||
-      !isRunIdentity(envelope.run) ||
-      !sameRunIdentity(envelope.run, run) ||
-      !isReceipt(receipt) ||
-      !receiptMatchesRun(receipt, run) ||
-      !current
-    ) {
-      return { ok: false, reason: "unprepared", durable: false };
-    }
+    const { target, envelope, receipt, current } = /** @type {{ target: StorageLike, envelope: Record<string, unknown>, receipt: OfflineReceipt, current: RunActionLogV2 }} */ (loaded);
     const terminal = terminalOutcome(outcome);
     if (!terminal) {
       return { ok: false, reason: "outcome", durable: false };
@@ -921,23 +923,15 @@ export function createOfflineContinuityController({
 
   /** @param {{ run: OfflineRunIdentity, reason?: string }} input */
   async function markUnrecordable({ run, reason = "unrecordable" }) {
-    const target = targetStorage();
-    if (!target) {
-      return { ok: false, reason: "storage", durable: false };
+    const loaded = loadPreparedPackage(run);
+    if (!loaded.ok) {
+      return {
+        ok: false,
+        reason: loaded.reason === "binding" ? "unprepared" : loaded.reason,
+        durable: false
+      };
     }
-    const envelope = readJson(target, OFFLINE_ACTION_LOG_KEY);
-    const receipt = readJson(target, OFFLINE_RECEIPT_KEY);
-    const current = readActionLog(envelope);
-    if (
-      !isRecord(envelope) ||
-      !isRunIdentity(envelope.run) ||
-      !sameRunIdentity(envelope.run, run) ||
-      !isReceipt(receipt) ||
-      !receiptMatchesRun(receipt, run) ||
-      !current
-    ) {
-      return { ok: false, reason: "unprepared", durable: false };
-    }
+    const { target, envelope, current } = /** @type {{ target: StorageLike, envelope: Record<string, unknown>, current: RunActionLogV2 }} */ (loaded);
     if (envelope.recordable === false) {
       return { ok: true, durable: true, recorded: false, reason };
     }

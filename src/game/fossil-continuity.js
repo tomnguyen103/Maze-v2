@@ -4,6 +4,10 @@ import {
   mergeEchoFossilCollections,
   normalizeFossilCollection
 } from "./quest-fossils.js";
+import {
+  isDeletedAccountError,
+  resolveFallbackStorage
+} from "./storage-safe.js";
 
 const STORAGE_PREFIX = "echo-maze:echo-fossils";
 const QUEST_ID_PATTERN = /^quest_[a-z0-9_-]{7,92}$/i;
@@ -25,7 +29,7 @@ export function createFossilContinuity({
   onChange = () => {},
   onStatus = () => {}
 }) {
-  const deviceStorage = resolveStorage(storage);
+  const deviceStorage = resolveFallbackStorage(storage);
   let selectedUserId = "";
   let selectedQuestId = "";
   /** @type {import("./quest-fossils.js").FossilCollection | null} */
@@ -243,32 +247,4 @@ function fossilKey(userId, questId) {
 /** @param {string} value */
 function validQuestId(value) {
   return typeof value === "string" && QUEST_ID_PATTERN.test(value);
-}
-
-/** @param {Pick<Storage, "getItem" | "setItem" | "removeItem"> | undefined} storage */
-function resolveStorage(storage) {
-  if (storage) return storage;
-  try {
-    const browserStorage = globalThis.localStorage;
-    if (browserStorage) return browserStorage;
-  } catch {
-    // Fall through to the unavailable adapter.
-  }
-  return {
-    getItem: () => null,
-    setItem: () => {
-      throw new Error("Device storage is unavailable.");
-    },
-    removeItem: () => {}
-  };
-}
-
-/** @param {unknown} error */
-function isDeletedAccountError(error) {
-  return Boolean(
-    error &&
-    typeof error === "object" &&
-    "status" in error &&
-    error.status === 410
-  );
 }

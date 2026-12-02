@@ -91,3 +91,81 @@ export function createReviewedQuestionRevisionId(
     reviewedQuestionContentDigest(question, echoLens)
   );
 }
+
+/**
+ * @template T
+ * @param {(req: { levelId: string, seed: string, wardenId: number, labyrinthNumber: number, questionOrdinal: number }) => T & { learningObjectiveId: string }} getQuestion
+ * @param {string} levelId
+ * @param {number} labyrinthNumber
+ * @param {readonly string[]} focusedObjectiveIds
+ * @param {number} count
+ * @param {number} [startOrdinal]
+ * @param {Set<string>} [usedPresentationDigests]
+ * @param {string} [missingMessage]
+ * @returns {T[]}
+ */
+export function collectFocusedQuestions(
+  getQuestion,
+  levelId,
+  labyrinthNumber,
+  focusedObjectiveIds,
+  count,
+  startOrdinal = 0,
+  usedPresentationDigests = new Set(),
+  missingMessage = `Learning Deck focus is missing reviewed content for ${levelId}.`
+) {
+  /** @type {T[]} */
+  const questions = [];
+  const searchLimit = startOrdinal + count * 16 + 64;
+  for (
+    let questionOrdinal = startOrdinal;
+    questions.length < count && questionOrdinal < searchLimit;
+    questionOrdinal += 1
+  ) {
+    const question = getQuestion({
+      levelId,
+      seed: "PUBLISHED-LEARNING-DECK",
+      wardenId: 0,
+      labyrinthNumber,
+      questionOrdinal
+    });
+    const presentationDigest = reviewedQuestionPresentationDigest(question);
+    if (
+      focusedObjectiveIds.includes(question.learningObjectiveId) &&
+      !usedPresentationDigests.has(presentationDigest)
+    ) {
+      questions.push(question);
+      usedPresentationDigests.add(presentationDigest);
+    }
+  }
+  if (questions.length !== count) {
+    throw new Error(missingMessage);
+  }
+  return questions;
+}
+
+/**
+ * @param {ReturnType<typeof normalizeQuestion>} source
+ * @param {string} capstoneId
+ */
+export function createFocusedCapstone(source, capstoneId) {
+  const content = normalizeQuestion({
+    id: capstoneId,
+    prompt: source.prompt,
+    choices: source.choices,
+    answerId: source.answerId,
+    hint: source.hint,
+    explanation: source.explanation,
+    difficultyBand: source.difficultyBand,
+    difficultyRank: source.difficultyRank,
+    topicId: source.topicId,
+    learningObjectiveId: source.learningObjectiveId
+  });
+  return normalizeQuestion({
+    ...content,
+    reviewedRevisionId: createReviewedQuestionRevisionId(
+      content,
+      "learning-deck"
+    )
+  });
+}

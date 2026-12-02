@@ -36,3 +36,31 @@ export function storageFailureReason(error) {
   }
   return "storage";
 }
+
+/**
+ * Resolves storage, returning a failing stub when storage is unavailable.
+ *
+ * @template {{ getItem: Function, setItem?: Function, removeItem?: Function }} T
+ * @param {T | undefined} storage
+ */
+export function resolveFallbackStorage(storage) {
+  return (
+    resolveStorage(storage) ?? {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error("Device storage is unavailable.");
+      },
+      removeItem: () => {}
+    }
+  );
+}
+
+/** @param {unknown} error */
+export function isDeletedAccountError(error) {
+  return Boolean(
+    error &&
+    typeof error === "object" &&
+    "status" in error &&
+    error.status === 410
+  );
+}

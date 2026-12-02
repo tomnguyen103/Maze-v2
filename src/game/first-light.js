@@ -1,5 +1,6 @@
 import { createRun } from "./engine-handle.js";
 import { getBundledQuestion } from "../questions/question-bank.js";
+import { resolveStorage } from "./storage-safe.js";
 
 export const FIRST_LIGHT_SEED = "FIRST-LIGHT-56";
 
@@ -37,21 +38,6 @@ export const FIRST_LIGHT_SUCCESSOR_ROW = Object.freeze({
  *   setItem(key: string, value: string): void
  * }} FirstLightStorage
  */
-
-/**
- * @param {FirstLightStorage | undefined} storage
- * @returns {FirstLightStorage | null}
- */
-function resolveStorage(storage) {
-  if (storage) {
-    return storage;
-  }
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Offer off gives the generation 1 Run. Offer on gives the successor row (N-07). The caller passes the Offer fact.

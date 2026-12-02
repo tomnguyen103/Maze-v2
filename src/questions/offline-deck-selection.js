@@ -9,10 +9,9 @@ import {
 } from "./learning-deck-catalog.js";
 import { getLabyrinthConfig } from "./quest-levels.js";
 import {
-  createReviewedQuestionRevisionId,
-  reviewedQuestionPresentationDigest
+  collectFocusedQuestions,
+  createFocusedCapstone
 } from "./reviewed-question-revision.js";
-import { normalizeQuestion } from "./question-contract.js";
 
 const REGION_STARTS = Object.freeze([1, 5, 9, 13, 17]);
 const NUMBER_TRAIL_TOPICS = new Set([
@@ -89,20 +88,24 @@ export function selectOfflineLearningDeckQuestion(request, usedQuestionIds) {
       return null;
     }
     const candidateNormal = collectFocusedQuestions(
+      getBundledQuestion,
       request.levelId,
       candidate.labyrinthStart,
       focusedObjectiveIds,
       candidate.minimumFocusedQuestions,
       0,
-      usedPresentationDigests
+      usedPresentationDigests,
+      "Offline Learning Deck focus is missing reviewed content."
     );
     const candidateCapstone = collectFocusedQuestions(
+      getBundledQuestion,
       request.levelId,
       candidate.labyrinthStart,
       focusedObjectiveIds,
       1,
       1500 + (regionNumber - 1) * 32,
-      usedPresentationDigests
+      usedPresentationDigests,
+      "Offline Learning Deck focus is missing reviewed content."
     )[0];
     if (regionNumber === region.regionNumber) {
       normalQuestions = candidateNormal;
@@ -177,74 +180,6 @@ function regionFor(levelId, labyrinthNumber) {
     labyrinthStart,
     minimumFocusedQuestions: Math.ceil(correctFirstDemand * 0.7)
   };
-}
-
-/**
- * @param {string} levelId
- * @param {number} labyrinthNumber
- * @param {string[]} focusedObjectiveIds
- * @param {number} count
- * @param {number} startOrdinal
- * @param {Set<string>} [usedPresentationDigests]
- */
-function collectFocusedQuestions(
-  levelId,
-  labyrinthNumber,
-  focusedObjectiveIds,
-  count,
-  startOrdinal,
-  usedPresentationDigests = new Set()
-) {
-  const questions = [];
-  const searchLimit = startOrdinal + count * 16 + 64;
-  for (
-    let questionOrdinal = startOrdinal;
-    questions.length < count && questionOrdinal < searchLimit;
-    questionOrdinal += 1
-  ) {
-    const question = getBundledQuestion({
-      levelId,
-      seed: "PUBLISHED-LEARNING-DECK",
-      wardenId: 0,
-      labyrinthNumber,
-      questionOrdinal
-    });
-    const presentationDigest = reviewedQuestionPresentationDigest(question);
-    if (
-      focusedObjectiveIds.includes(question.learningObjectiveId) &&
-      !usedPresentationDigests.has(presentationDigest)
-    ) {
-      questions.push(question);
-      usedPresentationDigests.add(presentationDigest);
-    }
-  }
-  if (questions.length !== count) {
-    throw new Error("Offline Learning Deck focus is missing reviewed content.");
-  }
-  return questions;
-}
-
-/** @param {ReturnType<typeof getBundledQuestion>} source @param {string} capstoneId */
-function createFocusedCapstone(source, capstoneId) {
-  const content = normalizeQuestion({
-    id: capstoneId,
-    prompt: source.prompt,
-    choices: source.choices,
-    answerId: source.answerId,
-    hint: source.hint,
-    explanation: source.explanation,
-    difficultyBand: source.difficultyBand,
-    difficultyRank: source.difficultyRank,
-    topicId: source.topicId,
-    learningObjectiveId: source.learningObjectiveId
-  });
-  return normalizeQuestion({
-    ...content,
-    reviewedRevisionId: createReviewedQuestionRevisionId(
-      content,
-      "learning-deck"
-    )
-  });
 }
 
 /** @param {Parameters<typeof selectOfflineLearningDeckQuestion>[0]} request @param {Set<string>} used */

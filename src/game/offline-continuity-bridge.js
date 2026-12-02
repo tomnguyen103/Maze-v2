@@ -102,29 +102,26 @@ export function createOfflineContinuityBridge(
     return runtimePromise;
   }
 
-  function continueRun() {
-    return loadRuntime().then((runtime) => runtime.continueRun());
-  }
+  /**
+   * @template {keyof OfflineContinuityRuntime} K
+   * @param {K} method
+   * @returns {OfflineContinuityRuntime[K]}
+   */
+  const forward = (method) =>
+    /** @type {OfflineContinuityRuntime[K]} */ (
+      /** @param {unknown[]} args */
+      (...args) =>
+        loadRuntime().then((runtime) =>
+          /** @type {Function} */ (runtime[method])(...args)
+        )
+    );
 
+  const continueRun = forward("continueRun");
   elements.offlineContinue.onclick = () => {
     void continueRun().catch(() => {});
   };
 
-  /** @param {Parameters<OfflineContinuityRuntime["prepare"]>[0]} locator */
-  function prepare(locator) {
-    return loadRuntime().then((runtime) => runtime.prepare(locator));
-  }
-
-  /** @param {string} runId */
-  function cancelPreparation(runId) {
-    return loadRuntime().then((runtime) => runtime.cancelPreparation(runId));
-  }
-
-  /** @param {string | null} accountScope */
-  function setAccountScope(accountScope) {
-    return loadRuntime().then((runtime) => runtime.setAccountScope(accountScope));
-  }
-
+  /** @returns {ReturnType<OfflineContinuityRuntime["signOut"]>} */
   function signOut() {
     return loadRuntime()
       .then((runtime) => runtime.signOut())
@@ -139,53 +136,30 @@ export function createOfflineContinuityBridge(
       });
   }
 
-  /** @param {Omit<Parameters<typeof clearOfflineAccountState>[0], "signOut">} dependencies */
-  function clearState(dependencies) {
+  /** @param {Omit<Parameters<typeof clearOfflineAccountState>[0], "signOut">} deps */
+  function clearState(deps) {
     return clearOfflineAccountState({
-      ...dependencies,
+      ...deps,
       signOut: () => signOut()
     });
   }
 
-  /** @param {Parameters<OfflineContinuityRuntime["recordTransition"]>[0]} previous @param {Parameters<OfflineContinuityRuntime["recordTransition"]>[1]} action @param {Parameters<OfflineContinuityRuntime["recordTransition"]>[2]} next */
-  function recordTransition(previous, action, next) {
-    return loadRuntime().then((runtime) =>
-      runtime.recordTransition(previous, action, next)
-    );
-  }
-
-  /** @param {Parameters<OfflineContinuityRuntime["selectQuestion"]>[0]} snapshot @param {Parameters<OfflineContinuityRuntime["selectQuestion"]>[1]} usedQuestionIds */
-  function selectQuestion(snapshot, usedQuestionIds) {
-    return loadRuntime().then((runtime) =>
-      runtime.selectQuestion(snapshot, usedQuestionIds)
-    );
-  }
-
-  /** @param {Parameters<OfflineContinuityRuntime["loadQuestion"]>[0]} snapshot @param {Parameters<OfflineContinuityRuntime["loadQuestion"]>[1]} key @param {Parameters<OfflineContinuityRuntime["loadQuestion"]>[2]} usedQuestionIds */
-  function loadQuestion(snapshot, key, usedQuestionIds) {
-    return loadRuntime().then((runtime) =>
-      runtime.loadQuestion(snapshot, key, usedQuestionIds)
-    );
-  }
-
   return {
-    renderFromDevice: () => loadRuntime().then((runtime) => runtime.renderFromDevice()),
-    boot: () => loadRuntime().then((runtime) => runtime.boot()),
-    reconcile: () => loadRuntime().then((runtime) => runtime.reconcile()),
-    online: () => loadRuntime().then((runtime) => runtime.online()),
+    renderFromDevice: forward("renderFromDevice"),
+    boot: forward("boot"),
+    reconcile: forward("reconcile"),
+    online: forward("online"),
     signOut,
-    prepare,
+    prepare: forward("prepare"),
     continueRun,
-    recordTransition,
-    selectQuestion,
-    loadQuestion,
-    cancelPreparation,
-    setAccountScope,
+    recordTransition: forward("recordTransition"),
+    selectQuestion: forward("selectQuestion"),
+    loadQuestion: forward("loadQuestion"),
+    cancelPreparation: forward("cancelPreparation"),
+    setAccountScope: forward("setAccountScope"),
     clearState,
-    /** @param {string} runId */
-    startRun: (runId) => loadRuntime().then((runtime) => runtime.startRun(runId)),
-    startFirstLight: () =>
-      loadRuntime().then((runtime) => runtime.startFirstLight()),
+    startRun: forward("startRun"),
+    startFirstLight: forward("startFirstLight"),
     /** @param {string | undefined} onlineRunId */
     terminal: (onlineRunId = undefined) =>
       loadRuntime().then((runtime) => runtime.terminal(onlineRunId))
