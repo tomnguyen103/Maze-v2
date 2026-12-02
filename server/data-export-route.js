@@ -3,8 +3,7 @@ import { enforceRateLimit } from "./rate-limit-request.js";
 import { safeErrorName } from "./safe-error-log.js";
 import {
   methodNotAllowed,
-  sendJson,
-  setRetryAfter
+  sendJson
 } from "./http-retry.js";
 
 export const DATA_EXPORT_PATH = "/api/me/export";
@@ -81,7 +80,6 @@ export function createDataExportHandler({
       console.error("[export] could not build a data export", {
         name: safeErrorName(error)
       });
-      setRetryAfter(response, 503);
       sendJson(response, 503, {
         error: "Your export is unavailable right now. Try again later."
       });

@@ -6,8 +6,7 @@ import { verifiedEmailDomain } from "./classroom-domain.js";
 import {
   methodNotAllowed,
   readRawBody,
-  sendJson,
-  setRetryAfter
+  sendJson
 } from "./http-retry.js";
 
 export const CLERK_WEBHOOK_PATH = "/api/clerk-webhook";
@@ -81,7 +80,6 @@ export function createClerkWebhookHandler({
       );
     } catch (error) {
       if (error instanceof WebhookConfigurationError) {
-        setRetryAfter(response, 503);
         sendJson(response, 503, {
           error: "Clerk account-deletion webhook is not configured."
         });

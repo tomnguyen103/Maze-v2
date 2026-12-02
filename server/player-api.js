@@ -11,7 +11,7 @@ import {
   TrustedReplayContentError,
   offlineReplayConfigFor
 } from "./run-replay.js";
-import { noStore, sendJson, setRetryAfter } from "./http-retry.js";
+import { noStore, sendJson } from "./http-retry.js";
 import { createLazyStripe } from "./stripe-client.js";
 import { createAdminHandler, isAdminPath } from "./admin-route.js";
 import { createAdminStore } from "./admin-store.js";
@@ -286,7 +286,6 @@ const PLAYER_PATHS = new Set([
  * @param {string} error
  */
 function sendError(response, status, error) {
-  setRetryAfter(response, status);
   sendJson(response, status, { error });
 }
 

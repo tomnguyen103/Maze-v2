@@ -8,8 +8,7 @@ import {
   createUnavailableHandler,
   methodNotAllowed,
   readJsonBody,
-  sendJson,
-  setRetryAfter
+  sendJson
 } from "./http-retry.js";
 import { answerDeletedUser } from "./deleted-user-guard.js";
 
@@ -199,7 +198,6 @@ export function createOfflineSubmissionHandler({
       console.error("[offline-submission] API request failed", {
         name: safeErrorName(error)
       });
-      setRetryAfter(response, 503);
       sendJson(response, 503, {
         error: "Offline Run submission is temporarily unavailable."
       });

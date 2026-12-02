@@ -3,8 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { URL } from "node:url";
 import {
   methodNotAllowed,
-  sendJson,
-  setRetryAfter
+  sendJson
 } from "./http-retry.js";
 
 const INTERNAL_RETRY_PATH = "/api/internal/webhook-retry";
@@ -117,7 +116,6 @@ export function createInternalHandler({
     }
     if (pathname === INTERNAL_AUDIT_CHECKPOINT_PATH) {
       if (!createAuditCheckpoint) {
-        setRetryAfter(response, 503);
         sendJson(response, 503, {
           error: "Audit checkpointing is not configured."
         });

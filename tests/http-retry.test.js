@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   SERVICE_UNAVAILABLE_RETRY_SECONDS,
+  sendJson,
   setRetryAfter
 } from "../server/http-retry.js";
 import { createHealthHandler, READY_PATH } from "../server/health-route.js";
@@ -36,6 +37,13 @@ describe("setRetryAfter", () => {
     expect(response.headers["retry-after"]).toBe(
       String(SERVICE_UNAVAILABLE_RETRY_SECONDS)
     );
+
+    const jsonResponse = fakeResponse();
+    sendJson(jsonResponse, 503, { error: "down" });
+    expect(jsonResponse.statusCode).toBe(503);
+    expect(jsonResponse.headers["retry-after"]).toBe(
+      String(SERVICE_UNAVAILABLE_RETRY_SECONDS)
+    );
   });
 
   it("stays silent on statuses that are not retryable", () => {
@@ -44,6 +52,10 @@ describe("setRetryAfter", () => {
       setRetryAfter(response, status);
       expect(response.headers["retry-after"]).toBeUndefined();
     }
+
+    const ok = fakeResponse();
+    sendJson(ok, 200, { ok: true });
+    expect(ok.headers["retry-after"]).toBeUndefined();
   });
 
   it("never overrides the budget-derived advisory rate limiting sets on 429", () => {
@@ -57,6 +69,8 @@ describe("setRetryAfter", () => {
 describe("route wiring", () => {
   const serverDir = fileURLToPath(new URL("../server/", import.meta.url));
   const PROSE_ONLY = new Set(["deleted-user-guard.js"]);
+  const SHARED_SEND_JSON =
+    /import\s*\{[^}]*\bsendJson\b[^}]*\}\s*from\s*["']\.\/http-retry\.js["']/;
 
   it("gives every route that emits a 503 a retry-after", () => {
     /** @type {string[]} */
@@ -68,7 +82,10 @@ describe("route wiring", () => {
       // Modules that only mention 503 in prose. An explicit list, so adding
       // one is a decision rather than a side effect of a looser pattern.
       if (PROSE_ONLY.has(name)) continue;
-      if (!source.includes("setRetryAfter(response,")) {
+      const setsRetryDirectly = source.includes("setRetryAfter(response,");
+      const delegatesToSendJson =
+        SHARED_SEND_JSON.test(source) && !/statusCode\s*=\s*503\b/.test(source);
+      if (!setsRetryDirectly && !delegatesToSendJson) {
         missing.push(name);
       }
     }

@@ -7,8 +7,7 @@ import { answerDeletedUser } from "./deleted-user-guard.js";
 import {
   methodNotAllowed,
   readJsonBody as readJsonBodyWith,
-  sendJson,
-  setRetryAfter
+  sendJson
 } from "./http-retry.js";
 import { getLabyrinthConfig } from "../src/questions/quest-levels.js";
 import { getClassicRunRuleset } from "../src/game/run-ruleset.js";
@@ -273,7 +272,6 @@ export function createDailyHandler({
         daily.version === 2 &&
         (await rulesetGeneration2.gate.accept()) !== "on"
       ) {
-        setRetryAfter(response, 503);
         sendJson(response, 503, {
           error: "Verified Daily version 2 is not open yet. Try again shortly."
         });

@@ -5,8 +5,7 @@ import {
 import {
   methodNotAllowed,
   readJsonBody as readJsonBodyWith,
-  sendJson,
-  setRetryAfter
+  sendJson
 } from "./http-retry.js";
 import { ClassExpeditionStateError } from "./class-expedition-store.js";
 import {
@@ -317,7 +316,6 @@ export function createClassroomHandler({
           return;
         }
         if (!provider) {
-          setRetryAfter(response, 503);
           sendJson(response, 503, {
             error: "Classroom creation is not configured."
           });
@@ -377,7 +375,6 @@ export function createClassroomHandler({
           return;
         }
         if (!provider) {
-          setRetryAfter(response, 503);
           sendJson(response, 503, {
             error: "Classroom domain verification is not configured."
           });
@@ -758,7 +755,6 @@ export function createClassroomHandler({
       }
       await store.requireTeacher(userId, selectedClassroomId);
       if (!provider) {
-        setRetryAfter(response, 503);
         sendJson(response, 503, {
           error: "Classroom invitations are not configured."
         });

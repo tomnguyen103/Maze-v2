@@ -6,8 +6,7 @@ import { safeErrorName } from "./safe-error-log.js";
 import {
   methodNotAllowed,
   readJsonBody,
-  sendJson,
-  setRetryAfter
+  sendJson
 } from "./http-retry.js";
 import { getPublishedLearningDeckOption } from "../src/questions/learning-deck-catalog.js";
 import { isPublishedLearningDeckRevision } from "../src/questions/learning-deck-identity.js";
@@ -311,7 +310,6 @@ export function createQuestionHandler(questionService, options = {}) {
       console.error("[question] request failed", {
         name: safeErrorName(error)
       });
-      setRetryAfter(response, 503);
       sendJson(response, 503, {
         error: "Question scrolls are unavailable. Try again."
       });

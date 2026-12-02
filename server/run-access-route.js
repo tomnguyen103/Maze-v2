@@ -10,8 +10,7 @@ import {
   methodNotAllowed,
   noStore,
   readJsonBody,
-  sendJson,
-  setRetryAfter
+  sendJson
 } from "./http-retry.js";
 import { answerDeletedUser } from "./deleted-user-guard.js";
 import { RunAccessConflictError } from "./run-access-store.js";
@@ -406,7 +405,6 @@ export function createRunAccessHandler({
       const limitDecision = await rateLimit("run.start", request, userId);
       if (!limitDecision.allowed) {
         if (limitDecision.degraded) {
-          setRetryAfter(response, 503);
           sendJson(response, 503, {
             error: "Run access could not be checked. Try again."
           });
@@ -468,7 +466,6 @@ export function createRunAccessHandler({
       }
       console.error("[access] API request failed");
       recordEvent("run_access_error", { category: "temporary" });
-      setRetryAfter(response, 503);
       sendJson(response, 503, {
         error: "Run access could not be checked. Try again."
       });

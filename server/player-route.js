@@ -9,8 +9,7 @@ import { answerDeletedUser } from "./deleted-user-guard.js";
 import {
   methodNotAllowed,
   readJsonBody,
-  sendJson,
-  setRetryAfter
+  sendJson
 } from "./http-retry.js";
 import { safeErrorName } from "./safe-error-log.js";
 import { UNMETERED } from "./rate-limit-config.js";
@@ -460,7 +459,6 @@ export function createPlayerApiHandler({
         return;
       }
       if (error instanceof ScoreRefusal) {
-        if (error.status === 503) setRetryAfter(response, 503);
         sendJson(response, error.status, { error: error.message, code: error.code });
         return;
       }

@@ -1,5 +1,5 @@
 import { URL } from "node:url";
-import { methodNotAllowed, sendJson, setRetryAfter } from "./http-retry.js";
+import { methodNotAllowed, sendJson } from "./http-retry.js";
 
 export const HEALTH_PATH = "/api/health";
 export const READY_PATH = "/api/ready";
@@ -109,7 +109,6 @@ export function createHealthHandler({
       clerk: clerkConfigured ? "ok" : "unconfigured"
     };
     const ready = Object.values(checks).every((check) => check === "ok");
-    if (!ready) setRetryAfter(response, 503);
     sendJson(response, ready ? 200 : 503, {
       status: ready ? "ready" : "unavailable",
       version,

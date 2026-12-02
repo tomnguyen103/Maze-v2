@@ -6,8 +6,7 @@ import { URL } from "node:url";
 import {
   methodNotAllowed,
   readJsonBody as readJsonBodyWith,
-  sendJson,
-  setRetryAfter
+  sendJson
 } from "./http-retry.js";
 
 const MAX_BODY_BYTES = 4 * 1024;
@@ -326,7 +325,6 @@ export function createAdminHandler({
       return;
     }
     if (!clearUsername) {
-      setRetryAfter(response, 503);
       sendJson(response, 503, { error: "Username changes are unavailable." });
       return;
     }
@@ -949,6 +947,5 @@ function unavailable(response, operation, error) {
   console.error(`[admin] ${operation.toLowerCase()} failed`, {
     name: safeErrorName(error)
   });
-  setRetryAfter(response, 503);
   sendJson(response, 503, { error: `${operation} is unavailable.` });
 }

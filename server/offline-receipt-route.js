@@ -18,8 +18,7 @@ import {
   createUnavailableHandler,
   methodNotAllowed,
   readJsonBody,
-  sendJson,
-  setRetryAfter
+  sendJson
 } from "./http-retry.js";
 import { UNMETERED } from "./rate-limit-config.js";
 import { enforceRateLimit } from "./rate-limit-request.js";
@@ -365,7 +364,6 @@ export function createOfflineReceiptHandler({
         sendJson(response, 400, { error: error.message });
         return;
       }
-      setRetryAfter(response, 503);
       sendJson(response, 503, {
         error: "Offline Continuity could not be issued. Try again."
       });

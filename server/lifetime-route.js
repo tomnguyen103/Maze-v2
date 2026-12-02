@@ -7,8 +7,7 @@ import {
   methodNotAllowed,
   readJsonBody,
   readRawBody,
-  sendJson,
-  setRetryAfter
+  sendJson
 } from "./http-retry.js";
 import { LifetimeOwnershipError } from "./lifetime-service.js";
 import { safeErrorName } from "./safe-error-log.js";
@@ -184,7 +183,6 @@ export function createLifetimeHandler({
       console.error("[lifetime] browser request failed", {
         name: safeErrorName(error)
       });
-      setRetryAfter(response, 503);
       sendJson(response, 503, {
         error: "Lifetime Membership is unavailable. Your progress is safe."
       });
