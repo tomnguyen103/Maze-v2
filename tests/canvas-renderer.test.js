@@ -3340,3 +3340,107 @@ describe("M1 S3 theme repaints", () => {
     }
   });
 });
+
+describe("canvas-late-marks retry", () => {
+  it("US-01.5 retries canvas-late-marks with ?retry=1 on failure and clears loading state when both reject", async () => {
+    let firstRejects = true;
+    let retryRejects = false;
+    const firstCalls = vi.fn();
+    const retryCalls = vi.fn();
+    const drawChallengeBand = vi.fn();
+
+    const loadRenderer = async () => {
+      vi.resetModules();
+      vi.doMock("../src/game/canvas-late-marks.js", () => {
+        firstCalls();
+        if (firstRejects) throw new Error("late marks chunk failed");
+        return { drawChallengeBand, drawGen2Marks: vi.fn(), drawPulseFlaps: vi.fn() };
+      });
+      vi.doMock("../src/game/canvas-late-marks.js?retry=1", () => {
+        retryCalls();
+        if (retryRejects) throw new Error("late marks retry chunk failed");
+        return { drawChallengeBand, drawGen2Marks: vi.fn(), drawPulseFlaps: vi.fn() };
+      });
+      const { createCanvasRenderer: createFreshRenderer } = await import("../src/game/canvas-renderer.js");
+      return createFreshRenderer;
+    };
+
+    const noop = () => {};
+    const makeCtx = () =>
+      new Proxy(
+        {},
+        {
+          get: (_target, prop) => {
+            if (prop === "createPattern") return () => ({ pattern: true });
+            if (prop === "createRadialGradient") return () => ({ addColorStop: noop });
+            return noop;
+          }
+        }
+      );
+    const makeCanvas = () => ({
+      getBoundingClientRect: () => ({ width: 640, height: 640 }),
+      getClientRects: () => [{}],
+      getContext: () => makeCtx(),
+      height: 640,
+      isConnected: true,
+      style: { setProperty: noop },
+      width: 640
+    });
+    const makeLayer = (/** @type {number} */ w, /** @type {number} */ h) => ({
+      width: w,
+      height: h,
+      getContext: () => makeCtx()
+    });
+
+    /** @type {Array<{ destroy: () => void }>} */
+    const localRenderers = [];
+    try {
+      seedBoardTokens();
+
+      // 1. First import rejects -> retries ?retry=1 and renders late mark.
+      const createFreshRenderer = await loadRenderer();
+      const r1 = createFreshRenderer(
+        /** @type {HTMLCanvasElement} */ (/** @type {unknown} */ (makeCanvas())),
+        /** @type {never} */ (() => new Promise(() => {})),
+        undefined,
+        /** @type {never} */ (makeLayer)
+      );
+      localRenderers.push(r1);
+      r1.render({ ...questRun("retry-ok", "trail-scout", 9), status: /** @type {const} */ ("challenge") });
+      await vi.waitFor(() => expect(drawChallengeBand).toHaveBeenCalledTimes(1));
+      expect(firstCalls).toHaveBeenCalledTimes(1);
+      expect(retryCalls).toHaveBeenCalledTimes(1);
+
+      // 2. Both reject -> clears lateLoading/lateWaiting so a subsequent render can retry and succeed.
+      firstRejects = true;
+      retryRejects = true;
+      firstCalls.mockClear();
+      retryCalls.mockClear();
+      drawChallengeBand.mockClear();
+      const createFreshRenderer2 = await loadRenderer();
+      const r2 = createFreshRenderer2(
+        /** @type {HTMLCanvasElement} */ (/** @type {unknown} */ (makeCanvas())),
+        /** @type {never} */ (() => new Promise(() => {})),
+        undefined,
+        /** @type {never} */ (makeLayer)
+      );
+      localRenderers.push(r2);
+      const challengeRun = { ...questRun("retry-both-fail", "trail-scout", 9), status: /** @type {const} */ ("challenge") };
+      r2.render(challengeRun);
+      await vi.waitFor(() => expect(retryCalls).toHaveBeenCalledTimes(1));
+      // Allow the .catch() cleanup microtask to settle before re-rendering.
+      await new Promise((done) => setTimeout(done, 0));
+      expect(drawChallengeBand).not.toHaveBeenCalled();
+
+      retryRejects = false;
+      r2.render(challengeRun);
+      await vi.waitFor(() => expect(drawChallengeBand).toHaveBeenCalledTimes(1));
+      expect(retryCalls).toHaveBeenCalledTimes(2);
+    } finally {
+      for (const renderer of localRenderers) renderer.destroy();
+      vi.doUnmock("../src/game/canvas-late-marks.js");
+      vi.doUnmock("../src/game/canvas-late-marks.js?retry=1");
+      vi.resetModules();
+    }
+  });
+});

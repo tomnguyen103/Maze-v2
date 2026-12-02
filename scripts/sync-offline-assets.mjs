@@ -44,6 +44,7 @@ const OFFLINE_ENTRY_KEYS = [
   "src/game/shell/terminal-outcome.js",
   "src/game/shell/terminal-outcome.js?retry=1",
   "src/game/canvas-late-marks.js",
+  "src/game/canvas-late-marks.js?retry=1",
   // A Warden contact and its answer load these with no network.
   "src/game/shell/challenge-question-loop.js",
   "src/game/shell/challenge-question-loop.js?retry=1",

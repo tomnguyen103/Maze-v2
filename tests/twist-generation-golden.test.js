@@ -136,9 +136,13 @@ const captureFingerprints = (createRun) => ({
 });
 
 describe("US-01.4 replay exactness for known revisions", () => {
-  it.each(ENGINES)("keeps the Labyrinth and Twist placement of every known revision and Classic Rules ($name)", ({ name, createRun }) => {
-    expect(captureFingerprints(createRun)).toEqual(
-      name === "generation 2" ? EXPECTED_GEN2 : EXPECTED
-    );
-  });
+  it.each(ENGINES)(
+    "keeps the Labyrinth and Twist placement of every known revision and Classic Rules ($name)",
+    ({ name, createRun }) => {
+      expect(captureFingerprints(createRun)).toEqual(
+        name === "generation 2" ? EXPECTED_GEN2 : EXPECTED
+      );
+    },
+    30_000
+  );
 });

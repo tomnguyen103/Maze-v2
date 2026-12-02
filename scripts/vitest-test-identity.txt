@@ -611,6 +611,7 @@ tests/canvas-renderer.test.js > US-08 — Labyrinth canvas reads as paper US-08.
 tests/canvas-renderer.test.js > US-08 — Labyrinth canvas reads as paper US-08.3 draws without changing the run it reads
 tests/canvas-renderer.test.js > US-08 — Labyrinth canvas reads as paper US-08.4 draws identical calls when the same state is drawn twice
 tests/canvas-renderer.test.js > US-08 — Labyrinth canvas reads as paper US-08.5 falls back to the built-in palette when a CSS variable is missing and still draws
+tests/canvas-renderer.test.js > canvas-late-marks retry US-01.5 retries canvas-late-marks with ?retry=1 on failure and clears loading state when both reject
 tests/checkpoint-runner.test.js > audit checkpoint runner retries service construction after a transient loader failure
 tests/class-constellation.test.js > Class Constellation projection cannot reconstruct a Student route from the fixed milestone shape
 tests/class-constellation.test.js > Class Constellation projection keeps the projection forming below 20 distinct escaped Students
@@ -2928,6 +2929,10 @@ tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and ac
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts finishRun reports an unavailable Run summary when both outcome imports fail
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts ignores settled earlier Challenge fetches after Escape -> Retry challenge with the same key and guards activeDaily post-await (Round 1)
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts lets Escape cancel an unanswered Challenge during Retry question and ignores late post-await fetch resolutions (C1 follow-up)
+tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts persistOutcome does not overwrite applied deferred cloud Quest on retry after a failed local Quest write, successful cloud Quest save, and later throw
+tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts persistOutcome keeps pendingRunReplay on a failed lost-Run save and writes replay on retry without advancing Quest
+tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts persistOutcome retries saving applied deferred cloud Quest when its QuotaExceededError write failed before a later throw
+tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts persistOutcome shares idempotency state between primary and ?retry=1 module instances
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts persistOutcome writes a failed Run Record and Quest Progress save again on a retry
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts persistOutcome writes the Run Record and the Quest Progress once for one Run
 tests/shell-p2-persistence-recovery.test.js > P2 shell storage, recovery, and access contracts persistTerminalOutcome does not wait for the next-Run engine preload

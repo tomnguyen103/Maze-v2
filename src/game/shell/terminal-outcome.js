@@ -1,9 +1,23 @@
-import { advanceQuest, saveQuestProgress } from "../quest-progress.js";
+import { advanceQuest, loadQuestProgress, saveQuestProgress } from "../quest-progress.js";
 import { GUEST_REPLAY_OWNER_ID, saveRunRecord } from "../storage.js";
 
-// The last Run whose Run Record saved, and the last Run's advanced Quest Progress. A failed save stays unmarked, so a retry writes it again.
-let recordSavedRun = /** @type {object | null} */ (null);
-let questWrite = /** @type {{ run: object, progress: any, saved: boolean } | null} */ (null);
+// Share idempotency state across primary and ?retry=1 module instances via shellState.
+const TERMINAL_OUTCOME_STATE = Symbol.for("echo-maze.terminalOutcomeState");
+
+/**
+ * @param {typeof import("./state.js").shellState} shellState
+ * @returns {{ recordSavedRun: object | null, questWrite: { run: object, progress: any, saved: boolean } | null }}
+ */
+function outcomeIdempotencyState(shellState) {
+  const carrier =
+    /** @type {Record<symbol, { recordSavedRun: object | null, questWrite: { run: object, progress: any, saved: boolean } | null } | undefined>} */ (
+      /** @type {unknown} */ (shellState)
+    );
+  return (carrier[TERMINAL_OUTCOME_STATE] ??= {
+    recordSavedRun: null,
+    questWrite: null
+  });
+}
 
 /**
  * Writes a finished Run's local and server records. It lives in its own chunk
@@ -91,10 +105,11 @@ export async function persistOutcome(currentRun, finished, shell) {
   if (currentRun !== shellState.run) {
     return /** @type {const} */ ({ kind: "stale", run: currentRun, won });
   }
+  const outcomeState = outcomeIdempotencyState(shellState);
   const replayToSave = shellState.pendingRunReplay;
   const actionLogToSubmit = shellState.pendingRunActionLogV2;
   // A retry after a later failure must not store a second Run Record or advance the Quest twice.
-  const recordSave = recordSavedRun === currentRun
+  const recordSave = outcomeState.recordSavedRun === currentRun
     ? { saved: true, records: shellState.runRecords }
     : saveRunRecord(
     {
@@ -119,9 +134,11 @@ export async function persistOutcome(currentRun, finished, shell) {
     undefined,
     runReplayOwnerId ?? undefined
   );
-  if (recordSave.saved) recordSavedRun = currentRun;
+  if (recordSave.saved) {
+    outcomeState.recordSavedRun = currentRun;
+    shellState.pendingRunReplay = null;
+  }
   shellState.runRecords = recordSave.records;
-  shellState.pendingRunReplay = null;
   shellState.pendingRunActionLogV2 = null;
   shellState.bestEscapeRecord = bestEscape(shellState.runRecords);
   /** @type {ReturnType<typeof saveQuestProgress> | null} */
@@ -150,13 +167,13 @@ export async function persistOutcome(currentRun, finished, shell) {
         );
       }
       // A retry reads the advanced Quest Progress from the shell, so it saves the kept advance and never advances again.
-      if (questWrite?.run !== currentRun) {
-        questWrite = { run: currentRun, progress: advanceQuest(currentProgress), saved: false };
+      if (outcomeState.questWrite?.run !== currentRun) {
+        outcomeState.questWrite = { run: currentRun, progress: advanceQuest(currentProgress), saved: false };
       }
-      if (!questWrite.saved) {
-        questSave = saveQuestProgress(questWrite.progress);
+      if (!outcomeState.questWrite.saved) {
+        questSave = saveQuestProgress(outcomeState.questWrite.progress);
         shellState.questProgress = questSave.progress;
-        questWrite.saved = questSave.saved;
+        outcomeState.questWrite.saved = questSave.saved;
       }
     } else {
       shellState.activeRunLocator = null;
@@ -196,6 +213,12 @@ export async function persistOutcome(currentRun, finished, shell) {
     await applyPendingDeferredCloudQuest();
     if (currentRun !== shellState.run) {
       return /** @type {const} */ ({ kind: "stale", run: currentRun, won });
+    }
+    if (shellState.questProgress !== finishedProgress && outcomeState.questWrite?.run === currentRun) {
+      outcomeState.questWrite.progress = shellState.questProgress;
+      const stored = loadQuestProgress();
+      outcomeState.questWrite.saved =
+        stored !== null && JSON.stringify(stored) === JSON.stringify(shellState.questProgress);
     }
     if (won) {
       // The next-Run engine preload must not delay the result card.
