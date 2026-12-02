@@ -14,7 +14,10 @@
 import { Pool } from "pg";
 import { createAuditStore } from "../server/audit-store.js";
 import { createAuditRecorder, SYSTEM_ACTORS } from "../server/audit.js";
-import { normalizeDatabaseConnectionString } from "../server/database.js";
+import {
+  createQueryAdapter,
+  normalizeDatabaseConnectionString
+} from "../server/database.js";
 import { createRoleStore } from "../server/rbac.js";
 import { isRole } from "../shared/permissions.js";
 
@@ -77,19 +80,7 @@ try {
     query_timeout: 60000
   });
   pool = grantPool;
-  const adapter = {
-    /**
-     * @param {string} sql
-     * @param {unknown[]} [values]
-     */
-    async query(sql, values) {
-      const result = await grantPool.query(sql, values);
-      return {
-        rows: /** @type {Record<string, unknown>[]} */ (result.rows)
-      };
-    }
-  };
-  const store = createRoleStore(adapter);
+  const store = createRoleStore(createQueryAdapter(grantPool));
   const current = await store.getRole(userId);
   if (current === role) {
     // Re-running the bootstrap must not rewrite updated_at or file a role.grant
