@@ -417,42 +417,45 @@ describe("Compass, Audio, A11y & Renderer bug-fix properties", () => {
       },
       ({ hidden, messages, interleaveFrame }) => {
         vi.useFakeTimers();
-        vi.spyOn(document, "hidden", "get").mockReturnValue(hidden);
-        /** @type {FrameRequestCallback[]} */
-        const frames = [];
-        vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
-          frames.push(cb);
-          return frames.length;
-        });
+        try {
+          vi.spyOn(document, "hidden", "get").mockReturnValue(hidden);
+          /** @type {FrameRequestCallback[]} */
+          const frames = [];
+          vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+            frames.push(cb);
+            return frames.length;
+          });
 
-        document.body.innerHTML = `<p id="live-prop" aria-live="polite"></p>`;
-        const region = /** @type {HTMLElement} */ (document.getElementById("live-prop"));
+          document.body.innerHTML = `<p id="live-prop" aria-live="polite"></p>`;
+          const region = /** @type {HTMLElement} */ (document.getElementById("live-prop"));
 
-        for (let i = 0; i < messages.length; i += 1) {
-          announceInto(region, messages[i]);
-          if (interleaveFrame && i < messages.length - 1) {
-            if (hidden) {
-              vi.advanceTimersByTime(0);
-            } else {
+          for (let i = 0; i < messages.length; i += 1) {
+            announceInto(region, messages[i]);
+            if (interleaveFrame && i < messages.length - 1) {
+              if (hidden) {
+                vi.advanceTimersByTime(0);
+              } else {
+                frames.shift()?.(0);
+              }
+            }
+          }
+
+          if (hidden) {
+            vi.runAllTimers();
+          } else {
+            while (frames.length > 0) {
               frames.shift()?.(0);
+              // No older message may ever appear once the last call started.
+              for (let i = 0; i < messages.length - 1; i += 1) {
+                expect(region.textContent).not.toBe(messages[i]);
+              }
             }
           }
+          expect(region.textContent).toBe(messages.at(-1));
+        } finally {
+          vi.restoreAllMocks();
+          vi.useRealTimers();
         }
-
-        if (hidden) {
-          vi.runAllTimers();
-        } else {
-          while (frames.length > 0) {
-            frames.shift()?.(0);
-            // No older message may ever appear once the last call started.
-            for (let i = 0; i < messages.length - 1; i += 1) {
-              expect(region.textContent).not.toBe(messages[i]);
-            }
-          }
-        }
-        expect(region.textContent).toBe(messages.at(-1));
-        vi.restoreAllMocks();
-        vi.useRealTimers();
       },
       { seed: "118ccab-live-announcer", runs: 30, label: "live-announcer-supersede" }
     );

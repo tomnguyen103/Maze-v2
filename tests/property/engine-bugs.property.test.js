@@ -480,10 +480,28 @@ describe("Engine bug-fix properties", () => {
           /** @type {any} */
           let action;
           if (run.status === "challenge") {
-            action =
-              roll % 4 === 0
-                ? { type: "skip-challenge" }
-                : { type: "answer-challenge", correct: roll % 3 !== 0 };
+            action = !run.challenge?.question
+              ? {
+                  type: "provide-question",
+                  question: {
+                    id: `prop-q-${roll}`,
+                    prompt: "1 + 1?",
+                    choices: [
+                      { id: "a", label: "2" },
+                      { id: "b", label: "3" }
+                    ],
+                    answerId: "a",
+                    hint: "Count.",
+                    explanation: "Two.",
+                    difficultyBand: "foundation",
+                    difficultyRank: 1,
+                    topicId: "addition",
+                    learningObjectiveId: "obj-1"
+                  }
+                }
+              : roll % 4 === 0
+                ? { type: "skip-question" }
+                : { type: "answer-question", answerId: roll % 3 !== 0 ? "a" : "b" };
           } else if (run.pulseExpiresAt !== null && roll % 5 === 0) {
             // Immediate second Pulse from same tile finds no new tiles (N-14): spends nothing.
             if (run.event.type === "pulse") {
@@ -552,5 +570,29 @@ describe("Engine bug-fix properties", () => {
       },
       { seed: "57f31ed-gen2-e3", runs: 25, label: "gen2-e3-wardens-and-pulse" }
     );
+  });
+
+  it("helpers.everyReachableTileReachesObjectives treats EchoBridge shortcuts as open when checking one-way pockets", () => {
+    // 5x7 labyrinth with left chamber (cols 1..2) and isolated right pocket (col 4..5) joined by a closed EchoBridge across wall (2,3).
+    const lab = [
+      [0, 0, 0, 0, 0, 0, 0],
+      [0, 1, 1, 0, 1, 1, 0],
+      [0, 1, 1, 0, 1, 1, 0],
+      [0, 1, 1, 0, 1, 1, 0],
+      [0, 0, 0, 0, 0, 0, 0]
+    ];
+    const start = { row: 2, col: 1 };
+    const objectives = [{ row: 2, col: 2 }];
+    const echoBridges = [
+      /** @type {any} */ ({
+        echoIndex: 0,
+        from: { row: 2, col: 2 },
+        to: { row: 2, col: 4 },
+        open: false
+      })
+    ];
+    // With EchoBridge open in forward BFS (withShortcuts=true), (2,4) is reachable,
+    // but cannot return to (2,2) when shortcuts are closed (withShortcuts=false) -> false.
+    expect(reachabilityGen2(lab, start, objectives, [], echoBridges)).toBe(false);
   });
 });

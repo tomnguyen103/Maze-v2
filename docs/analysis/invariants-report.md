@@ -41,8 +41,8 @@ Four additional counterexamples document intentional boundaries or legacy behavi
 
 ### Deductive Proofs (Domain 1)
 
-- **INV-01**: `validateRun` requires `everyReachableTileReachesObjectives(labyrinth, explorer, [gate, ...echoes], windways, shortcuts)` (`src/game/engine-gen2/validator.js:40`). Forward BFS (`withShortcuts = true`) explores every tile reachable under all shortcuts open; backward BFS (`withShortcuts = false`) verifies a path back to each objective with all shortcuts closed (`src/game/engine-gen2/helpers.js:231-280`). Echo Bridges open monotonically (`false -> true`) and Tide Doors toggle periodically, so every reachable state can always reach all uncollected Echoes and the Gate. Verified on `bright-start` with full `(tile x mask x tidePhase)` search `findSoftLock`.
-- **INV-02**: `tidePhaseOpen(moves, period, offset)` equals `Math.floor((moves + offset) / period) % 2 === 0` (`src/game/engine-gen2/helpers.js:290-292`), which is periodic in `moves` with period `2 * period`. `findPar` performs unweighted BFS over `(row, col, mask, moves % (2 * tidePeriod))` with the exact same shortcut and Windway edge rules as `resolveMove` (`helpers.js:317-325` vs `game-session.js:581-606`). Confirmed against `applyAction` BFS across all 6 successor revisions.
+- **INV-01**: `validateRun` requires `everyReachableTileReachesObjectives(labyrinth, explorer, [gate, ...echoes], windways, shortcuts)` (`src/game/engine-gen2/validator.js:40`). Forward BFS (`withShortcuts = true`) explores every tile reachable under all shortcuts open (`~0` EchoBridge bitmask and `open = true` TideDoors); backward BFS (`withShortcuts = false`) verifies a path back to each objective with all shortcuts closed (`src/game/engine-gen2/helpers.js:175-259`). Echo Bridges open monotonically (`false -> true`) and Tide Doors toggle periodically, so every reachable state can always reach all uncollected Echoes and the Gate. Verified on `bright-start` with full `(tile x mask x tidePhase)` search `findSoftLock`.
+- **INV-02**: `tidePhaseOpen(moves, period, offset)` equals `Math.floor((moves + offset) / period) % 2 === 0` (`src/game/engine-gen2/helpers.js:268-270`), which is periodic in `moves` with period `2 * period`. `findPar` performs unweighted BFS over `(row, col, mask, moves % (2 * tidePeriod))` with the exact same shortcut and Windway edge rules as `resolveMove` (`helpers.js:282-329` vs `game-session.js:584-613`). Confirmed against `applyAction` BFS across all 6 successor revisions.
 - **INV-04**: `generateRun` returns a non-fallback Run only when `validateRun(run).length === 0` (`src/game/engine-gen2/generator.js:31`). That guard directly checks `0.15 * area <= par <= 0.39 * area` (`N-01`), exact open-tile loop formula (`N-16`), `par > 1.1 * direct` when Echoes exist (`N-17`), `spawnDistance > interceptRadius` (`R-17`), and exact entity counts (`R-30`).
 
 ---
@@ -51,18 +51,18 @@ Four additional counterexamples document intentional boundaries or legacy behavi
 
 | ID | Status | Summary | Code / Harness |
 | --- | --- | --- | --- |
-| INV-07 | PROVED | Tide phase depends solely on `moves`; bumps preserve phase | `game-session.js:540-561,583-632`, `engine-gen2.invariants.test.js` |
-| INV-08 | PROVED | Gen2 LOS blocks across walls (`N-10`); `revealed` only grows | `game-session.js:811-814,1434-1452`, `engine-gen2.invariants.test.js` |
-| INV-09 | PROVED | Refused or empty Pulse preserves all state except `event` | `game-session.js:714-750`, `engine-gen2.invariants.test.js` |
-| INV-10 | COUNTEREXAMPLE FOUND | Engine permits second Pulse while previous Pulse is active | `game-session.js:714-750`, `DOUBLE-PULSE` (`counterexamples.mjs`) |
+| INV-07 | PROVED | Tide phase depends solely on `moves`; bumps preserve phase | `game-session.js:547-568,584-621`, `engine-gen2.invariants.test.js` |
+| INV-08 | PROVED | Gen2 LOS blocks across walls (`N-10`); `revealed` only grows | `game-session.js:803-806,1185-1203`, `engine-gen2.invariants.test.js` |
+| INV-09 | PROVED | Refused or empty Pulse preserves all state except `event` | `game-session.js:721-756`, `engine-gen2.invariants.test.js` |
+| INV-10 | COUNTEREXAMPLE FOUND | Engine permits second Pulse while previous Pulse is active | `game-session.js:721-756`, `DOUBLE-PULSE` |
 | INV-11 | PROVED | Compass Listen and Canvas hide Fog-only and Remembered entities | `trail-compass.js:194-238`, `canvas-renderer.js:209,247-280` |
-| INV-12 | COUNTEREXAMPLE FOUND | Trail Compass misreports non-carry adjacent Windway exits on gen2 | `trail-compass.js:146-166`, `TC-WW-1` (`counterexamples.mjs`) |
+| INV-12 | COUNTEREXAMPLE FOUND | Trail Compass misreports non-carry adjacent Windway exits on gen2 | `trail-compass.js:146-166`, `TC-WW-1` |
 
 ### Deductive Proofs (Domain 2)
 
-- **INV-07**: `resolveTidePhase` returns `next` immediately when `next.moves === previous.moves` (`src/game/engine-gen2/game-session.js:541-546`). Wall bumps (`!isPassage && !echoBridge && !tideDoor`), invalid Windways, and sealed-Gate bumps (`game-session.js:616`) leave `moves` unchanged. When `moves` advances, every door receives `tidePhaseOpen(next.moves, previous.tidePeriod, previous.tideOffset)`.
-- **INV-08**: `revealKeys(labyrinth, center, 2, true)` admits `distance === 2` straight tiles only when the midpoint equals `1`, and diagonal tiles only when at least one orthogonal neighbor equals `1` (`src/game/engine-gen2/game-session.js:1434-1452`). `revealExplorerArea` and `resolvePulse` merge via `[...new Set([...run.revealed, ...added])]`, so `revealed` never loses keys.
-- **INV-09**: `resolvePulse` checks `run.pulses <= 0` first (`pulse-empty`), then checks `pulseVisible.every(key => run.revealed.includes(key))` (`pulse-refused`), and returns `{ ...run, event }` with zero changes to `pulses`, `moves`, `revealed`, `pulseVisible`, `pulseExpiresAt`, or `wardens` (`src/game/engine-gen2/game-session.js:715-729`). `resolveTidePhase` exits early because `moves` did not change.
+- **INV-07**: `resolveTidePhase` returns `next` immediately when `next.moves === previous.moves` (`src/game/engine-gen2/game-session.js:547-553`). Wall bumps (`!isPassage && !echoBridge && !tideDoor`), invalid Windways, and sealed-Gate bumps (`game-session.js:616`) leave `moves` unchanged. When `moves` advances, every door receives `tidePhaseOpen(next.moves, previous.tidePeriod, previous.tideOffset)`.
+- **INV-08**: `revealKeys(labyrinth, center, 2, true)` admits `distance === 2` straight tiles only when the midpoint equals `1`, and diagonal tiles only when at least one orthogonal neighbor equals `1` (`src/game/engine-gen2/game-session.js:1185-1203`). `revealExplorerArea` and `resolvePulse` merge via `[...new Set([...run.revealed, ...added])]`, so `revealed` never loses keys.
+- **INV-09**: `resolvePulse` checks `run.pulses <= 0` first (`pulse-empty`), then checks `pulseVisible.every(key => run.revealed.includes(key))` (`pulse-refused`), and returns `{ ...run, event }` with zero changes to `pulses`, `moves`, `revealed`, `pulseVisible`, `pulseExpiresAt`, or `wardens` (`src/game/engine-gen2/game-session.js:721-738`). `resolveTidePhase` exits early because `moves` did not change.
 - **INV-11**: In generation 2, `describeListenTargets` (`src/game/trail-compass.js:196`) and `paint` (`src/game/canvas-renderer.js:209`) both compute `Set([...run.inSight, ...run.pulseVisible])` and emit or draw Wardens, the Gate, and Echoes only when their tile key belongs to that live set.
 
 ---
@@ -71,18 +71,18 @@ Four additional counterexamples document intentional boundaries or legacy behavi
 
 | ID | Status | Summary | Code / Harness |
 | --- | --- | --- | --- |
-| INV-13 | PROVED | Warden step equals prior `warden.next` Telegraph (`N-02`) | `game-session.js:372-375,862-946`, `engine-gen2.invariants.test.js` |
-| INV-14 | PROVED | Lured Warden never steps closer to Explorer (`N-12`) | `game-session.js:908-917`, `engine-gen2.invariants.test.js` |
-| INV-15 | COUNTEREXAMPLE FOUND | `returnToPost` places Warden onto Windway source or Echo | `game-session.js:1011-1023`, `R2P-LIVE-380`, `R2P-EG-884` |
-| INV-16 | PROVED | `wardensDefeated` bound, Vitality monotonicity, terminal freeze | `game-session.js:462-515,977-999`, `engine-gen2.invariants.test.js` |
-| INV-17 | PROVED | Quest Level Run Score stays inside `[0, 1500]` (`[500, 1500]` win) | `helpers.js:396`, `run-replay-contract.js:16-19`, `quest-levels.js` |
+| INV-13 | PROVED | Warden step equals prior `warden.next` Telegraph (`N-02`) | `game-session.js:374-383,847-930`, `engine-gen2.invariants.test.js` |
+| INV-14 | PROVED | Lured Warden never steps closer to Explorer (`N-12`) | `game-session.js:891-904`, `engine-gen2.invariants.test.js` |
+| INV-15 | COUNTEREXAMPLE FOUND | `returnToPost` places Warden onto Windway source or Echo | `game-session.js:994-1011`, `R2P-LIVE-380`, `R2P-EG-884` |
+| INV-16 | PROVED | `wardensDefeated` bound, Vitality monotonicity, terminal freeze | `game-session.js:469-522,960-985`, `engine-gen2.invariants.test.js` |
+| INV-17 | PROVED | Quest Level Run Score stays inside `[0, 1500]` (`[500, 1500]` win) | `helpers.js:413`, `run-replay-contract.js:16-19`, `quest-levels.js` |
 | INV-23 | EMPIRICALLY TESTED | Start sight `>= 2`, finite `par`, Warden mode rank (`N = 1,200` states) | `warden-mode.js:8-18`, `engine-gen2.invariants.test.js` |
 
 ### Deductive Proofs & Empirical Coverage (Domain 3)
 
-- **INV-13**: On every active Move or valid Pulse that does not end in `echo-hush` pickup or contact, `stepWardens` sets each Warden position to `warden.next` (`src/game/engine-gen2/game-session.js:862-864`), and `applyAction` then calls `planWardens` (`game-session.js:373-376`) to compute the next `mode` and `next`. `ring-bell` plans without a step (`game-session.js:773-789`).
-- **INV-14**: When `bellDistances` is present in `planWardens`, every visible Warden restricts candidates to `[warden, ...free.filter(p => at(explorerDistances, p) >= distance)]` (`src/game/engine-gen2/game-session.js:911`), so `next` never lowers distance to the Explorer tile of the ring.
-- **INV-16**: `wardensDefeated` is assigned only at line 503 via distinct `defeated` flags (`<= wardenCount + (gateWarden ? 1 : 0)`). Vitality only decrements by 1 (`lines 462, 977`) and transitions to `"lost"` at `0`. Terminal `"won"` and `"lost"` states return `run` unchanged on all actions except `"restart"` (`lines 385, 513`).
+- **INV-13**: On every active Move or valid Pulse that does not end in `echo-hush` pickup or contact, `stepWardens` sets each Warden position to `warden.next` (`src/game/engine-gen2/game-session.js:847`), and `applyAction` then calls `planWardens` (`game-session.js:382`) to compute the next `mode` and `next`. `ring-bell` plans without a step (`game-session.js:777-793`).
+- **INV-14**: When `bellDistances` is present in `planWardens`, every visible Warden restricts candidates to `[warden, ...free.filter(p => at(explorerDistances, p) >= distance)]` (`src/game/engine-gen2/game-session.js:895-904`), so `next` never lowers distance to the Explorer tile of the ring.
+- **INV-16**: `wardensDefeated` is assigned only at line 510 via distinct `defeated` flags (`<= wardenCount + (gateWarden ? 1 : 0)`). Vitality only decrements by 1 (`lines 469, 960`) and transitions to `"lost"` at `0`. Terminal `"won"` and `"lost"` states return `run` unchanged on all actions except `"restart"` (`lines 393, 520`).
 - **INV-17**: Across all 3 `QUEST_LEVELS` and 20 Labyrinths (`src/questions/quest-levels.js:47-113`), gen1 max score is `8*50 + 6*100 + 500 = 1500`; gen2 max vitality is `4 + 1 = 5` (`bright-start` with `warden-bells` `+1`), so `escapeScore(5, par, par) = 1500`, and `Math.max(500, ...)` floors wins at `500`.
 - **INV-23 (`EMPIRICALLY TESTED`, N = 1,200)**: Bounded model check across 60 seeded Runs (10 per successor revision) x 20 actions (`1,200` reachable states) confirms `inSight.length >= 2`, finite `par`, and exact `summarizeWardenMode` priority `intercept > hunt > lured > patrol` (`cleared` when empty).
 
@@ -100,7 +100,7 @@ Four additional counterexamples document intentional boundaries or legacy behavi
 
 ### Deductive Proofs (Domain 4)
 
-- **INV-18**: Both engines derive randomness solely from FNV-1a + Mulberry32 over normalized `seed` (`game-session.js:1477-1490`) and sort ties by code-unit `compareKeys`. `verifyRunReplay` and `verifyOfflineRunReplay` enforce monotonic integer `elapsedMs <= 14_400_000`, reject time advance during Challenge (`server/run-replay.js:154-159,253-258`), reject no-op actions via `!actionAdvancedRun`, reject post-terminal actions, and reject `questions: true` runs (`assertScoreEntryRun`).
+- **INV-18**: Both engines derive randomness solely from FNV-1a + Mulberry32 over normalized `seed` (`game-session.js:1228-1237`) and sort ties by code-unit `compareKeys`. `verifyRunReplay` and `verifyOfflineRunReplay` enforce monotonic integer `elapsedMs <= 14_400_000`, reject time advance during Challenge (`server/run-replay.js:154-159,253-258`), reject no-op actions via `!actionAdvancedRun`, reject post-terminal actions, and reject `questions: true` runs (`assertScoreEntryRun`).
 - **INV-19**: `authorizeRun` locks `player_access FOR UPDATE`, throws `RunAccessConflictError` if a prior `runId` differs on `(seed, levelId, labyrinthNumber)`, returns `duplicate: true` without spend on exact repeat, and increments `free_runs_used` only when `state === "free"` and `freeRunsRemaining > 0` (`server/run-access-store.js:139-254`). `createOfflineReceiptSigner.issue` rejects any non-null `classroomId` (`server/offline-receipt.js:90-97`).
 - **INV-20**: Exhaustive check across all 216 finite combinations in `transitionLifetimeState` confirms `eventCreated >= currentEventCreated`, `refunded` never leaves `refunded`, `source === "checkout"` never revives `disputed` or `refunded` to `active`, and equal-timestamp ties ascend in `none < active < disputed < refunded`. In `server/lifetime-store.js:327-331,687-691`, `test` writes cannot overwrite `live` `player_access` rows.
 - **INV-21**: `recordFact` and `transitionFact` (`server/financial-facts.js:47-54,108-131`) update `refunded_cents` monotonically (`GREATEST` / `Math.max`), freeze `partial_refunded_cents` once `refunded_at IS NOT NULL`, and keep `0 <= partial_refunded_cents <= refunded_cents` (`0035_financial_fact_partial_refunds.sql:44-45`).
@@ -109,5 +109,4 @@ Four additional counterexamples document intentional boundaries or legacy behavi
 ## Verification Commands
 
 - Invariant test suite: `node node_modules/vitest/vitest.mjs run --config tests/invariants/vitest.config.mjs` (3 files, 14 passed)
-- Counterexample runner: `node .scratch/swarm/counterexamples.mjs` (6 counterexamples reproduced)
 - Full repository gate: `npm run check` (`lint`, `typecheck`, `test`, `check:gen2-golden`, `build`, `check:bundle`)

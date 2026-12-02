@@ -54,6 +54,15 @@ afterEach(() => {
   document.head.innerHTML = "";
   document.body.innerHTML = "";
   delete document.documentElement.dataset.theme;
+  shellState.run = null;
+  shellState.runRecords = [];
+  shellState.questProgress = /** @type {any} */ (null);
+  shellState.pendingRunReplay = null;
+  shellState.pendingRunActionLogV2 = null;
+  shellState.offlineContinuityActive = false;
+  shellState.offlineContinuityBridgePromise = null;
+  shellState.latestRunAccess = null;
+  shellState.activeRunLocator = null;
 });
 
 /**

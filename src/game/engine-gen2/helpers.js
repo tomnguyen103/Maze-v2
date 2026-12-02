@@ -191,7 +191,7 @@ export function everyReachableTileReachesObjectives(
       col: position.col + direction.col
     };
     const crossing = withShortcuts
-      ? openShortcutAcrossWall(shortcuts, position, target, 0, true)?.destination
+      ? openShortcutAcrossWall(shortcuts, position, target, ~0, true)?.destination
       : undefined;
     if (crossing) {
       return crossing;
