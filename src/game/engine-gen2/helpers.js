@@ -300,8 +300,9 @@ export function findPar(run, mask) {
   const np = tideDoors.length && tp > 0 && tp < 1e9 ? 2 * tp : 1;
   const tot = (area << ec) * np;
   if (tot > parSeen.length) {
-    parSeen = new Int32Array(tot);
+    const next = new Int32Array(tot);
     parQ = new Int32Array(tot);
+    parSeen = next;
   }
   const gen = ++parGen;
   /** @type {(EchoBridge | TideDoor)[]} */

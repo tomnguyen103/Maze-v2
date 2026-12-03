@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { applyAction, createRun } from "../../src/game/engine-gen2/entry.js";
 import {
   distancesFrom,
@@ -442,5 +442,39 @@ describe("Gen2 engine invariants", () => {
     }
 
     expect(totalDefeated).toBeGreaterThan(0);
+  });
+
+  it("helpers: findPar keeps parSeen and parQ atomic when the second Int32Array allocation throws", async () => {
+    vi.resetModules();
+    const helpers = await import("../../src/game/engine-gen2/helpers.js");
+    const run = createRun("PAR-ALLOC-SAFE", offlineReplayConfigFor("bright-start", 1, "classic-v2"));
+    const expectedPar = run.par;
+    const RealInt32Array = globalThis.Int32Array;
+    const area = run.labyrinth.length * run.labyrinth[0].length;
+    let parAllocCalls = 0;
+
+    vi.stubGlobal(
+      "Int32Array",
+      new Proxy(RealInt32Array, {
+        construct(target, args, newTarget) {
+          if (typeof args[0] === "number" && args[0] > area) {
+            parAllocCalls += 1;
+            if (parAllocCalls === 2) {
+              throw new RangeError("simulated OOM on parQ");
+            }
+          }
+          return Reflect.construct(target, args, newTarget);
+        }
+      })
+    );
+
+    try {
+      expect(() => helpers.findPar(run, 0)).toThrow(RangeError);
+      vi.unstubAllGlobals();
+      expect(helpers.findPar(run, 0)).toBe(expectedPar);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
   });
 });
