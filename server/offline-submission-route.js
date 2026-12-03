@@ -191,6 +191,10 @@ export function createOfflineSubmissionHandler({
       if (answerDeletedUser(error, response)) {
         return;
       }
+      if (error instanceof Error && error.name === "ClassroomContextError") {
+        sendJson(response, 400, { error: error.message });
+        return;
+      }
       if (error instanceof SubmissionInputError) {
         sendJson(response, 400, { error: error.message });
         return;

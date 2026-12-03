@@ -21,7 +21,7 @@ const RUN_ID_PATTERN = /^[a-zA-Z0-9_-]{12,128}$/;
  *       sql: string,
  *       values?: unknown[]
  *     ) => Promise<{ rows: Record<string, unknown>[] }>,
- *     release: () => void
+ *     release: (destroy?: boolean) => void
  *   }>
  * }} pool
  * @param {{ today?: () => string }} [options]
@@ -66,6 +66,7 @@ export function createGuestDemoStore(
       const bucketKey = `guest-demo:${addressHash}`;
       const markerKey = markerKeyFor(addressHash, run);
       const client = await pool.connect();
+      let destroyClient = false;
       try {
         await client.query("BEGIN");
         await client.query(
@@ -129,11 +130,12 @@ export function createGuestDemoStore(
         try {
           await client.query("ROLLBACK");
         } catch {
+          destroyClient = true;
           // Preserve the original database failure.
         }
         throw error;
       } finally {
-        client.release();
+        client.release(destroyClient);
       }
     }
   };

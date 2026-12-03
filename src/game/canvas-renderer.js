@@ -342,6 +342,10 @@ export function createCanvasRenderer(
     const fogCells = [];
     /** @type {Array<[number, number]>} */
     const pulseCells = [];
+    const pulseSet = new Set(run.pulseVisible);
+    const sightSet = new Set(
+      /** @type {{ inSight?: string[] }} */ (run).inSight ?? run.revealed
+    );
     context.save();
     context.beginPath();
     for (let row = 0; row < run.labyrinth.length; row += 1) {
@@ -353,7 +357,7 @@ export function createCanvasRenderer(
         }
         traceTile(row, col, tile);
         // A generation 2 Pulse joins the memory, so its flap marks tiles out of sight (ADR 0075).
-        if (run.pulseVisible.includes(key) && !(/** @type {{ inSight?: string[] }} */ (run).inSight ?? run.revealed).includes(key)) pulseCells.push([row, col]);
+        if (pulseSet.has(key) && !sightSet.has(key)) pulseCells.push([row, col]);
       }
     }
     context.clip();

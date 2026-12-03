@@ -122,7 +122,7 @@ export function createAccessSettingsStore(database) {
           duplicate: false
         };
       }
-      if (expectedRevision === 0) {
+      const assertNotDeleted = async () => {
         const deleted = await database.query(
           `SELECT 1
            FROM deleted_user_tombstones
@@ -132,8 +132,14 @@ export function createAccessSettingsStore(database) {
         if (deleted.rows.length) {
           throw new DeletedUserError();
         }
+      };
+      if (expectedRevision === 0) {
+        await assertNotDeleted();
       }
       const record = await get(userId);
+      if (expectedRevision !== 0 && record === null) {
+        await assertNotDeleted();
+      }
       const duplicate =
         record !== null &&
         JSON.stringify(record.settings) === JSON.stringify(settings);

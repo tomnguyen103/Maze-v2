@@ -296,8 +296,11 @@ export async function renderAdminWorkbench(root, { access, client }) {
     const requested = new URL(window.location.href).searchParams.get(
       "panel"
     );
-    if (permitted.some((def) => def.id === requested)) {
-      void selectPanel(/** @type {string} */ (requested), {
+    const target = permitted.some((def) => def.id === requested)
+      ? requested
+      : permitted[0]?.id;
+    if (target) {
+      void selectPanel(target, {
         pushHistory: false
       });
     }
@@ -311,11 +314,12 @@ export async function renderAdminWorkbench(root, { access, client }) {
     await selectPanel(initial, { pushHistory: false });
   }
 
+  const invalidateCache = () => cache.clear();
   root.addEventListener("click", (event) => {
-    void handleClick(event, root, client);
+    void handleClick(event, root, client, invalidateCache);
   });
   root.addEventListener("submit", (event) => {
-    void handleSubmit(event, root, client);
+    void handleSubmit(event, root, client, invalidateCache);
   });
 }
 
@@ -726,8 +730,9 @@ function renderDeadDeliveries(panel, value) {
  * @param {Event} event
  * @param {HTMLElement} root
  * @param {AdminClient} client
+ * @param {() => void} invalidateCache
  */
-async function handleClick(event, root, client) {
+async function handleClick(event, root, client, invalidateCache) {
   const buttonTarget =
     event.target instanceof Element ? event.target.closest("button") : null;
   if (!(buttonTarget instanceof HTMLButtonElement)) {
@@ -741,19 +746,22 @@ async function handleClick(event, root, client) {
         candidate.dataset.roleUser === userId
     );
     if (select instanceof HTMLSelectElement) {
-      await action(
+      const updated = await action(
         root,
         buttonTarget,
         () => client.updateAdminRole(userId, select.value),
         `Role saved for ${userId}.`
       );
+      if (updated !== null) {
+        invalidateCache();
+      }
     }
     return;
   }
   const actionName = buttonTarget.dataset.action;
   const questionId = buttonTarget.dataset.questionId ?? "";
   if (actionName === "publish-question") {
-    await action(
+    const published = await action(
       root,
       buttonTarget,
       () =>
@@ -763,6 +771,9 @@ async function handleClick(event, root, client) {
         ),
       `${questionId} is published.`
     );
+    if (published !== null) {
+      invalidateCache();
+    }
   } else if (
     actionName === "delete-question" &&
     window.confirm(`Delete ${questionId} and every version?`)
@@ -774,6 +785,7 @@ async function handleClick(event, root, client) {
       `${questionId} was deleted.`
     );
     if (result !== null) {
+      invalidateCache();
       buttonTarget.closest(".admin-record")?.remove();
     }
   } else if (actionName === "export-user") {
@@ -794,12 +806,15 @@ async function handleClick(event, root, client) {
         `Issue the full Lifetime Membership refund for ${refundUser}?`
       )
     ) {
-      await action(
+      const refunded = await action(
         root,
         buttonTarget,
         () => client.issueAdminRefund(refundUser),
         "Refund started. Entitlement changes after Stripe confirms it."
       );
+      if (refunded !== null) {
+        invalidateCache();
+      }
     }
   } else if (actionName === "load-audit") {
     const page = asRecord(
@@ -827,8 +842,9 @@ async function handleClick(event, root, client) {
  * @param {Event} event
  * @param {HTMLElement} root
  * @param {AdminClient} client
+ * @param {() => void} invalidateCache
  */
-async function handleSubmit(event, root, client) {
+async function handleSubmit(event, root, client, invalidateCache) {
   if (!(event.target instanceof HTMLFormElement)) {
     return;
   }
@@ -855,7 +871,7 @@ async function handleSubmit(event, root, client) {
       announce(root, "Question JSON is not valid.");
       return;
     }
-    await action(
+    const saved = await action(
       root,
       submitter(form),
       () =>
@@ -867,6 +883,9 @@ async function handleSubmit(event, root, client) {
         }),
       `${questionId} draft saved.`
     );
+    if (saved !== null) {
+      invalidateCache();
+    }
   }
 }
 

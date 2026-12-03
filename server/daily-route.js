@@ -246,13 +246,6 @@ export function createDailyHandler({
         });
         return;
       }
-      const profile = await getProfile(userId);
-      if (!profile) {
-        sendJson(response, 409, {
-          error: "Create a username before joining the Verified Daily Board."
-        });
-        return;
-      }
       if (
         !(await enforceRateLimit(
           rateLimit,
@@ -263,6 +256,13 @@ export function createDailyHandler({
           "Too many Daily result submissions. Try again shortly."
         ))
       ) {
+        return;
+      }
+      const profile = await getProfile(userId);
+      if (!profile) {
+        sendJson(response, 409, {
+          error: "Create a username before joining the Verified Daily Board."
+        });
         return;
       }
 

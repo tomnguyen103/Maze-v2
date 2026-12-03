@@ -41,7 +41,7 @@ function accessState(row) {
  *       sql: string,
  *       values?: unknown[]
  *     ) => Promise<{ rows: Record<string, unknown>[] }>,
- *     release: () => void
+ *     release: (destroy?: boolean) => void
  *   }>
  * }} pool
  * @param {{ mode?: "test" | "live" }} [options] The Billing Mode this deployment runs.
@@ -122,6 +122,7 @@ export function createRunAccessStore(pool, { mode = "test" } = {}) {
      */
     async authorizeRun(userId, run) {
       const client = await pool.connect();
+      let destroyClient = false;
       try {
         await client.query("BEGIN");
         const guard = await client.query(
@@ -253,10 +254,14 @@ export function createRunAccessStore(pool, { mode = "test" } = {}) {
           ...accessState(updated.rows[0] ?? {})
         };
       } catch (error) {
-        await client.query("ROLLBACK");
+        try {
+          await client.query("ROLLBACK");
+        } catch {
+          destroyClient = true;
+        }
         throw error;
       } finally {
-        client.release();
+        client.release(destroyClient);
       }
     }
   };

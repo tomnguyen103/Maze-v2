@@ -116,6 +116,9 @@ function openDatabase() {
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error("IndexedDB unavailable."));
+  }).catch((error) => {
+    databasePromise = null;
+    throw error;
   });
   return databasePromise;
 }
@@ -276,6 +279,18 @@ worker.addEventListener("message", (event) => {
 });
 
 worker.addEventListener("fetch", (event) => {
+  if ((event.request.method ?? "GET") !== "GET") {
+    return;
+  }
+  if (worker.location?.origin) {
+    try {
+      if (new URL(event.request.url).origin !== worker.location.origin) {
+        return;
+      }
+    } catch {
+      return;
+    }
+  }
   event.respondWith(
     Promise.race([
       mutationChain.then(() => statePromise),
@@ -431,7 +446,7 @@ async function evictUnreferenced(state) {
     if (!name.startsWith(PIN_PREFIX)) {
       continue;
     }
-    if (![...referenced].some((version) => name.includes(`-${version}-`))) {
+    if (![...referenced].some((version) => name.startsWith(`${PIN_PREFIX}${version}-`))) {
       await caches.delete(name);
     }
   }

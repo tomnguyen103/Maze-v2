@@ -93,7 +93,7 @@
   --color-board-casing: var(--board-paper);
   --color-board-explorer-ring: var(--board-ink);
   --color-board-explorer-disc: var(--board-paper);
-  --color-board-explorer: var(--clover);
+  --color-board-explorer: var(--board-explorer);
   --color-board-ink: var(--board-ink);
   /* The Gate keyhole ink. It follows the board ink, and forced colours set it opposite to the Gate. */
   --color-board-gate-ink: var(--color-board-ink);

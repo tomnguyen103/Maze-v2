@@ -501,10 +501,13 @@ export function createPlayerApi(env = process.env) {
     questProgressStore,
     learningJournalStore
   });
-  const offlineReceiptHandler =
+  /**
+   * @param {(request: import("node:http").IncomingMessage) => string | null} resolveUserId
+   */
+  const buildOfflineReceiptHandler = (resolveUserId) =>
     offlineReceiptConfig && offlineContinuityConfig
       ? createOfflineReceiptHandler({
-          getUserId,
+          getUserId: resolveUserId,
           rateLimit,
           getRunGrant: (userId, runId) => accessStore.getRunGrant(userId, runId),
           revisionGate,
@@ -530,6 +533,9 @@ export function createPlayerApi(env = process.env) {
           assetPackage: offlineContinuityConfig.assetPackage
         })
       : createUnavailableOfflineReceiptHandler();
+  const offlineReceiptHandler = buildOfflineReceiptHandler(
+    (request) => getUserId(request) ?? null
+  );
   const loadQuestionPack = async (
     /** @type {unknown} */ actionLog,
     /** @type {string} */ contentPackHash,
@@ -561,10 +567,13 @@ export function createPlayerApi(env = process.env) {
       options.scope ?? null
     );
   };
-  const offlineSubmissionHandler =
+  /**
+   * @param {(request: import("node:http").IncomingMessage) => string | null} resolveUserId
+   */
+  const buildOfflineSubmissionHandler = (resolveUserId) =>
     offlineReceiptConfig && offlineContinuityConfig
       ? createOfflineSubmissionHandler({
-          getUserId,
+          getUserId: resolveUserId,
           rateLimit,
           submit: async (submission) => {
             const playerId =
@@ -607,6 +616,9 @@ export function createPlayerApi(env = process.env) {
           }
         })
       : createUnavailableOfflineSubmissionHandler();
+  const offlineSubmissionHandler = buildOfflineSubmissionHandler(
+    (request) => getUserId(request) ?? null
+  );
   const requirePermission = createPermissionGuard({
     resolver: roleResolver,
     getUserId
@@ -945,6 +957,12 @@ export function createPlayerApi(env = process.env) {
       store: questProgressStore,
       getUserId: () => null
     });
+    const unavailableOfflineReceiptHandler = buildOfflineReceiptHandler(
+      () => null
+    );
+    const unavailableOfflineSubmissionHandler = buildOfflineSubmissionHandler(
+      () => null
+    );
     const unavailableDataExportHandler = createDataExportHandler({
       exportUser: (userId) => exportUserSnapshot(pool, userId),
       getUserId: () => null,
@@ -1037,11 +1055,21 @@ export function createPlayerApi(env = process.env) {
         return;
       }
       if (OFFLINE_RECEIPT_PATHS.has(pathname)) {
-        void dispatch(offlineReceiptHandler, request, response, next);
+        void dispatch(
+          unavailableOfflineReceiptHandler,
+          request,
+          response,
+          next
+        );
         return;
       }
       if (OFFLINE_SUBMISSION_PATHS.has(pathname)) {
-        void dispatch(offlineSubmissionHandler, request, response, next);
+        void dispatch(
+          unavailableOfflineSubmissionHandler,
+          request,
+          response,
+          next
+        );
         return;
       }
       if (DAILY_PATHS.has(pathname)) {

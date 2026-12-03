@@ -966,6 +966,13 @@ function normalizeIdentity(value) {
   ) {
     return null;
   }
+  if (
+    !Number.isInteger(candidate.labyrinthNumber) ||
+    Number(candidate.labyrinthNumber) < 1 ||
+    Number(candidate.labyrinthNumber) > 20
+  ) {
+    return null;
+  }
   const ruleset = normalizeRunRuleset(
     candidate.version === 3
       ? {
@@ -988,9 +995,6 @@ function normalizeIdentity(value) {
     !["bright-start", "trail-scout", "maze-master"].includes(
       candidate.levelId
     ) ||
-    !Number.isInteger(candidate.labyrinthNumber) ||
-    Number(candidate.labyrinthNumber) < 1 ||
-    Number(candidate.labyrinthNumber) > 20 ||
     (candidate.questId !== undefined &&
       (typeof candidate.questId !== "string" ||
         !/^(?:quest|legacy)_[a-z0-9_-]{7,92}$/iu.test(candidate.questId)))

@@ -172,7 +172,7 @@
   }
 
   /* A full-height sheet has no edge to frame, so it drops the card outline and lift. */
-  :root :is(.atlas-dialog, .access-settings-dialog, .first-light-dialog, .level-dialog, .daily-dialog, .challenge-dialog, .journal-dialog, .practice-dialog, .records-dialog, .player-dialog, .scoreboard-dialog, .lifetime-dialog, .quest-conflict-dialog, .result-dialog) {
+  :root :is(.atlas-dialog, .access-settings-dialog, .first-light-dialog, .level-dialog, .daily-dialog, .challenge-dialog, .journal-dialog, .practice-dialog, .records-dialog, .player-dialog, .scoreboard-dialog, .lifetime-dialog, .quest-conflict-dialog, .result-dialog, .run-replay-dialog) {
     border: 0;
     border-radius: 0;
     box-shadow: none;

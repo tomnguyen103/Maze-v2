@@ -202,6 +202,7 @@ export function createQuestionBankStore(pool) {
         throw new QuestionBankInputError("Draft editor is required.");
       }
       const client = await transactionalClient(pool);
+      let destroyClient = false;
       try {
         await client.query("BEGIN");
         await client.query(
@@ -257,16 +258,17 @@ export function createQuestionBankStore(pool) {
           version: Number(inserted.rows[0]?.version ?? version)
         };
       } catch (error) {
-        await rollback(client);
+        destroyClient = !(await rollback(client));
         throw draftWriteError(error);
       } finally {
-        client.release();
+        client.release(destroyClient);
       }
     },
 
     /** @param {string} questionId @param {number} version */
     async publishVersion(questionId, version) {
       const client = await transactionalClient(pool);
+      let destroyClient = false;
       try {
         await client.query("BEGIN");
         const target = await client.query(
@@ -325,10 +327,10 @@ export function createQuestionBankStore(pool) {
           version: Number(published.rows[0]?.version ?? version)
         };
       } catch (error) {
-        await rollback(client);
+        destroyClient = !(await rollback(client));
         throw error;
       } finally {
-        client.release();
+        client.release(destroyClient);
       }
     },
 
@@ -477,7 +479,7 @@ function draftWriteError(error) {
  * @param {{
  *   connect?: () => Promise<{
  *     query: (sql: string, values?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>,
- *     release: () => void
+ *     release: (destroy?: boolean) => void
  *   }>
  * }} pool
  */
@@ -496,8 +498,10 @@ async function transactionalClient(pool) {
 async function rollback(client) {
   try {
     await client.query("ROLLBACK");
+    return true;
   } catch {
     // Preserve the operation error; a dropped connection cannot roll back.
+    return false;
   }
 }
 
