@@ -26,7 +26,7 @@ done
 # time costs the same and names the failure.
 #
 # Kept in step with the `check` script plus `test:e2e` by tests/pre-push-hook.test.js.
-STEPS="lint typecheck test check:gen2-golden build check:bundle test:e2e"
+STEPS="lint typecheck test test:property test:invariants check:gen2-golden build check:bundle test:e2e"
 
 for step in $STEPS; do
   printf 'pre-push: %s\n' "$step"
