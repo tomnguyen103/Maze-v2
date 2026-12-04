@@ -157,6 +157,8 @@ tests/admin-controller.test.js > US-09 — Admin and Class dashboards in Field J
 tests/admin-controller.test.js > a tool panel that fails to load does not keep a malformed payload that lands after the admin left the panel
 tests/admin-controller.test.js > a tool panel that fails to load offers Try again when the payload is malformed, and does not keep it
 tests/admin-controller.test.js > a tool panel that fails to load offers Try again, and the retry fetches again
+tests/admin-controller.test.js > renderAdmin US-03.1 disables the refund button with ASD-STE100 copy and refreshes after 202
+tests/admin-controller.test.js > renderAdmin US-03.5 re-enables the refund button and announces error when refund fails
 tests/admin-controller.test.js > renderAdmin builds its Clerk browser with no change callback
 tests/admin-controller.test.js > renderAdmin changes a role through a labelled row control
 tests/admin-controller.test.js > renderAdmin denies a mirror the profile does not back
@@ -430,7 +432,7 @@ tests/billing-mode-records.test.js > Billing Mode records US-14.4 marks the appl
 tests/billing-mode-records.test.js > Billing Mode records US-14.4 names the Billing Mode variable in the env example and setup guide
 tests/billing-mode-records.test.js > Billing Mode records US-14.4 states that live waits for migration 0031 and complete classification
 tests/billing-mode-records.test.js > Billing Mode records US-14.5 cites only source files that exist in the solutions note
-tests/bundle-budget.test.js > bundle budget US-01.7 adds the renderer and Run start rows, and keeps Other at 82.25 KB
+tests/bundle-budget.test.js > bundle budget US-01.7 adds the renderer, Run start, and classroom rows, and keeps Other at 76.81 KB
 tests/bundle-budget.test.js > bundle budget US-01.7 names a chunk as held only when a row other than Other JavaScript measures it
 tests/bundle-budget.test.js > bundle budget US-04.7 pins the game JavaScript row at 42 KB gzip
 tests/bundle-budget.test.js > bundle measure US-01.7 counts only the larger engine of a larger-of group
@@ -620,7 +622,19 @@ tests/class-constellation.test.js > Class Constellation projection suppresses mi
 tests/class-constellation.test.js > Class Constellation route and migration boundary pins the migration to the Teacher, threshold, and no-route boundary
 tests/class-constellation.test.js > Class Constellation route and migration boundary recognizes only the authenticated Classroom constellation route
 tests/class-constellation.test.js > Class Constellation route and migration boundary returns the projection and never the reader's aggregate counts
+tests/class-expedition-billing.integration.test.js > Class Expedition billing SQL transitions (Postgres) US-04.1 / US-04.2 / US-04.4 / US-06.1 releases pending base slot on failed checkout and allows retry [skip]
+tests/class-expedition-billing.integration.test.js > Class Expedition billing SQL transitions (Postgres) US-04.3 / US-06.3 rejects p_event_created <= 0 for non-failed statuses and negative timestamps for failed [skip]
+tests/class-expedition-billing.integration.test.js > Class Expedition billing SQL transitions (Postgres) US-05.1 / US-05.2 / US-06.1 keeps license paid on partial refund and revokes on full refund [skip]
+tests/class-expedition-billing.integration.test.js > Class Expedition billing SQL transitions (Postgres) US-05.3 / US-05.4 / US-06.1 applies same-second progression and blocks regressions or resurrections [skip]
+tests/class-expedition-billing.integration.test.js > Class Expedition billing SQL transitions (Postgres) US-06.2 satisfies the migration-ledger check and keeps runtime EXECUTE grant intact [skip]
+tests/class-expedition-billing.test.js > Class Expedition billing US-04.1 / US-04.3 / US-04.6 ships forward migration 0039 allowing pending failed release at timestamp 0
+tests/class-expedition-billing.test.js > Class Expedition billing US-04.1 / US-04.5 releases a failed checkout reservation and logs only a safe error name when release fails
 tests/class-expedition-billing.test.js > Class Expedition billing US-04.2 leaves a live-mode refund event to the Lifetime service without a Stripe lookup
+tests/class-expedition-billing.test.js > Class Expedition billing US-05.1 ignores a partial refund without revoking the License and expands latest_charge
+tests/class-expedition-billing.test.js > Class Expedition billing US-05.2 enforces exact full-refund boundaries (amount_received - 1 vs exact equality)
+tests/class-expedition-billing.test.js > Class Expedition billing US-05.3 / US-05.4 encodes same-second status precedence, late full refunds, and failed-slot activation recovery in migration 0039
+tests/class-expedition-billing.test.js > Class Expedition billing US-05.5 propagates Stripe retrieval failure or unexpanded latest_charge so webhook retries
+tests/class-expedition-billing.test.js > Class Expedition billing US-05.6 rejects live-mode refund events without store writes
 tests/class-expedition-billing.test.js > Class Expedition billing US-12.2 never activates from a live-mode or unpaid session
 tests/class-expedition-billing.test.js > Class Expedition billing US-12.2 refuses a live-mode, closed, or off-host created checkout
 tests/class-expedition-billing.test.js > Class Expedition billing activates the License from a paid test-mode checkout event
@@ -688,22 +702,34 @@ tests/classroom-context.test.js > Classroom request context rejects crafted cont
 tests/classroom-context.test.js > Classroom request context rejects crafted context "org_one"
 tests/classroom-context.test.js > Classroom request context rejects crafted context "org_x"
 tests/classroom-controller.test.js > Classroom workspace blocks Class Expedition launch and shows storage notice when saveQuestProgress fails (CodeRabbit #345)
+tests/classroom-controller.test.js > Classroom workspace blocks missing and non-Stripe checkoutUrl and re-enables Buy button (US-07.3)
+tests/classroom-controller.test.js > Classroom workspace caps capacity polling at 5 attempts, updates banner, and re-enables Buy button (US-07.2)
+tests/classroom-controller.test.js > Classroom workspace confirms immediately without extra polls when capacity is already paid on load (US-07.1)
+tests/classroom-controller.test.js > Classroom workspace confirms purchased base License immediately when already paid at full capacity (US-07.1)
 tests/classroom-controller.test.js > Classroom workspace does not let an older progress request overwrite fresh counts
 tests/classroom-controller.test.js > Classroom workspace does not render a completed Classroom request after sign-out
 tests/classroom-controller.test.js > Classroom workspace does not reuse another account's cached Classroom view
 tests/classroom-controller.test.js > Classroom workspace falls back to Personal Play when the selected Membership disappears
 tests/classroom-controller.test.js > Classroom workspace gives Teachers invitation and minimized progress tools
+tests/classroom-controller.test.js > Classroom workspace handles canceled expedition checkout return, strips URL params, and keeps Buy usable (US-07.1)
 tests/classroom-controller.test.js > Classroom workspace is a reload-safe lazy SPA route
+tests/classroom-controller.test.js > Classroom workspace keeps polling unpaid Expedition in second Classroom when first Classroom is empty (US-07.1)
 tests/classroom-controller.test.js > Classroom workspace keeps the email fallback when clipboard access is unavailable
 tests/classroom-controller.test.js > Classroom workspace keeps the last safe view and labels it stale after a refresh failure
 tests/classroom-controller.test.js > Classroom workspace lets a Student choose Class Play or Personal Play
 tests/classroom-controller.test.js > Classroom workspace lets a Teacher assign, close, and reopen a Class Expedition
 tests/classroom-controller.test.js > Classroom workspace lets a Teacher register the verified domain used for automatic joins
 tests/classroom-controller.test.js > Classroom workspace offers the sponsor test-mode License purchase until the License is paid
+tests/classroom-controller.test.js > Classroom workspace parses and cleans Class Expedition checkout return URLs
+tests/classroom-controller.test.js > Classroom workspace polls capacity on success return until paid, removes Buy button, and stops polling (US-07.1, US-07.5)
+tests/classroom-controller.test.js > Classroom workspace polls extension return until seat total rises and stops polling (US-07.1)
+tests/classroom-controller.test.js > Classroom workspace recovers workspace on persisted pageshow after bfcache pagehide (US-07.2)
 tests/classroom-controller.test.js > Classroom workspace renders tools and progress for every Teacher Classroom
 tests/classroom-controller.test.js > Classroom workspace shows a clear signed-out state without reading Classroom data
 tests/classroom-controller.test.js > Classroom workspace shows aggregate-only Expedition progress to Teachers
 tests/classroom-controller.test.js > Classroom workspace shows forming and band-only Class Constellation states
+tests/classroom-controller.test.js > Classroom workspace stops active capacity poll timers cleanly on view destroy (US-07.2)
+tests/classroom-controller.test.js > Classroom workspace validates Stripe checkout URLs strictly against https://checkout.stripe.com
 tests/classroom-debrief.test.js > Classroom Expedition debrief hides objective signals below the privacy threshold
 tests/classroom-debrief.test.js > Classroom Expedition debrief keeps Student reflection prompts local and read-only
 tests/classroom-debrief.test.js > Classroom Expedition debrief returns reviewed supportive next steps without response facts
@@ -1692,6 +1718,10 @@ tests/lifetime-domain.test.js > lifetime provider event normalization normalizes
 tests/lifetime-domain.test.js > lifetime provider event normalization normalizes partial refunds for cumulative provider verification
 tests/lifetime-domain.test.js > lifetime provider event normalization normalizes refund.created
 tests/lifetime-domain.test.js > lifetime provider event normalization normalizes refund.updated
+tests/lifetime-route.test.js > Lifetime Membership HTTP boundary US-01.2 returns 413 for a webhook body exceeding 512 KB and never 503
+tests/lifetime-route.test.js > Lifetime Membership HTTP boundary US-01.5 keeps 503 when webhook processing fails on a transient error
+tests/lifetime-route.test.js > Lifetime Membership HTTP boundary US-02.1 records the real purchase UUID in lifetime.webhook audit entries
+tests/lifetime-route.test.js > Lifetime Membership HTTP boundary US-02.3 records null resource.id when a webhook matches no purchase row
 tests/lifetime-route.test.js > Lifetime Membership HTTP boundary US-04.2 answers 200 when the service ignores a wrong-mode event
 tests/lifetime-route.test.js > Lifetime Membership HTTP boundary US-04.3 returns a generic rejection for an invalid webhook signature
 tests/lifetime-route.test.js > Lifetime Membership HTTP boundary advertises POST for unsupported methods
@@ -1708,6 +1738,8 @@ tests/lifetime-route.test.js > Pilot checkout gate US-01.3 asks a signed-out cal
 tests/lifetime-route.test.js > Pilot checkout gate US-01.3 keeps Checkout closed when the caller passes no gate
 tests/lifetime-route.test.js > Pilot checkout gate US-01.4 answers 403 to each repeated closed request and uses no rate limit
 tests/lifetime-route.test.js > Pilot checkout gate US-01.5 keeps confirm and the webhook open while checkout is closed
+tests/lifetime-service.test.js > Lifetime Membership service US-03.1 ignores unpaid async checkout.session.completed without dead-lettering
+tests/lifetime-service.test.js > Lifetime Membership service US-03.2 activates Lifetime Membership on checkout.session.async_payment_succeeded
 tests/lifetime-service.test.js > Lifetime Membership service US-04.1 uses the same activation operation for a signed paid webhook
 tests/lifetime-service.test.js > Lifetime Membership service US-04.2 ignores a live charge.dispute.created event under test mode without a store call
 tests/lifetime-service.test.js > Lifetime Membership service US-04.2 ignores a live checkout.session.completed event under test mode without a store call
@@ -1728,6 +1760,10 @@ tests/lifetime-service.test.js > Lifetime Membership service returns and records
 tests/lifetime-service.test.js > Lifetime Membership service reuses an open Checkout and never creates a duplicate
 tests/lifetime-service.test.js > Lifetime Membership service routes refunds and disputes through the entitlement transition
 tests/lifetime-service.test.js > Lifetime Membership service uses cumulative Stripe state before revoking split refunds
+tests/lifetime-shell.test.js > Lifetime shell return and unlock flows US-03.1 announces unlock clearly when activeRunLocator is null
+tests/lifetime-shell.test.js > Lifetime shell return and unlock flows US-03.1 announces unlock on direct checkout return when activeRunLocator is null
+tests/lifetime-shell.test.js > Lifetime shell return and unlock flows US-03.1 shows sign-in copy on signed-out return and Unlock retry while Not now enters Run
+tests/lifetime-shell.test.js > Lifetime shell return and unlock flows US-03.3 strips invalid session_id without calling confirmLifetimeCheckout
 tests/lifetime-state.test.js > lifetime entitlement transitions activates a newly paid purchase
 tests/lifetime-state.test.js > lifetime entitlement transitions does not lose a restrictive event created in the same second
 tests/lifetime-state.test.js > lifetime entitlement transitions ignores an older provider event
@@ -1756,6 +1792,9 @@ tests/lifetime-store.test.js > Lifetime Membership store US-01.1 refunds access 
 tests/lifetime-store.test.js > Lifetime Membership store US-01.2 keeps a fully refunded charge refunded when a dispute is won
 tests/lifetime-store.test.js > Lifetime Membership store US-01.3 records the fact but does not activate a Checkout whose payment is now refunded
 tests/lifetime-store.test.js > Lifetime Membership store US-01.4 leaves refunded access unchanged when a dispute on the refunded charge is won
+tests/lifetime-store.test.js > Lifetime Membership store US-02.1 returns purchaseId on closeCheckout when a purchase row is known
+tests/lifetime-store.test.js > Lifetime Membership store US-02.2 keeps purchaseId on stale or ignored closeCheckout for a known row
+tests/lifetime-store.test.js > Lifetime Membership store US-02.3 omits purchaseId when closeCheckout finds no purchase row
 tests/lifetime-store.test.js > Lifetime Membership store US-05.1 writes the configured mode on a new purchase
 tests/lifetime-store.test.js > Lifetime Membership store US-05.2 records the configured mode on each webhook event
 tests/lifetime-store.test.js > Lifetime Membership store US-06.1 grants membership from a live projection under live
@@ -1782,6 +1821,7 @@ tests/lifetime-store.test.js > Lifetime Membership store refunds access when a l
 tests/lifetime-store.test.js > Lifetime Membership store releases a closed unpaid Checkout reservation for a fresh purchase
 tests/lifetime-store.test.js > Lifetime Membership store reserves one pending purchase under the player row lock
 tests/lifetime-store.test.js > Lifetime Membership store returns an active member without creating another purchase
+tests/lifetime-view.test.js > Lifetime Membership dialog US-03.1 shows the sign-in message for LifetimeAuthRequiredError on Unlock retry
 tests/lifetime-view.test.js > Lifetime Membership dialog US-03.3 shows the server message for a 401 Checkout answer
 tests/lifetime-view.test.js > Lifetime Membership dialog US-03.3 shows the server message for a 403 Checkout answer
 tests/lifetime-view.test.js > Lifetime Membership dialog US-03.5 keeps the generic message for a 403 without a server message
@@ -1828,6 +1868,7 @@ tests/migration-ledger.test.js > Migration ledger check US-05.2 checks 0035_fina
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks 0036_erase_membership_authority_versions.sql by names its migration file creates
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks 0037_windways_v2_score_partition.sql by names its migration file creates
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks 0038_generation_2_score_and_daily.sql by names its migration file creates
+tests/migration-ledger.test.js > Migration ledger check US-05.2 checks 0039_class_expedition_license_transitions.sql by names its migration file creates
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks the last step of 0018_verified_daily_entries.sql
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks the last step of 0019_score_entry_ruleset_partitions.sql
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks the last step of 0020_learning_deck_quest_identity.sql

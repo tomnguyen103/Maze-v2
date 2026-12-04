@@ -1,5 +1,19 @@
 import { LIFETIME_PRICE_ONCE } from "../../../shared/lifetime-product.js";
 
+export const SIGN_IN_CONFIRM_MESSAGE =
+  "Sign in to confirm your Lifetime Membership. Your saved Run stays safe.";
+
+const LIFETIME_UNLOCKED_NO_RUN_MESSAGE =
+  "Lifetime Membership is active. Start a Run anytime.";
+
+export class LifetimeAuthRequiredError extends Error {
+  /** @param {string} [message] */
+  constructor(message = SIGN_IN_CONFIRM_MESSAGE) {
+    super(message);
+    this.name = "LifetimeAuthRequiredError";
+  }
+}
+
 /**
  * Lazy-loaded Lifetime Membership and checkout confirmation shell.
  *
@@ -161,6 +175,8 @@ export function createLifetimeShell(deps) {
     shellState.lifetimeUnlockResumed = shellState.activeRunLocator !== null;
     lifetimeView.close();
     if (!shellState.lifetimeUnlockResumed) {
+      announce(LIFETIME_UNLOCKED_NO_RUN_MESSAGE);
+      showEvent(LIFETIME_UNLOCKED_NO_RUN_MESSAGE);
       return;
     }
     let started = false;
@@ -224,11 +240,17 @@ export function createLifetimeShell(deps) {
       shellState.pendingLifetimeSessionId = "";
       removeCheckoutParameters(url);
       shellState.lifetimeReturnConfirmed = shellState.activeRunLocator !== null;
+      if (!shellState.lifetimeReturnConfirmed) {
+        announce(LIFETIME_UNLOCKED_NO_RUN_MESSAGE);
+        showEvent(LIFETIME_UNLOCKED_NO_RUN_MESSAGE);
+      }
       return true;
-    } catch {
+    } catch (error) {
       enterRunOnLifetimeClose(
         lifetimeView.showMembership(
-          "Payment confirmation is taking longer than expected. Try again; your saved Run is safe.",
+          error instanceof LifetimeAuthRequiredError
+            ? error.message
+            : "Payment confirmation is taking longer than expected. Try again; your saved Run is safe.",
           "error"
         )
       );
@@ -274,7 +296,7 @@ export function createLifetimeShell(deps) {
   /** @param {string} sessionId */
   async function confirmLifetimeSession(sessionId) {
     if (!(await playerController.isAuthenticated())) {
-      throw new Error("Sign in is required.");
+      throw new LifetimeAuthRequiredError();
     }
     const confirmation =
       await playerController.confirmLifetimeCheckout(sessionId);

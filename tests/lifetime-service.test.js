@@ -538,4 +538,67 @@ describe("Lifetime Membership service", () => {
     ).rejects.toThrow("store down");
     expect(deps.recordEvent).not.toHaveBeenCalled();
   });
+
+  it("US-03.1 ignores unpaid async checkout.session.completed without dead-lettering", async () => {
+    const deps = dependencies();
+    deps.provider.constructWebhookEvent.mockReturnValue({
+      id: "evt_async_pending",
+      type: "checkout.session.completed",
+      created: 100,
+      livemode: false,
+      data: { object: { id: SESSION_ID } }
+    });
+    deps.provider.retrieveCheckout.mockResolvedValue(
+      paidCheckout({
+        paymentStatus: "unpaid",
+        sessionStatus: "complete"
+      })
+    );
+    const service = createLifetimeService(deps);
+
+    await expect(
+      service.processWebhook(Buffer.from("{}"), "t=1,v1=signed")
+    ).resolves.toEqual({
+      outcome: "ignored",
+      purchaseId: PURCHASE_ID,
+      reason: "awaiting_async_payment"
+    });
+    expect(deps.provider.retrievePaymentReference).not.toHaveBeenCalled();
+    expect(deps.store.activatePurchase).not.toHaveBeenCalled();
+    expect(deps.recordEvent).toHaveBeenCalledWith("lifetime_webhook", {
+      eventType: "checkout.session.completed",
+      outcome: "ignored"
+    });
+  });
+
+  it("US-03.2 activates Lifetime Membership on checkout.session.async_payment_succeeded", async () => {
+    const deps = dependencies();
+    deps.provider.constructWebhookEvent.mockReturnValue({
+      id: "evt_async_paid",
+      type: "checkout.session.async_payment_succeeded",
+      created: 105,
+      livemode: false,
+      data: { object: { id: SESSION_ID } }
+    });
+    deps.store.activatePurchase.mockResolvedValue({
+      outcome: "processed",
+      purchaseId: PURCHASE_ID
+    });
+    const service = createLifetimeService(deps);
+
+    await expect(
+      service.processWebhook(Buffer.from("{}"), "t=1,v1=signed")
+    ).resolves.toEqual({
+      outcome: "processed",
+      purchaseId: PURCHASE_ID
+    });
+    expect(deps.store.activatePurchase).toHaveBeenCalledWith(
+      { ...paidCheckout(), paymentState: "paid", refundedCents: 0 },
+      {
+        eventCreated: 105,
+        eventId: "evt_async_paid",
+        eventType: "checkout.session.async_payment_succeeded"
+      }
+    );
+  });
 });

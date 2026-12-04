@@ -159,4 +159,25 @@ describe("Lifetime Membership dialog", () => {
       "Checkout unavailable. Try again."
     );
   });
+
+  it("US-03.1 shows the sign-in message for LifetimeAuthRequiredError on Unlock retry", async () => {
+    const message =
+      "Sign in to confirm your Lifetime Membership. Your saved Run stays safe.";
+    const authError = new Error(message);
+    authError.name = "LifetimeAuthRequiredError";
+    const unlock = vi.fn(async () => {
+      throw authError;
+    });
+    createLifetimeView({ onUnlock: unlock }).showMembership();
+    const primary = /** @type {HTMLButtonElement} */ (
+      document.getElementById("lifetime-primary")
+    );
+
+    primary.click();
+
+    await vi.waitFor(() => expect(primary.disabled).toBe(false));
+    expect(document.getElementById("lifetime-status")?.textContent).toBe(
+      message
+    );
+  });
 });

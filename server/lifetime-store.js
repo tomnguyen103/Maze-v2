@@ -206,6 +206,7 @@ export function createLifetimeStore(pool, { mode }) {
           }
           return { outcome: "unlinked" };
         }
+        const purchaseId = String(purchase.id);
         // A first fact starts at the purchase clock, so an event older than a
         // known payment event stays stale for the fact as for the entitlement.
         /** @param {"paid" | "refunded" | "disputed"} status @param {number} eventCreated */
@@ -243,7 +244,7 @@ export function createLifetimeStore(pool, { mode }) {
               });
               await writeFact("refunded", event.eventCreated);
               await finishWebhookEvent(client, event.eventId, "processed");
-              return { outcome: "processed", state: "lifetime_refunded" };
+              return { outcome: "processed", purchaseId, state: "lifetime_refunded" };
             }
           }
           // The charge was taken, so the fact records it without access.
@@ -252,7 +253,7 @@ export function createLifetimeStore(pool, { mode }) {
             event.eventCreated
           );
           await finishWebhookEvent(client, event.eventId, "ignored");
-          return { outcome: "ignored" };
+          return { outcome: "ignored", purchaseId };
         }
         const accessResult = await client.query(
           `SELECT membership_state, membership_mode, lifetime_state_event_created
@@ -267,7 +268,7 @@ export function createLifetimeStore(pool, { mode }) {
           (access.state === "refunded" ||
             access.state === "disputed")
         ) {
-          return lifetimeResult(access.state, "ignored");
+          return { ...lifetimeResult(access.state, "ignored"), purchaseId };
         }
         const transition = event
           ? transitionLifetimeState({
@@ -347,9 +348,9 @@ export function createLifetimeStore(pool, { mode }) {
             event.eventId,
             transition.outcome
           );
-          return { outcome: transition.outcome };
+          return { outcome: transition.outcome, purchaseId };
         }
-        return lifetimeResult(transition.state);
+        return { ...lifetimeResult(transition.state), purchaseId };
       });
     },
 
@@ -461,6 +462,7 @@ export function createLifetimeStore(pool, { mode }) {
         );
         return {
           outcome: transition.outcome,
+          purchaseId: String(purchase.id),
           state: lifetimeResult(transition.state).state
         };
       });
@@ -511,7 +513,7 @@ export function createLifetimeStore(pool, { mode }) {
           );
         }
         await finishWebhookEvent(client, String(event.eventId), outcome);
-        return { outcome };
+        return { outcome, purchaseId: String(purchase.id) };
       });
     },
 

@@ -433,6 +433,139 @@ describe("renderAdmin", () => {
       "No membership record exists for that Explorer."
     );
   });
+
+  it("US-03.1 disables the refund button with ASD-STE100 copy and refreshes after 202", async () => {
+    const client = staffClient();
+    client.getAdminMembership.mockResolvedValue({
+      membership: {
+        userId: "user_1",
+        membershipState: "active",
+        purchaseStatus: "paid"
+      }
+    });
+    client.issueAdminRefund.mockResolvedValue({ refunded: true });
+    Object.defineProperty(window, "confirm", {
+      configurable: true,
+      value: vi.fn(() => true)
+    });
+    try {
+      await renderAdmin(root, {
+        clerk: stubClerk("admin"),
+        loadProfile: async () => ({
+          access: {
+            role: "admin",
+            permissions: ["audit:read", "refunds:issue"]
+          }
+        }),
+        client
+      });
+      root
+        .querySelector("[data-panel-link='membership']")
+        ?.dispatchEvent(
+          new MouseEvent("click", { bubbles: true, cancelable: true })
+        );
+      await vi.waitFor(() => {
+        expect(root.querySelector("[data-form='membership']")).not.toBeNull();
+      });
+      const form = /** @type {HTMLFormElement} */ (
+        root.querySelector("[data-form='membership']")
+      );
+      const input = /** @type {HTMLInputElement} */ (
+        root.querySelector("[name='membership-user']")
+      );
+      input.value = "user_1";
+      form.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true })
+      );
+      await vi.waitFor(() => {
+        expect(root.querySelector("[data-action='issue-refund']")).not.toBeNull();
+      });
+
+      const refundButton = /** @type {HTMLButtonElement} */ (
+        root.querySelector("[data-action='issue-refund']")
+      );
+      refundButton.click();
+
+      await vi.waitFor(() => {
+        expect(client.issueAdminRefund).toHaveBeenCalledTimes(1);
+        expect(client.getAdminMembership).toHaveBeenCalledTimes(2);
+      });
+      const updatedButton = /** @type {HTMLButtonElement} */ (
+        root.querySelector("[data-action='issue-refund']")
+      );
+      expect(updatedButton).toBeInstanceOf(HTMLButtonElement);
+      expect(updatedButton.disabled).toBe(true);
+      expect(updatedButton.textContent).toBe("Refund started");
+
+      updatedButton.click();
+      expect(client.issueAdminRefund).toHaveBeenCalledTimes(1);
+    } finally {
+      Reflect.deleteProperty(window, "confirm");
+    }
+  });
+
+  it("US-03.5 re-enables the refund button and announces error when refund fails", async () => {
+    const client = staffClient();
+    client.getAdminMembership.mockResolvedValue({
+      membership: {
+        userId: "user_1",
+        membershipState: "active",
+        purchaseStatus: "paid"
+      }
+    });
+    client.issueAdminRefund.mockRejectedValue(new Error("Stripe unavailable."));
+    Object.defineProperty(window, "confirm", {
+      configurable: true,
+      value: vi.fn(() => true)
+    });
+    try {
+      await renderAdmin(root, {
+        clerk: stubClerk("admin"),
+        loadProfile: async () => ({
+          access: {
+            role: "admin",
+            permissions: ["audit:read", "refunds:issue"]
+          }
+        }),
+        client
+      });
+      root
+        .querySelector("[data-panel-link='membership']")
+        ?.dispatchEvent(
+          new MouseEvent("click", { bubbles: true, cancelable: true })
+        );
+      await vi.waitFor(() => {
+        expect(root.querySelector("[data-form='membership']")).not.toBeNull();
+      });
+      const form = /** @type {HTMLFormElement} */ (
+        root.querySelector("[data-form='membership']")
+      );
+      const input = /** @type {HTMLInputElement} */ (
+        root.querySelector("[name='membership-user']")
+      );
+      input.value = "user_1";
+      form.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true })
+      );
+      await vi.waitFor(() => {
+        expect(root.querySelector("[data-action='issue-refund']")).not.toBeNull();
+      });
+
+      const refundButton = /** @type {HTMLButtonElement} */ (
+        root.querySelector("[data-action='issue-refund']")
+      );
+      refundButton.click();
+
+      await vi.waitFor(() => {
+        expect(client.issueAdminRefund).toHaveBeenCalledTimes(1);
+        expect(root.textContent).toContain("Stripe unavailable.");
+      });
+      expect(refundButton.disabled).toBe(false);
+      expect(refundButton.textContent).toBe("Issue full refund");
+    } finally {
+      Reflect.deleteProperty(window, "confirm");
+    }
+  });
 });
 
 describe("a tool panel that fails to load", () => {
@@ -762,7 +895,9 @@ function staffClient() {
     })),
     listDeadWebhooks: vi.fn(async () => ({ deliveries: [] })),
     updateAdminRole: vi.fn(async (userId, role) => ({ userId, role })),
-    getAdminMembership: vi.fn(async () => ({ membership: null })),
+    getAdminMembership: vi.fn(async () => ({
+      membership: /** @type {Record<string, unknown> | null} */ (null)
+    })),
     issueAdminRefund: vi.fn(),
     saveAdminQuestion: vi.fn(),
     publishAdminQuestion: vi.fn(),
