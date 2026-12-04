@@ -269,6 +269,25 @@ export function createLifetimeService({
       const checkout = await provider.retrieveCheckout(
         normalized.sessionId
       );
+      if (
+        normalized.eventType === "checkout.session.completed" &&
+        checkout.paymentStatus === "unpaid" &&
+        checkout.livemode === (mode === "live")
+      ) {
+        const purchaseId =
+          typeof checkout.purchaseId === "string" && checkout.purchaseId
+            ? checkout.purchaseId
+            : null;
+        recordEvent("lifetime_webhook", {
+          eventType: normalized.eventType,
+          outcome: "ignored"
+        });
+        return {
+          outcome: "ignored",
+          purchaseId,
+          reason: "awaiting_async_payment"
+        };
+      }
       verifyLifetimeCheckout(checkout, {
         mode,
         priceId: config.priceId,

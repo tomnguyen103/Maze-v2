@@ -250,6 +250,123 @@ describe("Lifetime Membership HTTP boundary", () => {
       await expect(response.json()).resolves.toEqual({ received: true });
     });
   });
+
+  it("US-01.2 returns 413 for a webhook body exceeding 512 KB and never 503", async () => {
+    const payment = service();
+    const recordAudit = vi.fn(async () => {});
+    const inbox = { receive: vi.fn() };
+    const handler = createLifetimeHandler({
+      getUserId: () => null,
+      inbox,
+      recordAudit,
+      service: payment
+    });
+    const oversized = "x".repeat(512 * 1024 + 1);
+
+    await withServer(handler, async (origin) => {
+      const response = await fetch(`${origin}/api/stripe-webhook`, {
+        body: oversized,
+        headers: {
+          "content-type": "application/json",
+          "stripe-signature": "t=1,v1=signed"
+        },
+        method: "POST"
+      });
+      expect(response.status).toBe(413);
+      expect(response.status).not.toBe(503);
+      await expect(response.json()).resolves.toEqual({
+        error: "Webhook payload is too large."
+      });
+    });
+    expect(payment.processWebhook).not.toHaveBeenCalled();
+    expect(inbox.receive).not.toHaveBeenCalled();
+    expect(recordAudit).not.toHaveBeenCalled();
+  });
+
+  it("US-01.5 keeps 503 when webhook processing fails on a transient error", async () => {
+    const payment = service();
+    payment.processWebhook.mockRejectedValue(new Error("database offline"));
+    const handler = createLifetimeHandler({
+      getUserId: () => null,
+      service: payment
+    });
+
+    await withServer(handler, async (origin) => {
+      const response = await fetch(`${origin}/api/stripe-webhook`, {
+        body: "{}",
+        headers: { "stripe-signature": "t=1,v1=signed" },
+        method: "POST"
+      });
+      expect(response.status).toBe(503);
+      await expect(response.json()).resolves.toEqual({
+        error: "Webhook unavailable."
+      });
+    });
+  });
+
+  it("US-02.1 records the real purchase UUID in lifetime.webhook audit entries", async () => {
+    const payment = service();
+    payment.processWebhook.mockResolvedValue({
+      eventType: "checkout.session.completed",
+      outcome: "processed",
+      purchaseId: "11111111-2222-3333-4444-555555555555"
+    });
+    const recordAudit = vi.fn(async () => {});
+    const handler = createLifetimeHandler({
+      getUserId: () => null,
+      recordAudit,
+      service: payment
+    });
+
+    await withServer(handler, async (origin) => {
+      const response = await fetch(`${origin}/api/stripe-webhook`, {
+        body: "{}",
+        headers: { "stripe-signature": "t=1,v1=signed" },
+        method: "POST"
+      });
+      expect(response.status).toBe(200);
+    });
+    expect(recordAudit).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: "lifetime.webhook",
+        resource: {
+          type: "lifetime_purchase",
+          id: "11111111-2222-3333-4444-555555555555"
+        }
+      })
+    );
+  });
+
+  it("US-02.3 records null resource.id when a webhook matches no purchase row", async () => {
+    const payment = service();
+    payment.processWebhook.mockResolvedValue({ outcome: "unlinked" });
+    const recordAudit = vi.fn(async () => {});
+    const handler = createLifetimeHandler({
+      getUserId: () => null,
+      recordAudit,
+      service: payment
+    });
+
+    await withServer(handler, async (origin) => {
+      const response = await fetch(`${origin}/api/stripe-webhook`, {
+        body: "{}",
+        headers: { "stripe-signature": "t=1,v1=signed" },
+        method: "POST"
+      });
+      expect(response.status).toBe(200);
+    });
+    expect(recordAudit).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: "lifetime.webhook",
+        resource: {
+          type: "lifetime_purchase",
+          id: null
+        }
+      })
+    );
+  });
 });
 
 describe("Pilot checkout gate", () => {

@@ -22,10 +22,11 @@ export const LIFETIME_PATHS = new Set([
 ]);
 
 class LifetimeInputError extends Error {
-  /** @param {string} message */
-  constructor(message) {
+  /** @param {string} message @param {number} [status=400] */
+  constructor(message, status = 400) {
     super(message);
     this.name = "LifetimeInputError";
+    this.status = status;
   }
 }
 
@@ -244,6 +245,8 @@ export function createLifetimeHandler({
     try {
       const rawBody = await readRawBody(request, {
         maxBytes: 512 * 1024,
+        checkContentLength: true,
+        tooLargeStatus: 413,
         ErrorClass: LifetimeInputError
       });
       const result = inbox
@@ -266,6 +269,15 @@ export function createLifetimeHandler({
       }
       sendJson(response, 200, { received: true });
     } catch (error) {
+      if (error instanceof LifetimeInputError) {
+        sendJson(response, error.status === 413 ? 413 : 400, {
+          error:
+            error.status === 413
+              ? "Webhook payload is too large."
+              : "Webhook rejected."
+        });
+        return;
+      }
       if (error instanceof LifetimeWebhookVerificationError) {
         sendJson(response, 400, { error: "Webhook rejected." });
         return;

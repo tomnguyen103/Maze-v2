@@ -315,11 +315,13 @@ export async function renderAdminWorkbench(root, { access, client }) {
   }
 
   const invalidateCache = () => cache.clear();
+  /** @type {Set<string>} */
+  const refundStartedUsers = new Set();
   root.addEventListener("click", (event) => {
-    void handleClick(event, root, client, invalidateCache);
+    void handleClick(event, root, client, invalidateCache, refundStartedUsers);
   });
   root.addEventListener("submit", (event) => {
-    void handleSubmit(event, root, client, invalidateCache);
+    void handleSubmit(event, root, client, invalidateCache, refundStartedUsers);
   });
 }
 
@@ -731,8 +733,15 @@ function renderDeadDeliveries(panel, value) {
  * @param {HTMLElement} root
  * @param {AdminClient} client
  * @param {() => void} invalidateCache
+ * @param {Set<string>} refundStartedUsers
  */
-async function handleClick(event, root, client, invalidateCache) {
+async function handleClick(
+  event,
+  root,
+  client,
+  invalidateCache,
+  refundStartedUsers
+) {
   const buttonTarget =
     event.target instanceof Element ? event.target.closest("button") : null;
   if (!(buttonTarget instanceof HTMLButtonElement)) {
@@ -813,7 +822,21 @@ async function handleClick(event, root, client, invalidateCache) {
         "Refund started. Entitlement changes after Stripe confirms it."
       );
       if (refunded !== null) {
+        refundStartedUsers.add(refundUser);
+        buttonTarget.disabled = true;
+        buttonTarget.textContent = "Refund started";
         invalidateCache();
+        try {
+          const refreshed = await client.getAdminMembership(refundUser);
+          const membership = record(refreshed, "membership");
+          if (membership) {
+            renderMembershipResult(root, membership, refundUser, {
+              refundStarted: refundStartedUsers.has(refundUser)
+            });
+          }
+        } catch {
+          // Keep the disabled refund button and success notice intact.
+        }
       }
     }
   } else if (actionName === "load-audit") {
@@ -843,8 +866,15 @@ async function handleClick(event, root, client, invalidateCache) {
  * @param {HTMLElement} root
  * @param {AdminClient} client
  * @param {() => void} invalidateCache
+ * @param {Set<string>} refundStartedUsers
  */
-async function handleSubmit(event, root, client, invalidateCache) {
+async function handleSubmit(
+  event,
+  root,
+  client,
+  invalidateCache,
+  refundStartedUsers
+) {
   if (!(event.target instanceof HTMLFormElement)) {
     return;
   }
@@ -859,7 +889,9 @@ async function handleSubmit(event, root, client, invalidateCache) {
       return;
     }
     const result = asRecord(loaded);
-    renderMembershipResult(root, asRecord(result.membership), userId);
+    renderMembershipResult(root, asRecord(result.membership), userId, {
+      refundStarted: refundStartedUsers.has(userId)
+    });
   } else if (form.dataset.form === "question") {
     event.preventDefault();
     const values = new FormData(form);
@@ -893,8 +925,14 @@ async function handleSubmit(event, root, client, invalidateCache) {
  * @param {HTMLElement} root
  * @param {Record<string, unknown>} membership
  * @param {string} userId
+ * @param {{ refundStarted?: boolean }} [options]
  */
-function renderMembershipResult(root, membership, userId) {
+function renderMembershipResult(
+  root,
+  membership,
+  userId,
+  { refundStarted = false } = {}
+) {
   const target = root.querySelector("[data-membership-result]");
   if (!(target instanceof HTMLElement)) {
     return;
@@ -916,10 +954,15 @@ function renderMembershipResult(root, membership, userId) {
     membership.membershipState === "active" &&
     membership.purchaseStatus === "paid"
   ) {
-    const refund = button("Issue full refund");
+    const refund = button(
+      refundStarted ? "Refund started" : "Issue full refund"
+    );
     refund.className = "danger-button";
     refund.dataset.action = "issue-refund";
     refund.dataset.userId = userId;
+    if (refundStarted) {
+      refund.disabled = true;
+    }
     target.append(refund);
   }
 }

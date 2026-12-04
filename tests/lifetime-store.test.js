@@ -95,7 +95,7 @@ describe("Lifetime Financial Facts", () => {
 
     await expect(
       store.activatePurchase(paidCheckout("pi_live_echo"), PAID_EVENT)
-    ).resolves.toEqual({ outcome: "processed" });
+    ).resolves.toEqual({ outcome: "processed", purchaseId: "purchase_123" });
 
     const writes = factWrites(client);
     expect(writes).toHaveLength(1);
@@ -183,7 +183,7 @@ describe("Lifetime Financial Facts", () => {
 
     await expect(
       store.activatePurchase(paidCheckout("pi_live_echo"), PAID_EVENT)
-    ).resolves.toEqual({ outcome: "stale" });
+    ).resolves.toEqual({ outcome: "stale", purchaseId: "purchase_123" });
 
     const statements = client.query.mock.calls.map(([sql]) => String(sql));
     expect(statements.some((sql) => sql.includes("UPDATE player_access"))).toBe(false);
@@ -213,7 +213,7 @@ describe("Lifetime Financial Facts", () => {
 
     await expect(
       store.activatePurchase({ ...paidCheckout("pi_live_echo"), paymentState: "disputed" }, PAID_EVENT)
-    ).resolves.toEqual({ outcome: "ignored" });
+    ).resolves.toEqual({ outcome: "ignored", purchaseId: "purchase_123" });
 
     const statements = client.query.mock.calls.map(([sql]) => String(sql));
     expect(statements.some((sql) => sql.includes("player_access"))).toBe(false);
@@ -531,6 +531,7 @@ describe("Lifetime Membership store", () => {
     ).resolves.toEqual({
       canStartRun: true,
       lifetime: true,
+      purchaseId: "purchase_123",
       state: "lifetime_active"
     });
     expect(client.query.mock.calls[4][0]).toContain(
@@ -576,7 +577,7 @@ describe("Lifetime Membership store", () => {
           eventType: "checkout.session.completed"
         }
       )
-    ).resolves.toEqual({ outcome: "processed" });
+    ).resolves.toEqual({ outcome: "processed", purchaseId: "purchase_123" });
     const selectionSql = String(client.query.mock.calls[2][0]).replace(
       /\s+/g,
       " "
@@ -650,7 +651,7 @@ describe("Lifetime Membership store", () => {
           eventType: "checkout.session.completed"
         }
       )
-    ).resolves.toEqual({ outcome: "ignored" });
+    ).resolves.toEqual({ outcome: "ignored", purchaseId: "purchase_123" });
     const statements = client.query.mock.calls.map(([sql]) => String(sql));
     expect(statements.some((sql) => sql.includes("player_access"))).toBe(false);
     expect(statements.some((sql) => sql.includes("UPDATE lifetime_purchases"))).toBe(false);
@@ -730,7 +731,7 @@ describe("Lifetime Membership store", () => {
       purchaseId: "purchase_123",
       refundedCents: 599,
       state: "refunded"
-    })).resolves.toEqual({ outcome: "processed", state: "lifetime_refunded" });
+    })).resolves.toEqual({ outcome: "processed", purchaseId: "purchase_123", state: "lifetime_refunded" });
     expect(updateValues(client, "lifetime_purchases")?.slice(2)).toEqual(["refunded", 300]);
     expect(updateValues(client, "player_access")?.slice(0, 3)).toEqual(["refunded", "purchase_123", 300]);
   });
@@ -748,7 +749,7 @@ describe("Lifetime Membership store", () => {
       purchaseId: "purchase_123",
       refundedCents: 599,
       state: "active"
-    })).resolves.toEqual({ outcome: "processed", state: "lifetime_refunded" });
+    })).resolves.toEqual({ outcome: "processed", purchaseId: "purchase_123", state: "lifetime_refunded" });
     expect(updateValues(client, "lifetime_purchases")?.slice(2)).toEqual(["refunded", 400]);
     expect(updateValues(client, "player_access")?.slice(0, 3)).toEqual(["refunded", "purchase_123", 400]);
   });
@@ -766,7 +767,7 @@ describe("Lifetime Membership store", () => {
       purchaseId: "purchase_123",
       refundedCents: 598,
       state: "refunded"
-    })).resolves.toEqual({ outcome: "stale", state: "lifetime_disputed" });
+    })).resolves.toEqual({ outcome: "stale", purchaseId: "purchase_123", state: "lifetime_disputed" });
     expect(updateValues(client, "player_access")).toBeUndefined();
   });
 
@@ -783,7 +784,7 @@ describe("Lifetime Membership store", () => {
       purchaseId: "purchase_123",
       refundedCents: 599,
       state: "active"
-    })).resolves.toEqual({ outcome: "ignored", state: "lifetime_refunded" });
+    })).resolves.toEqual({ outcome: "ignored", purchaseId: "purchase_123", state: "lifetime_refunded" });
     expect(updateValues(client, "lifetime_purchases")).toBeUndefined();
     expect(updateValues(client, "player_access")).toBeUndefined();
   });
@@ -804,7 +805,7 @@ describe("Lifetime Membership store", () => {
       eventCreated: 250,
       eventId: "evt_late_checkout",
       eventType: "checkout.session.completed"
-    })).resolves.toEqual({ outcome: "processed", state: "lifetime_refunded" });
+    })).resolves.toEqual({ outcome: "processed", purchaseId: "purchase_123", state: "lifetime_refunded" });
     expect(updateValues(client, "lifetime_purchases")?.slice(2)).toEqual(["refunded", 300]);
     expect(updateValues(client, "player_access")?.slice(0, 3)).toEqual(["refunded", "purchase_123", 300]);
   });
@@ -842,6 +843,7 @@ describe("Lifetime Membership store", () => {
       })
     ).resolves.toEqual({
       outcome: "processed",
+      purchaseId: "purchase_123",
       state: "lifetime_disputed"
     });
     const selectionSql = String(client.query.mock.calls[2][0]).replace(
@@ -1060,7 +1062,7 @@ describe("Lifetime Membership store", () => {
         eventCreated: 100,
         eventId: "evt_live",
         eventType: "checkout.session.completed"
-      })).resolves.toEqual({ outcome: "processed" });
+      })).resolves.toEqual({ outcome: "processed", purchaseId: "purchase_123" });
       const [projectionSql, projectionValues] = client.query.mock.calls[5];
       expect(projectionSql).toContain("UPDATE player_access");
       expect(projectionSql).toMatch(/WHEN membership_mode = \$4::text THEN GREATEST/);
@@ -1097,7 +1099,7 @@ describe("Lifetime Membership store", () => {
       eventCreated: 100,
       eventId: "evt_test",
       eventType: "checkout.session.completed"
-    })).resolves.toEqual({ outcome: "processed" });
+    })).resolves.toEqual({ outcome: "processed", purchaseId: "purchase_123" });
     const [projectionSql, projectionValues] = client.query.mock.calls[5];
     expect(projectionSql).toMatch(
       /membership_mode IS NULL OR\s+membership_mode = \$4::text OR\s+\$4::text = 'live'/
@@ -1263,5 +1265,72 @@ describe("Lifetime Membership store", () => {
     expect(sql).toContain("checkout_session_id IS NOT NULL");
     expect(sql).toContain("payment_intent_id IS NOT NULL");
     expect(sql).toContain("status IN ('paid', 'refunded', 'disputed')");
+  });
+
+  it("US-02.1 returns purchaseId on closeCheckout when a purchase row is known", async () => {
+    const { pool } = transactionalPool([
+      [],
+      [{ event_id: "evt_expired" }],
+      [{ id: "purchase_123", status: "open", provider_event_created: 0 }],
+      [],
+      [],
+      []
+    ]);
+    const store = createLifetimeStore(pool, { mode: "test" });
+
+    await expect(
+      store.closeCheckout({
+        eventCreated: 120,
+        eventId: "evt_expired",
+        eventType: "checkout.session.expired",
+        sessionId: "cs_test_echo"
+      })
+    ).resolves.toEqual({
+      outcome: "processed",
+      purchaseId: "purchase_123"
+    });
+  });
+
+  it("US-02.2 keeps purchaseId on stale or ignored closeCheckout for a known row", async () => {
+    const { pool } = transactionalPool([
+      [],
+      [{ event_id: "evt_expired_stale" }],
+      [{ id: "purchase_123", status: "paid", provider_event_created: 200 }],
+      [],
+      []
+    ]);
+    const store = createLifetimeStore(pool, { mode: "test" });
+
+    await expect(
+      store.closeCheckout({
+        eventCreated: 100,
+        eventId: "evt_expired_stale",
+        eventType: "checkout.session.expired",
+        sessionId: "cs_test_echo"
+      })
+    ).resolves.toEqual({
+      outcome: "stale",
+      purchaseId: "purchase_123"
+    });
+  });
+
+  it("US-02.3 omits purchaseId when closeCheckout finds no purchase row", async () => {
+    const { pool } = transactionalPool([
+      [],
+      [{ event_id: "evt_expired_missing" }],
+      [],
+      [],
+      []
+    ]);
+    const store = createLifetimeStore(pool, { mode: "test" });
+
+    await expect(
+      store.closeCheckout({
+        eventCreated: 120,
+        eventId: "evt_expired_missing",
+        eventType: "checkout.session.expired",
+        sessionId: "cs_test_missing"
+      })
+    ).resolves.toEqual({ outcome: "unlinked" });
   });
 });
