@@ -173,4 +173,18 @@ describe("release operations contract", () => {
       /never serialize an error name, message, stack, request body, or\s+provider payload/
     );
   });
+
+  it("US-05.1 documents dead-letter requeue tooling and migration 0040", () => {
+    expect(operations).toContain("`0001` through `0040`");
+    expect(operations).toContain("npm run webhooks:dead");
+    expect(operations).toContain("npm run webhooks:requeue -- --event-id");
+    expect(operations).toContain("POST /api/internal/webhook-retry");
+    expect(operations).not.toMatch(/Re-deliver the signed (?:test )?event/);
+    expect(operations).toContain("0040_financial_facts_runtime_grants.sql");
+    expect(operations).toContain("DATABASE_URL");
+    expect(operations).toContain("ECHO_MAZE_APP_ORIGIN");
+    expect(operations).toContain("CRON_SECRET");
+    expect(operations).toContain("TRUST_PROXY_HEADERS");
+    expect(setup).toContain("0040_financial_facts_runtime_grants.sql");
+  });
 });

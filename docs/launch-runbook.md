@@ -74,12 +74,14 @@ destination. The Stripe test setup section of
 **Owner:** owner.
 
 **Action:** Select the approved commercial host plan. Run Live cutover step 1
-to create the live Product, the one-time `$5.99 USD` Price and the live webhook
-endpoint. Set `STRIPE_SECRET_KEY` to the live secret key, `STRIPE_PRICE_ID` to
-the live Price id and `STRIPE_WEBHOOK_SECRET` to the signing secret of the live
-endpoint. Set these values in the production environment only, as Live cutover
-step 6 describes. Keep each secret out of the repository, the pull requests and
-this runbook.
+to create the live Product, the one-time `$5.99 USD` Price, and the live webhook
+endpoint. Do not enable Stripe Tax (exclusive), Adaptive Pricing, coupons, or
+delayed payment methods on this Price or Checkout. Subscribe the live endpoint
+to the nine Lifetime events only; omit non-Lifetime events. Store the live
+values in your password manager, and do not deploy live Stripe keys before Step 8.
+In `vercel.json`, update the CSP `connect-src` and `script-src` directives if
+Clerk uses a custom domain. After you upgrade off Vercel Hobby, tighten the
+`/api/internal/webhook-retry` cron schedule in `vercel.json`.
 
 **Evidence:** _empty_
 
@@ -87,9 +89,10 @@ this runbook.
 
 **Owner:** owner.
 
-**Action:** Run Live cutover steps 2 to 5 to classify each stored purchase.
-Confirm that a test purchase grants no live access and enters no live Funnel
-Count.
+**Action:** Run Live cutover steps 2 to 5 with the test secret key. Apply
+migration `0031` and migration `0040`, then classify each stored purchase under
+that test key. Confirm that a test purchase grants no live access and enters no
+live Funnel Count.
 
 **Evidence:** _empty_
 
@@ -97,13 +100,15 @@ Count.
 
 **Owner:** owner.
 
-**Action:** Set `ECHO_MAZE_BILLING_MODE=live`. Set `LIFETIME_PILOT_ACCOUNT_IDS`
-to the Clerk user id of each Pilot Account. The Clerk dashboard shows the id on
-the user's page, and it starts with `user_`. Separate the ids with commas,
-spaces or new lines. Never use an email address. Keep
-`LIFETIME_PUBLIC_CHECKOUT_ENABLED=false` and
-`RUN_ACCESS_ENFORCEMENT_ENABLED=false`. Redeploy. Any other Explorer gets the
-answer "Lifetime Membership is not on sale yet."
+**Action:** Set `ECHO_MAZE_BILLING_MODE=live`, the live `STRIPE_SECRET_KEY`,
+the live `STRIPE_PRICE_ID`, the live `STRIPE_WEBHOOK_SECRET`,
+`ECHO_MAZE_APP_ORIGIN`, `CRON_SECRET`, and `TRUST_PROXY_HEADERS=true` together in
+one production deploy. Set `LIFETIME_PILOT_ACCOUNT_IDS` to the Clerk user id of
+each Pilot Account. The Clerk dashboard shows the id on the user page, and it
+starts with `user_`. Separate the ids with commas, spaces, or new lines. Never
+use an email address. Keep `LIFETIME_PUBLIC_CHECKOUT_ENABLED=false` and
+`RUN_ACCESS_ENFORCEMENT_ENABLED=false`. Any other Explorer receives the answer
+"Lifetime Membership is not on sale yet."
 
 **Evidence:** _empty_
 
@@ -113,12 +118,13 @@ answer "Lifetime Membership is not on sale yet."
 
 **Action:** Sign in with a Pilot Account and open `/play?membership=open`. Buy
 with a card you own. This charges real money. While signed in, request
-`/api/access` and expect `state` `member`. Refund the purchase in Stripe.
-Request `/api/access` again and expect `state` `membership-blocked`.
-Enforcement stays off until step 11, so the response also shows
-`enforcementEnabled` false and the next Run still starts. The Run block becomes
-visible only after step 11. Replay the refund webhook event and confirm that
-`/api/access` does not change.
+`GET /api/access` and expect `state` `member`. Refund the purchase in Stripe.
+Request `GET /api/access` again and confirm `state` no longer returns `member`.
+Request `POST /api/lifetime-checkout` and expect `membership_blocked`. Check
+`/api/admin/memberships` and confirm the account shows `refunded`. Enforcement
+stays off until step 11, so `enforcementEnabled` remains false and free runs
+still start. Replay the refund webhook event and confirm that `/api/access` does
+not change.
 
 **Evidence:** _empty_
 
@@ -152,8 +158,8 @@ lock Explorers out.
 and expect `enforcementEnabled` true. Any value other than the exact text
 `true` keeps enforcement off. Sign in as an Explorer who is not a Pilot Account
 and press Unlock. Confirm that Stripe Checkout opens, then leave it without a
-payment. Confirm that the admin funnel export shows the step 9 purchase and
-refund. Complete the PostHog live check under Launch records.
+payment. Request `GET /api/admin/funnel` and confirm the funnel counts show the
+step 9 purchase and refund. Complete the PostHog live check under Launch records.
 
 **Evidence:** _empty_
 
