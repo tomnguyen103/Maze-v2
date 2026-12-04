@@ -282,7 +282,6 @@ export async function renderClassroom(root, dependencies = {}) {
     cancelActivePolls();
     window.removeEventListener("pagehide", handlePageHide);
     window.removeEventListener("pageshow", handlePageShow);
-    window.removeEventListener("beforeunload", teardown);
     dependencies.signal?.removeEventListener("abort", teardown);
     if (activeClassroomCleanups.get(root) === teardown) {
       activeClassroomCleanups.delete(root);
@@ -292,13 +291,12 @@ export async function renderClassroom(root, dependencies = {}) {
   activeClassroomCleanups.set(root, teardown);
   window.addEventListener("pagehide", handlePageHide);
   window.addEventListener("pageshow", handlePageShow);
-  window.addEventListener("beforeunload", teardown);
   if (dependencies.signal) {
     if (dependencies.signal.aborted) {
       teardown();
-    } else {
-      dependencies.signal.addEventListener("abort", teardown, { once: true });
+      return;
     }
+    dependencies.signal.addEventListener("abort", teardown, { once: true });
   }
 
   const checkoutReturn = parseExpeditionCheckoutReturn(window.location.href);
@@ -361,8 +359,8 @@ export async function renderClassroom(root, dependencies = {}) {
     dependencies.navigate ?? ((path) => window.location.assign(path));
   /** @param {string} path */
   function navigate(path) {
-    cancelActivePolls();
     rawNavigate(path);
+    cancelActivePolls();
   }
   const clipboard = Object.hasOwn(dependencies, "clipboard")
     ? dependencies.clipboard
@@ -419,6 +417,9 @@ export async function renderClassroom(root, dependencies = {}) {
     clerkReady = await clerk.initialize();
   } catch {
     clerkReady = false;
+  }
+  if (destroyed) {
+    return;
   }
   initialized = true;
   if (!clerkReady) {
@@ -610,12 +611,14 @@ export async function renderClassroom(root, dependencies = {}) {
         )
       : false;
     const workspaceReturnTracker = {
+      workspaceEpoch,
       shouldPoll: checkoutBanner?.state === "pending",
       pendingPanelLoads: matchingTargetClassroom ? 1 : teacherClassrooms.length,
       pendingInitialChecks: 0,
       activePolls: 0,
       confirmed: false,
       sawPaidCard: false,
+      sawPollTimeout: false,
       target: matchingTargetClassroom ? pendingCheckoutContext : null
     };
     for (const teacherClassroom of teacherClassrooms) {
@@ -878,12 +881,14 @@ export async function renderClassroom(root, dependencies = {}) {
   /**
    * @param {Classroom} entry
    * @param {{
+   *   workspaceEpoch: number,
    *   shouldPoll: boolean,
    *   pendingPanelLoads: number,
    *   pendingInitialChecks: number,
    *   activePolls: number,
    *   confirmed: boolean,
    *   sawPaidCard: boolean,
+   *   sawPollTimeout: boolean,
    *   target: PendingExpeditionCheckout | null
    * }} workspaceReturnTracker
    */
@@ -893,6 +898,8 @@ export async function renderClassroom(root, dependencies = {}) {
     let domainEpoch = 0;
     let expeditionEpoch = 0;
     let panelReturnLoadSettled = false;
+    let panelPendingChecks = 0;
+    let panelActivePolls = 0;
     /** @type {Set<() => void>} */
     const panelPollCancels = new Set();
 
@@ -902,6 +909,20 @@ export async function renderClassroom(root, dependencies = {}) {
         activePollCancels.delete(cancel);
       }
       panelPollCancels.clear();
+      if (panelActivePolls > 0) {
+        workspaceReturnTracker.activePolls = Math.max(
+          0,
+          workspaceReturnTracker.activePolls - panelActivePolls
+        );
+        panelActivePolls = 0;
+      }
+      if (panelPendingChecks > 0) {
+        workspaceReturnTracker.pendingInitialChecks = Math.max(
+          0,
+          workspaceReturnTracker.pendingInitialChecks - panelPendingChecks
+        );
+        panelPendingChecks = 0;
+      }
     }
     panel.className = "classroom-panel classroom-panel--teacher";
     panel.dataset.teacherClassroom = entry.id;
@@ -1314,6 +1335,8 @@ export async function renderClassroom(root, dependencies = {}) {
 
     function settleWorkspaceReturnIfDone() {
       if (
+        destroyed ||
+        workspaceReturnTracker.workspaceEpoch !== workspaceEpoch ||
         !workspaceReturnTracker.shouldPoll ||
         workspaceReturnTracker.confirmed ||
         checkoutBanner?.state !== "pending"
@@ -1325,7 +1348,10 @@ export async function renderClassroom(root, dependencies = {}) {
         workspaceReturnTracker.pendingInitialChecks === 0 &&
         workspaceReturnTracker.activePolls === 0
       ) {
-        if (workspaceReturnTracker.sawPaidCard) {
+        if (
+          workspaceReturnTracker.sawPaidCard &&
+          !workspaceReturnTracker.sawPollTimeout
+        ) {
           workspaceReturnTracker.confirmed = true;
           updateCheckoutBanner("confirmed", CHECKOUT_BANNER_CONFIRMED);
         } else {
@@ -1357,9 +1383,10 @@ export async function renderClassroom(root, dependencies = {}) {
             ? /** @type {Record<string, unknown>[]} */ (result.expeditions)
             : [];
           const trackReturn =
-            !panelReturnLoadSettled &&
             showsCheckoutBanner &&
+            workspaceReturnTracker.workspaceEpoch === workspaceEpoch &&
             workspaceReturnTracker.shouldPoll &&
+            !workspaceReturnTracker.confirmed &&
             checkoutBanner?.state === "pending";
           markPanelReturnLoaded();
           if (expeditions.length === 0) {
@@ -1383,6 +1410,7 @@ export async function renderClassroom(root, dependencies = {}) {
                   target.expeditionId === String(record.id)));
             if (participatesInReturn) {
               workspaceReturnTracker.pendingInitialChecks += 1;
+              panelPendingChecks += 1;
               matchedCards += 1;
             }
             listContent.append(
@@ -1607,6 +1635,9 @@ export async function renderClassroom(root, dependencies = {}) {
                 String(record.id),
                 purchaseKind
               );
+              if (isCardStale()) {
+                return;
+              }
               const safeCheckoutUrl = validateStripeCheckoutUrl(
                 purchase?.checkoutUrl
               );
@@ -1624,6 +1655,9 @@ export async function renderClassroom(root, dependencies = {}) {
               });
               navigate(safeCheckoutUrl);
             } catch (error) {
+              if (isCardStale()) {
+                return;
+              }
               expeditionStatus.textContent = readableError(
                 error,
                 "Checkout cannot start. Try again."
@@ -1641,7 +1675,8 @@ export async function renderClassroom(root, dependencies = {}) {
         return (
           destroyed ||
           !card.isConnected ||
-          cardEpoch !== expeditionEpoch
+          cardEpoch !== expeditionEpoch ||
+          workspaceReturnTracker.workspaceEpoch !== workspaceEpoch
         );
       }
 
@@ -1651,9 +1686,21 @@ export async function renderClassroom(root, dependencies = {}) {
       function startCapacityReturnPoll(pollTarget) {
         let attempts = 0;
         let cancelled = false;
+        let countedActivePoll = true;
         /** @type {number | null} */
         let timerId = null;
         workspaceReturnTracker.activePolls += 1;
+        panelActivePolls += 1;
+
+        function releaseActivePollCount() {
+          if (!countedActivePoll) return;
+          countedActivePoll = false;
+          workspaceReturnTracker.activePolls = Math.max(
+            0,
+            workspaceReturnTracker.activePolls - 1
+          );
+          panelActivePolls = Math.max(0, panelActivePolls - 1);
+        }
 
         function cancel() {
           if (cancelled) return;
@@ -1665,6 +1712,7 @@ export async function renderClassroom(root, dependencies = {}) {
           if (buyButton) {
             buyButton.disabled = false;
           }
+          releaseActivePollCount();
           panelPollCancels.delete(cancel);
           activePollCancels.delete(cancel);
         }
@@ -1729,11 +1777,8 @@ export async function renderClassroom(root, dependencies = {}) {
             scheduleNext();
             return;
           }
+          workspaceReturnTracker.sawPollTimeout = true;
           cancel();
-          workspaceReturnTracker.activePolls = Math.max(
-            0,
-            workspaceReturnTracker.activePolls - 1
-          );
           settleWorkspaceReturnIfDone();
         }
 
@@ -1793,6 +1838,7 @@ export async function renderClassroom(root, dependencies = {}) {
               0,
               workspaceReturnTracker.pendingInitialChecks - 1
             );
+            panelPendingChecks = Math.max(0, panelPendingChecks - 1);
           }
           if (alreadyConfirmed) {
             workspaceReturnTracker.confirmed = true;
@@ -1814,6 +1860,7 @@ export async function renderClassroom(root, dependencies = {}) {
               0,
               workspaceReturnTracker.pendingInitialChecks - 1
             );
+            panelPendingChecks = Math.max(0, panelPendingChecks - 1);
             settleWorkspaceReturnIfDone();
           }
         }

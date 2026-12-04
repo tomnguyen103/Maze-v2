@@ -186,7 +186,9 @@ describe("Class Expedition billing", () => {
     store.transitionLicense.mockRejectedValueOnce(
       new Error("connection dropped sk_test_secret_must_not_leak")
     );
-    const onReleaseFailure = vi.fn();
+    const onReleaseFailure = vi.fn(() => {
+      throw new Error("logger unavailable");
+    });
 
     await expect(
       billing(stripe, store, { onReleaseFailure }).createLicenseCheckout({
@@ -262,7 +264,8 @@ describe("Class Expedition billing", () => {
       })
     ).resolves.toBe(true);
     expect(stripe.paymentIntents.retrieve).toHaveBeenCalledWith(
-      "pi_expedition_1"
+      "pi_expedition_1",
+      { expand: ["latest_charge"] }
     );
   });
 
@@ -403,15 +406,19 @@ describe("Class Expedition billing", () => {
       }
     );
     const store = fakeStore();
-    const result = await billing(stripe, store).processVerifiedEvent({
+    const service = billing(stripe, store);
+    const refundEvent = {
       id: "evt_partial_ref_1",
       type: "refund.created",
       created: 3100,
       data: {
         object: { payment_intent: "pi_expedition_1", status: "succeeded" }
       }
-    });
+    };
+    expect(await service.ownsEvent(refundEvent)).toBe(true);
+    const result = await service.processVerifiedEvent(refundEvent);
 
+    expect(stripe.paymentIntents.retrieve).toHaveBeenCalledTimes(1);
     expect(stripe.paymentIntents.retrieve).toHaveBeenCalledWith(
       "pi_expedition_1",
       { expand: ["latest_charge"] }
@@ -541,6 +548,6 @@ describe("Class Expedition billing", () => {
     expect(sql).toContain("p_status = 'refunded'");
     expect(sql).toContain("state_event_created = p_event_created");
     expect(sql).toContain("status <> 'refunded'");
-    expect(sql).toContain("(p_status <> 'paid' OR status = 'disputed')");
+    expect(sql).toContain("(p_status <> 'paid' OR status IN ('paid', 'disputed'))");
   });
 });

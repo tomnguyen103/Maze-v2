@@ -410,7 +410,8 @@ test("shows Class Expedition tools to Teachers and Students with counts only", a
  * @param {{
  *   search?: string,
  *   capacitySequence: Record<string, unknown>[],
- *   purchaseResponse?: Record<string, unknown>
+ *   purchaseResponse?: Record<string, unknown>,
+ *   gatePaidResponse?: boolean
  * }} config
  */
 async function renderMockExpeditionCheckoutWorkspace(page, config) {
@@ -421,10 +422,17 @@ async function renderMockExpeditionCheckoutWorkspace(page, config) {
     purchaseResponse: config.purchaseResponse ?? {
       checkoutUrl: "https://checkout.stripe.com/c/pay/cs_test_e2e_1",
       purchaseId: "purchase_exped_e2e_1_base"
-    }
+    },
+    gatePaidResponse: config.gatePaidResponse === true
   };
   await page.evaluate(
-    async ({ asset, search, capacitySequence, purchaseResponse }) => {
+    async ({
+      asset,
+      search,
+      capacitySequence,
+      purchaseResponse,
+      gatePaidResponse
+    }) => {
       localStorage.clear();
       /** @type {string[]} */
       const navigations = [];
@@ -442,6 +450,13 @@ async function renderMockExpeditionCheckoutWorkspace(page, config) {
       root = replacement;
 
       let capacityIndex = 0;
+      /** @type {Promise<void> | null} */
+      let paidGate = null;
+      if (gatePaidResponse) {
+        paidGate = new Promise((resolve) => {
+          Reflect.set(window, "__releasePaidCapacity", resolve);
+        });
+      }
       const clerk = {
         initialize: async () => true,
         getToken: async () => "test-token",
@@ -500,6 +515,9 @@ async function renderMockExpeditionCheckoutWorkspace(page, config) {
           constellation: { published: false, markers: [] }
         }),
         getClassExpeditionCapacity: async () => {
+          if (capacityIndex > 0 && paidGate) {
+            await paidGate;
+          }
           const capacity =
             capacitySequence[
               Math.min(capacityIndex, capacitySequence.length - 1)
@@ -548,6 +566,7 @@ test("handles Class Expedition checkout success return, polls unpaid to paid, an
 
   await renderMockExpeditionCheckoutWorkspace(page, {
     search: "?expedition-checkout=success&session_id=cs_test_123",
+    gatePaidResponse: true,
     capacitySequence: [
       {
         seatsTotal: 30,
@@ -576,6 +595,13 @@ test("handles Class Expedition checkout success return, polls unpaid to paid, an
   await expect(banner).toContainText(
     "Payment received. Confirmation updates seat capacity now."
   );
+
+  await page.evaluate(() => {
+    const release = Reflect.get(window, "__releasePaidCapacity");
+    if (typeof release === "function") {
+      release();
+    }
+  });
 
   await expect(banner).toContainText("License confirmed. Seats are ready.", {
     timeout: 6_000

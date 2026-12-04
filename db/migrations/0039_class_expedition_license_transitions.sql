@@ -53,6 +53,10 @@ SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $$
 DECLARE
+  target_expedition_id TEXT;
+  target_kind TEXT;
+  target_status TEXT;
+  target_event_created BIGINT;
   applied BOOLEAN;
 BEGIN
   IF p_purchase_id IS NULL
@@ -60,6 +64,31 @@ BEGIN
      OR p_currency IS DISTINCT FROM 'usd'
      OR p_event_created IS NULL OR p_event_created <= 0 THEN
     RAISE EXCEPTION 'Invalid Class Expedition License activation input.';
+  END IF;
+
+  SELECT expedition_id, kind, status, state_event_created
+  INTO target_expedition_id, target_kind, target_status, target_event_created
+  FROM public.class_expedition_licenses
+  WHERE id = p_purchase_id
+  FOR UPDATE;
+
+  IF target_kind = 'base'
+     AND (
+       target_status IN ('pending', 'open')
+       OR (target_status = 'failed' AND target_event_created = 0)
+     )
+     AND target_event_created < p_event_created THEN
+    -- A verified paid Checkout supersedes any unpaid replacement reservation
+    -- holding the single base slot; an already-paid base row is untouched and
+    -- still protected by class_expedition_licenses_one_base_idx.
+    UPDATE public.class_expedition_licenses
+    SET
+      status = 'failed',
+      updated_at = NOW()
+    WHERE expedition_id = target_expedition_id
+      AND kind = 'base'
+      AND id <> p_purchase_id
+      AND status IN ('pending', 'open');
   END IF;
 
   UPDATE public.class_expedition_licenses
@@ -118,9 +147,10 @@ BEGIN
     state_event_created = GREATEST(state_event_created, p_event_created),
     updated_at = NOW()
   WHERE id = p_purchase_id
-    -- A dispute resolution may only reinstate a License that is actually
-    -- disputed; it can never resurrect a refunded or expired purchase.
-    AND (p_status <> 'paid' OR status = 'disputed')
+    -- A dispute resolution may reinstate a disputed License or advance the
+    -- clock of an already-paid License (when charge.dispute.closed won arrives
+    -- before charge.dispute.created), and never resurrects refunded/expired.
+    AND (p_status <> 'paid' OR status IN ('paid', 'disputed'))
     AND status <> 'refunded'
     AND NOT (status = 'expired' AND p_status = 'disputed')
     AND NOT (status IN ('paid', 'disputed') AND p_status IN ('expired', 'failed'))

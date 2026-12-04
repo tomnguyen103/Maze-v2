@@ -401,7 +401,7 @@ describe.runIf(runIntegration)("Class Expedition billing SQL transitions (Postgr
 
   it("US-05.3 / US-05.4 / US-06.1 applies same-second progression and blocks regressions or resurrections", async () => {
     await withRolledBackExpedition(
-      async ({ txPool, billingStore, teacherId, classroomId, createExpedition }) => {
+      async ({ connection, txPool, billingStore, teacherId, classroomId, createExpedition }) => {
         // Case 1: paid -> refunded in the exact same Unix second; refunded stays terminal.
         const exp1 = await createExpedition();
         const p1 = randomUUID();
@@ -529,6 +529,45 @@ describe.runIf(runIntegration)("Class Expedition billing SQL transitions (Postgr
           status: "paid"
         });
 
+        // Case 4b: verified paid webhook recovers a ('failed', 0) base row even
+        // when an unpaid replacement base reservation holds the slot.
+        const exp4b = await createExpedition();
+        const p4First = randomUUID();
+        const p4Replacement = randomUUID();
+        await billingStore.reserveLicense(teacherId, {
+          purchaseId: p4First,
+          expeditionId: exp4b,
+          classroomId,
+          kind: "base",
+          priceId: BASE_PRICE
+        });
+        await expect(
+          billingStore.transitionLicense(p4First, "failed", 0)
+        ).resolves.toBe(true);
+        await billingStore.reserveLicense(teacherId, {
+          purchaseId: p4Replacement,
+          expeditionId: exp4b,
+          classroomId,
+          kind: "base",
+          priceId: BASE_PRICE
+        });
+        await expect(
+          billingStore.activateLicense({
+            purchaseId: p4First,
+            checkoutSessionId: "cs_test_recovered_competing",
+            paymentIntentId: "pi_test_recovered_competing",
+            amount: 2900,
+            currency: "usd",
+            eventCreated: 1700004100
+          })
+        ).resolves.toBe(true);
+        expect(
+          await readLicenseRow(txPool, teacherId, classroomId, p4First)
+        ).toMatchObject({ status: "paid" });
+        expect(
+          await readLicenseRow(txPool, teacherId, classroomId, p4Replacement)
+        ).toMatchObject({ status: "failed" });
+
         // Case 5: late full-refund webhook (older clock than dispute) still
         // transitions to refunded and retains the larger clock (late-full-refund-fact-ordering).
         const exp5 = await createExpedition();
@@ -559,6 +598,13 @@ describe.runIf(runIntegration)("Class Expedition billing SQL transitions (Postgr
         ).toMatchObject({
           status: "refunded"
         });
+        const lateRefundClock = await connection.query(
+          "SELECT state_event_created FROM public.class_expedition_licenses WHERE id = $1",
+          [p5]
+        );
+        expect(String(lateRefundClock.rows[0]?.state_event_created)).toBe(
+          "1700005010"
+        );
         // Later dispute-won cannot resurrect the refunded License.
         await expect(
           billingStore.transitionLicense(p5, "paid", 1700005020)
@@ -568,9 +614,38 @@ describe.runIf(runIntegration)("Class Expedition billing SQL transitions (Postgr
         ).toMatchObject({
           status: "refunded"
         });
+
+        // Case 6: won dispute delivered before dispute-created advances clock
+        // and blocks the older dispute-created event from overwriting paid.
+        const exp6 = await createExpedition();
+        const p6 = randomUUID();
+        await billingStore.reserveLicense(teacherId, {
+          purchaseId: p6,
+          expeditionId: exp6,
+          classroomId,
+          kind: "base",
+          priceId: BASE_PRICE
+        });
+        await billingStore.activateLicense({
+          purchaseId: p6,
+          checkoutSessionId: "cs_test_won_before_created",
+          paymentIntentId: "pi_test_won_before_created",
+          amount: 2900,
+          currency: "usd",
+          eventCreated: 1700006000
+        });
+        await expect(
+          billingStore.transitionLicense(p6, "paid", 1700006020)
+        ).resolves.toBe(true);
+        await expect(
+          billingStore.transitionLicense(p6, "disputed", 1700006010)
+        ).resolves.toBe(false);
+        expect(
+          await readLicenseRow(txPool, teacherId, classroomId, p6)
+        ).toMatchObject({ status: "paid" });
       }
     );
-  });
+  }, 20_000);
 
   it("US-06.2 satisfies the migration-ledger check and keeps runtime EXECUTE grant intact", async () => {
     await withRolledBackExpedition(async ({ connection }) => {

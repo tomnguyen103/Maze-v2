@@ -73,6 +73,29 @@ export function createClassExpeditionBilling({
   const PURCHASE_CACHE_LIMIT = 256;
   /** @type {Map<string, { purchaseId: string } | null>} */
   const purchaseByPaymentIntent = new Map();
+  /**
+   * Single-delivery handoff of an expanded PaymentIntent fetched during
+   * ownsEvent for a refund webhook so processVerifiedEvent avoids a duplicate
+   * Stripe read without caching charge snapshots across deliveries.
+   *
+   * @type {Map<string, unknown>}
+   */
+  const expandedRefundIntentByEventId = new Map();
+
+  /**
+   * @param {string} eventId
+   * @param {unknown} intent
+   */
+  function stashExpandedRefundIntent(eventId, intent) {
+    if (!eventId) return;
+    if (expandedRefundIntentByEventId.size >= 256) {
+      const oldestKey = expandedRefundIntentByEventId.keys().next().value;
+      if (oldestKey !== undefined) {
+        expandedRefundIntentByEventId.delete(oldestKey);
+      }
+    }
+    expandedRefundIntentByEventId.set(eventId, intent);
+  }
 
   /**
    * @param {string} paymentIntentId
@@ -174,11 +197,15 @@ export function createClassExpeditionBilling({
         return { checkoutUrl, purchaseId };
       } catch (error) {
         // Releasing is best effort: the original failure is what the Teacher
-        // needs to see, and a failed release must not replace it.
+        // needs to see, and a failed release or logger must not replace it.
         try {
           await store.transitionLicense(purchaseId, "failed", 0);
         } catch (releaseError) {
-          onReleaseFailure({ name: safeErrorName(releaseError) });
+          try {
+            onReleaseFailure({ name: safeErrorName(releaseError) });
+          } catch {
+            // Keep the original checkout error when reporting throws.
+          }
         }
         throw error;
       }
@@ -212,6 +239,24 @@ export function createClassExpeditionBilling({
       const paymentIntentId = providerId(object.payment_intent);
       if (!paymentIntentId) {
         return false;
+      }
+      if (
+        (eventType === "refund.created" || eventType === "refund.updated") &&
+        !purchaseByPaymentIntent.has(paymentIntentId)
+      ) {
+        const eventId =
+          verified && typeof verified === "object"
+            ? String(Reflect.get(verified, "id") ?? "")
+            : "";
+        const intent = await (await getStripe()).paymentIntents.retrieve(
+          paymentIntentId,
+          { expand: ["latest_charge"] }
+        );
+        const purchase = cachePurchaseFromIntent(paymentIntentId, intent);
+        if (purchase && eventId) {
+          stashExpandedRefundIntent(eventId, intent);
+        }
+        return purchase !== null;
       }
       return (await purchaseFromPaymentIntent(paymentIntentId)) !== null;
     },
@@ -278,10 +323,20 @@ export function createClassExpeditionBilling({
       }
       if ("paymentIntentId" in normalized) {
         if (normalized.kind === "refund") {
-          const paymentIntent = await (await getStripe()).paymentIntents.retrieve(
-            normalized.paymentIntentId,
-            { expand: ["latest_charge"] }
-          );
+          const stashed = normalized.eventId
+            ? expandedRefundIntentByEventId.get(normalized.eventId)
+            : undefined;
+          if (stashed !== undefined) {
+            expandedRefundIntentByEventId.delete(normalized.eventId);
+          }
+          const paymentIntent =
+            /** @type {Awaited<ReturnType<Awaited<ReturnType<typeof getStripe>>["paymentIntents"]["retrieve"]>>} */ (
+              stashed ??
+                (await (await getStripe()).paymentIntents.retrieve(
+                  normalized.paymentIntentId,
+                  { expand: ["latest_charge"] }
+                ))
+            );
           if (paymentIntent.livemode === true) {
             throw new ExpeditionBillingError(
               "Class Expedition License billing is restricted to test mode."

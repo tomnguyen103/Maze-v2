@@ -17,6 +17,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  window.dispatchEvent(new Event("pagehide"));
+  window.sessionStorage.clear();
   vi.useRealTimers();
   window.history.replaceState({}, "", "/class");
 });
