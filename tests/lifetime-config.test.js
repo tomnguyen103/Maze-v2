@@ -290,4 +290,27 @@ describe("Enforcement with Public Checkout", () => {
 
     expect(api).toContain("checkoutOpen: resolveCheckoutGate(env)");
   });
+
+  it("US-03.3 trims whitespace around ECHO_MAZE_BILLING_MODE in config and checkout gate", () => {
+    const paddedLive = {
+      ...liveEnv,
+      ECHO_MAZE_BILLING_MODE: " live \n",
+      LIFETIME_PILOT_ACCOUNT_IDS: "user_owner"
+    };
+    const described = describeLifetimeConfig(paddedLive);
+    expect(described.mode).toBe("live");
+    expect(described.refusal).toBeNull();
+    expect(described.config).not.toBeNull();
+
+    const gate = resolveCheckoutGate(paddedLive);
+    expect(gate("user_owner")).toBe(true);
+    expect(gate("user_stranger")).toBe(false);
+
+    const paddedTest = describeLifetimeConfig({
+      ...testEnv,
+      ECHO_MAZE_BILLING_MODE: "  test  "
+    });
+    expect(paddedTest.mode).toBe("test");
+    expect(paddedTest.config).not.toBeNull();
+  });
 });

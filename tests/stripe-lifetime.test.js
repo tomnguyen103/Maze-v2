@@ -260,6 +260,43 @@ describe("Stripe lifetime adapter", () => {
     ).rejects.toThrow(/^mode_mismatch$/);
   });
 
+  it("US-03.4 rejects a PaymentIntent with livemode: false under live mode", async () => {
+    const provider = paymentProvider("live", paymentIntent({ livemode: false }));
+
+    await expect(
+      provider.retrievePaymentReference("pi_echo")
+    ).rejects.toThrow(/^mode_mismatch$/);
+  });
+
+  it("US-03.4 rejects retrieveCheckoutLink when session livemode disagrees with mode", async () => {
+    const liveProvider = createStripeLifetimeProvider({
+      appOrigin: "https://maze.example",
+      mode: "live",
+      priceId: "price_echo_live",
+      getStripe: async () => ({
+        checkout: {
+          sessions: {
+            create: vi.fn(),
+            retrieve: vi.fn().mockResolvedValue(
+              stripeSession({
+                livemode: false,
+                status: "open",
+                url: "https://checkout.stripe.com/c/pay/cs_test_echo"
+              })
+            )
+          }
+        },
+        paymentIntents: { retrieve: vi.fn() },
+        webhooks: { constructEvent: vi.fn() }
+      }),
+      webhookSecret: "whsec_live"
+    });
+
+    await expect(
+      liveProvider.retrieveCheckoutLink("cs_test_echo")
+    ).rejects.toThrow(/mode_mismatch/);
+  });
+
   it("reports a fully refunded PaymentIntent as ineligible for confirmation", async () => {
     const provider = paymentProvider(
       "test",

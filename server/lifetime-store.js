@@ -44,7 +44,7 @@ export function createLifetimeStore(pool, { mode }) {
         );
         if (guard.rows[0]?.deleted === true) throw new DeletedUserError();
         const existing = await client.query(
-          `SELECT id, checkout_session_id, status
+          `SELECT id, checkout_session_id, stripe_price_id, status
            FROM lifetime_purchases
            WHERE player_id = $1
              AND billing_mode = $2
@@ -85,8 +85,22 @@ export function createLifetimeStore(pool, { mode }) {
             state: "member"
           };
         }
-        if (existing.rows[0]) {
-          return reservation(existing.rows[0], "open");
+        const existingRow = existing.rows[0];
+        if (existingRow) {
+          if (
+            existingRow.checkout_session_id === null &&
+            existingRow.stripe_price_id !== priceId
+          ) {
+            await client.query(
+              `UPDATE lifetime_purchases
+               SET status = 'failed',
+                   updated_at = NOW()
+               WHERE id = $1`,
+              [existingRow.id]
+            );
+          } else {
+            return reservation(existingRow, "open");
+          }
         }
         const inserted = await client.query(
           `INSERT INTO lifetime_purchases (
@@ -201,6 +215,23 @@ export function createLifetimeStore(pool, { mode }) {
         );
         const purchase = purchaseResult.rows[0];
         if (!purchase) {
+          if (event && checkout.paymentIntentId && checkout.ownerId) {
+            const erased = await client.query(
+              `SELECT 1
+               FROM deleted_user_tombstones
+               WHERE clerk_user_id_hash = $1`,
+              [deletedUserHash(String(checkout.ownerId))]
+            );
+            if (erased.rows?.length) {
+              await recordFact(client, {
+                paymentIntentId: String(checkout.paymentIntentId),
+                billingMode: mode,
+                eventCreated: event.eventCreated,
+                status: factStatus(checkout.paymentState),
+                refundedCents: Number(checkout.refundedCents ?? 0)
+              });
+            }
+          }
           if (event) {
             await finishWebhookEvent(client, event.eventId, "unlinked");
           }
@@ -311,10 +342,13 @@ export function createLifetimeStore(pool, { mode }) {
              SET membership_state = 'active',
                  membership_mode = $4,
                  active_purchase_id = $2,
-                 lifetime_activated_at = COALESCE(
-                   lifetime_activated_at,
-                   NOW()
-                 ),
+                 lifetime_activated_at = CASE
+                   WHEN membership_mode = $4::text THEN COALESCE(
+                     lifetime_activated_at,
+                     NOW()
+                   )
+                   ELSE NOW()
+                 END,
                  lifetime_state_event_created = CASE
                    WHEN membership_mode = $4::text THEN GREATEST(
                      lifetime_state_event_created,
@@ -678,10 +712,12 @@ async function writeEntitlement(client, { eventCreated, mode, paymentIntentId, p
          membership_mode = $5,
          active_purchase_id = $2,
          lifetime_activated_at = CASE
-           WHEN $1 = 'active' THEN COALESCE(
+           WHEN $1 = 'active' AND membership_mode = $5::text THEN COALESCE(
              lifetime_activated_at,
              NOW()
            )
+           WHEN $1 = 'active' THEN NOW()
+           WHEN membership_mode IS DISTINCT FROM $5::text THEN NULL
            ELSE lifetime_activated_at
          END,
          lifetime_state_event_created = $3,
@@ -706,6 +742,17 @@ async function writeEntitlement(client, { eventCreated, mode, paymentIntentId, p
 /** @param {string} state */
 function purchaseStatus(state) {
   return state === "active" ? "paid" : state;
+}
+
+/** @param {unknown} paymentState */
+function factStatus(paymentState) {
+  if (paymentState === "disputed") {
+    return "disputed";
+  }
+  if (paymentState === "refunded") {
+    return "refunded";
+  }
+  return "paid";
 }
 
 /**

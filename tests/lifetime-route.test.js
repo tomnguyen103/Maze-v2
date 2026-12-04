@@ -484,4 +484,36 @@ describe("Pilot checkout gate", () => {
     expect(target.payment.confirmCheckout).toHaveBeenCalledOnce();
     expect(target.payment.processWebhook).toHaveBeenCalledOnce();
   });
+
+  it("US-03.3 answers 429 with Retry-After when /api/lifetime-confirm exceeds budget", async () => {
+    const payment = service();
+    const rateLimit = vi.fn(async () => ({
+      allowed: false,
+      degraded: false,
+      limit: 15,
+      remaining: 0,
+      retryAfterSeconds: 22
+    }));
+    const handler = createLifetimeHandler({
+      getUserId: () => "user_explorer",
+      rateLimit,
+      service: payment
+    });
+
+    await withServer(handler, async (origin) => {
+      const response = await fetch(`${origin}/api/lifetime-confirm`, {
+        body: JSON.stringify({ sessionId: "cs_live_echo" }),
+        headers: { "content-type": "application/json" },
+        method: "POST"
+      });
+      expect(response.status).toBe(429);
+      expect(response.headers.get("retry-after")).toBe("22");
+    });
+    expect(rateLimit).toHaveBeenCalledWith(
+      "lifetime.confirm",
+      expect.anything(),
+      "user_explorer"
+    );
+    expect(payment.confirmCheckout).not.toHaveBeenCalled();
+  });
 });

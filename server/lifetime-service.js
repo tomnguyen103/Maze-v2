@@ -288,9 +288,12 @@ export function createLifetimeService({
           reason: "awaiting_async_payment"
         };
       }
+      const recorded = store.findPurchaseBySession
+        ? await store.findPurchaseBySession(normalized.sessionId)
+        : null;
       verifyLifetimeCheckout(checkout, {
         mode,
-        priceId: config.priceId,
+        priceId: recorded?.priceId ?? config.priceId,
         purchaseId: String(checkout.purchaseId),
         userId: String(checkout.ownerId)
       });

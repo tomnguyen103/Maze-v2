@@ -64,6 +64,10 @@ describe("RATE_LIMIT_BUDGETS", () => {
       limit: 5,
       windowMs: 60_000
     });
+    expect(RATE_LIMIT_BUDGETS["lifetime.confirm"]).toEqual({
+      limit: 15,
+      windowMs: 60_000
+    });
     expect(RATE_LIMIT_BUDGETS["profile.write"]).toEqual({
       limit: 10,
       windowMs: 60_000

@@ -89,6 +89,9 @@ describe("admin store", () => {
     expect(pool.queries[0].values).toEqual(["user_1", "live"]);
     expect(pool.queries[0].sql).toMatch(/billing_mode = \$2/);
     expect(pool.queries[0].sql).toMatch(/membership_mode = \$2 THEN a\.membership_state/);
+    expect(pool.queries[0].sql).toMatch(
+      /CASE WHEN a\.membership_mode = \$2 THEN a\.entitlement_updated_at ELSE NULL END AS entitlement_updated_at/
+    );
   });
 
   it("US-05.4 lists a membership of another mode as none", async () => {

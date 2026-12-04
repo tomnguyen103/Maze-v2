@@ -293,11 +293,18 @@ describe("rate limiting on Lifetime Checkout creation", () => {
     expect(created).toBe(false);
   });
 
-  it("never meters confirmation, so a paid Explorer is never locked out", async () => {
-    const limiter = stubRateLimit({ allowed: false });
+  it("US-03.3 meters confirmation against lifetime.confirm and answers 429 past the budget", async () => {
+    const limiter = stubRateLimit({ allowed: false, retryAfterSeconds: 19 });
+    let confirmed = false;
     const handler = createLifetimeHandler({
       getUserId: () => "user_1",
-      service,
+      service: {
+        ...service,
+        confirmCheckout: async () => {
+          confirmed = true;
+          return { outcome: "activated" };
+        }
+      },
       rateLimit: limiter.rateLimit
     });
     const { response, finished } = createResponse();
@@ -310,8 +317,13 @@ describe("rate limiting on Lifetime Checkout creation", () => {
       response,
       undefined
     );
-    expect((await finished).statusCode).toBe(200);
-    expect(limiter.calls).toEqual([]);
+    const result = await finished;
+    expect(result.statusCode).toBe(429);
+    expect(result.headers["retry-after"]).toBe("19");
+    expect(limiter.calls).toEqual([
+      { budget: "lifetime.confirm", userId: "user_1" }
+    ]);
+    expect(confirmed).toBe(false);
   });
 });
 
