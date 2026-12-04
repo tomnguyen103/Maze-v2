@@ -85,6 +85,33 @@ function createFakeStore() {
       return [...rows.values()]
         .filter((row) => row.status === "dead")
         .slice(0, limit);
+    },
+    /** @param {{ eventId?: string, provider?: "stripe" | "clerk", limit?: number }} [options] */
+    async selectRequeueCandidates({ eventId, provider, limit = 100 } = {}) {
+      const allowed = eventId ? ["dead", "failed"] : ["dead"];
+      return [...rows.values()]
+        .filter(
+          (row) =>
+            allowed.includes(row.status) &&
+            row.payload !== null &&
+            (eventId === undefined || row.event_id === eventId) &&
+            (provider === undefined || row.provider === provider)
+        )
+        .slice(0, limit);
+    },
+    /** @param {{ eventId?: string, provider?: "stripe" | "clerk", limit?: number }} [options] */
+    async requeue({ eventId, provider, limit = 100 } = {}) {
+      const matched = await this.selectRequeueCandidates({
+        eventId,
+        provider,
+        limit
+      });
+      for (const row of matched) {
+        row.status = "failed";
+        row.attempts = 0;
+        row.last_error = null;
+      }
+      return matched;
     }
   };
 }
@@ -383,5 +410,147 @@ describe("createWebhookInboxStore", () => {
     // statement is its own transaction, so FOR UPDATE would guarantee nothing.
     // Overlapping runs are safe because processEvent is idempotent instead.
     expect(pool.calls[0].sql).not.toContain("FOR UPDATE");
+  });
+
+  it("US-02.3 selects dead non-null-payload candidates when eventId is omitted", async () => {
+    const pool = poolReturning([]);
+    await createWebhookInboxStore(pool).selectRequeueCandidates({
+      provider: "stripe",
+      limit: 25
+    });
+    expect(pool.calls[0].sql).toContain("status = 'dead'");
+    expect(pool.calls[0].sql).toContain("payload IS NOT NULL");
+    expect(pool.calls[0].sql).toContain("provider = $1");
+    expect(pool.calls[0].sql).toContain("LIMIT $2");
+    expect(pool.calls[0].values).toEqual(["stripe", 25]);
+  });
+
+  it("US-02.3 selects dead or failed non-null-payload candidates when eventId is given", async () => {
+    const pool = poolReturning([]);
+    await createWebhookInboxStore(pool).selectRequeueCandidates({
+      eventId: "evt_dead_1"
+    });
+    expect(pool.calls[0].sql).toContain("status IN ('dead', 'failed')");
+    expect(pool.calls[0].sql).toContain("payload IS NOT NULL");
+    expect(pool.calls[0].sql).toContain("event_id = $1");
+    expect(pool.calls[0].sql).toContain("LIMIT $2");
+    expect(pool.calls[0].values).toEqual(["evt_dead_1", 100]);
+  });
+
+  it("US-02.3 requeues eligible dead or failed rows to failed with attempts=0 and last_error=NULL", async () => {
+    const pool = poolReturning([
+      {
+        provider: "stripe",
+        event_id: "evt_dead_1",
+        event_type: "checkout.session.completed",
+        status: "failed",
+        attempts: 0,
+        last_error: null
+      }
+    ]);
+    const store = createWebhookInboxStore(pool);
+
+    const updated = await store.requeue({
+      eventId: "evt_dead_1",
+      provider: "stripe",
+      limit: 10
+    });
+
+    expect(updated).toHaveLength(1);
+    const sql = pool.calls[0].sql;
+    expect(sql).toContain("status IN ('dead', 'failed')");
+    expect(sql).toContain("payload IS NOT NULL");
+    expect(sql).toContain("SET status = 'failed'");
+    expect(sql).toContain("attempts = 0");
+    expect(sql).toContain("last_error = NULL");
+    expect(sql).not.toMatch(/UPDATE[\s\S]*\bLIMIT\b(?![\s\S]*FROM targets)/i);
+    expect(pool.calls[0].values).toEqual(["evt_dead_1", "stripe", 10]);
+  });
+
+  it("US-02.3 never alters processed, pending, or null-payload rows during requeue", async () => {
+    /** @type {Record<string, any>[]} */
+    const table = [
+      {
+        provider: "stripe",
+        event_id: "evt_dead_ok",
+        event_type: "checkout.session.completed",
+        payload: { id: "evt_dead_ok" },
+        status: "dead",
+        attempts: 5,
+        last_error: "Error",
+        received_at: 1
+      },
+      {
+        provider: "stripe",
+        event_id: "evt_failed_ok",
+        event_type: "checkout.session.completed",
+        payload: { id: "evt_failed_ok" },
+        status: "failed",
+        attempts: 3,
+        last_error: "Error",
+        received_at: 2
+      },
+      {
+        provider: "stripe",
+        event_id: "evt_processed",
+        event_type: "checkout.session.completed",
+        payload: null,
+        status: "processed",
+        attempts: 1,
+        last_error: null,
+        received_at: 3
+      },
+      {
+        provider: "clerk",
+        event_id: "evt_dead_null",
+        event_type: "user.deleted",
+        payload: null,
+        status: "dead",
+        attempts: 5,
+        last_error: "Error",
+        received_at: 4
+      }
+    ];
+    const pool = {
+      async query(/** @type {string} */ sql, /** @type {unknown[]} */ values = []) {
+        const allowFailed = sql.includes("status IN ('dead', 'failed')");
+        const statuses = allowFailed ? ["dead", "failed"] : ["dead"];
+        const eventIdFilter = sql.includes("event_id = $1") ? values[0] : null;
+        const limit = Number(values.at(-1) ?? 100);
+        const matched = table
+          .filter(
+            (row) =>
+              statuses.includes(row.status) &&
+              row.payload !== null &&
+              (eventIdFilter === null || row.event_id === eventIdFilter)
+          )
+          .slice(0, limit);
+        if (sql.includes("UPDATE webhook_inbox")) {
+          for (const row of matched) {
+            row.status = "failed";
+            row.attempts = 0;
+            row.last_error = null;
+          }
+        }
+        return { rows: matched };
+      }
+    };
+    const store = createWebhookInboxStore(pool);
+
+    // Without eventId: only evt_dead_ok is eligible; evt_failed_ok, evt_processed, evt_dead_null untouched.
+    const allDead = await store.requeue();
+    expect(allDead.map((r) => r.event_id)).toEqual(["evt_dead_ok"]);
+    expect(table[0]).toMatchObject({ status: "failed", attempts: 0, last_error: null });
+    expect(table[1]).toMatchObject({ status: "failed", attempts: 3, last_error: "Error" });
+    expect(table[2]).toMatchObject({ status: "processed", attempts: 1, payload: null });
+    expect(table[3]).toMatchObject({ status: "dead", attempts: 5, payload: null });
+
+    // With eventId targeting a processed or null-payload row: zero rows updated.
+    await expect(store.requeue({ eventId: "evt_processed" })).resolves.toEqual([]);
+    await expect(store.requeue({ eventId: "evt_dead_null" })).resolves.toEqual([]);
+    // With eventId targeting a failed row with payload: resets attempts to 0.
+    const targeted = await store.requeue({ eventId: "evt_failed_ok" });
+    expect(targeted.map((r) => r.event_id)).toEqual(["evt_failed_ok"]);
+    expect(table[1]).toMatchObject({ status: "failed", attempts: 0, last_error: null });
   });
 });

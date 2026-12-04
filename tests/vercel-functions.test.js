@@ -1,10 +1,13 @@
+import { createServer } from "node:http";
 import { readdir, readFile } from "node:fs/promises";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import access from "../api/access.js";
 import admin from "../api/admin.js";
 import leaderboard from "../api/leaderboard.js";
 import profile from "../api/profile.js";
-import stripeWebhook from "../api/stripe-webhook.js";
+import stripeWebhook, {
+  config as stripeWebhookConfig
+} from "../api/stripe-webhook.js";
 
 describe("Vercel function budget", () => {
   it("keeps every API route within the Hobby deployment limit", async () => {
@@ -496,6 +499,82 @@ describe("Vercel function budget", () => {
     await access(request, response);
 
     expect(request.url).toBe("/api/access/visit");
+  });
+
+  it("US-02.2 disables bodyParser on api/stripe-webhook.js and sets maxDuration: 60 on payment/webhook/admin functions", async () => {
+    expect(stripeWebhookConfig).toEqual({
+      api: {
+        bodyParser: false
+      }
+    });
+
+    const config = JSON.parse(
+      await readFile(new URL("../vercel.json", import.meta.url), "utf8")
+    );
+    for (const fnPath of [
+      "api/stripe-webhook.js",
+      "api/lifetime-checkout.js",
+      "api/lifetime-confirm.js",
+      "api/admin.js"
+    ]) {
+      expect(config.functions?.[fnPath]?.maxDuration).toBe(60);
+    }
+  });
+
+  it("US-02.2 rejects raw-body POST to api/stripe-webhook.js with 400 when stripe-signature is missing or invalid", async () => {
+    vi.resetModules();
+    vi.stubEnv("DATABASE_URL", "postgresql://test:test@127.0.0.1:1/echo");
+    vi.stubEnv("ECHO_MAZE_APP_ORIGIN", "https://maze.example");
+    vi.stubEnv("STRIPE_PRICE_ID", "price_echo_test");
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_example");
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_test_example");
+    vi.stubEnv("CLERK_PUBLISHABLE_KEY", "");
+    vi.stubEnv("CLERK_SECRET_KEY", "");
+    /** @type {import("node:http").Server | null} */
+    let server = null;
+    try {
+      const { default: configuredStripeWebhook } = await import(
+        "../api/stripe-webhook.js"
+      );
+      server = createServer((req, res) => {
+        void configuredStripeWebhook(req, res);
+      });
+      await new Promise((resolve) =>
+        server?.listen(0, "127.0.0.1", () => resolve(undefined))
+      );
+      const address = server.address();
+      if (!address || typeof address === "string") {
+        throw new Error("Test server did not start.");
+      }
+      const origin = `http://127.0.0.1:${address.port}`;
+      const rawBody = JSON.stringify({
+        id: "evt_test_1",
+        type: "checkout.session.completed"
+      });
+
+      const missingSig = await fetch(`${origin}/api/stripe-webhook`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: rawBody
+      });
+      expect(missingSig.status).toBe(400);
+
+      const invalidSig = await fetch(`${origin}/api/stripe-webhook`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "stripe-signature": "t=1,v1=invalid_signature"
+        },
+        body: rawBody
+      });
+      expect(invalidSig.status).toBe(400);
+    } finally {
+      if (server) {
+        await new Promise((resolve) => server?.close(() => resolve(undefined)));
+      }
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
   });
 });
 

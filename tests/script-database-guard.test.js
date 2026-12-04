@@ -10,7 +10,8 @@ const SCRIPTS = [
   { path: "scripts/verify-audit-chain.mjs", args: [] },
   { path: "scripts/prune-rate-limits.mjs", args: [] },
   { path: "scripts/prune-constellation.mjs", args: [] },
-  { path: "scripts/grant-admin.mjs", args: ["user_guard_test"] }
+  { path: "scripts/grant-admin.mjs", args: ["user_guard_test"] },
+  { path: "scripts/requeue-dead-webhooks.mjs", args: ["--all-dead"] }
 ];
 
 /**

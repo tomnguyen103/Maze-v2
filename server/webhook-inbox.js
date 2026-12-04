@@ -145,8 +145,80 @@ export function createWebhookInboxStore(pool) {
         [limit]
       );
       return result.rows;
+    },
+
+    /**
+     * Lists webhook rows eligible for operator requeue without mutating them.
+     *
+     * @param {{ eventId?: string, provider?: "stripe" | "clerk", limit?: number }} [options]
+     */
+    async selectRequeueCandidates({ eventId, provider, limit = 100 } = {}) {
+      const { whereSql, values } = buildRequeueFilter({ eventId, provider });
+      values.push(limit);
+      const result = await pool.query(
+        `SELECT provider, event_id, event_type, status, attempts, last_error, received_at
+         FROM webhook_inbox
+         WHERE ${whereSql}
+         ORDER BY received_at ASC
+         LIMIT $${values.length}`,
+        values
+      );
+      return result.rows;
+    },
+
+    /**
+     * Resets eligible dead/failed rows (with retained payload) to `failed`
+     * with `attempts = 0` so the retry loop picks them up safely.
+     *
+     * @param {{ eventId?: string, provider?: "stripe" | "clerk", limit?: number }} [options]
+     */
+    async requeue({ eventId, provider, limit = 100 } = {}) {
+      const { whereSql, values } = buildRequeueFilter({ eventId, provider });
+      values.push(limit);
+      const result = await pool.query(
+        `WITH targets AS (
+           SELECT provider, event_id
+           FROM webhook_inbox
+           WHERE ${whereSql}
+           ORDER BY received_at ASC
+           LIMIT $${values.length}
+         )
+         UPDATE webhook_inbox AS w
+         SET status = 'failed',
+             attempts = 0,
+             last_error = NULL
+         FROM targets
+         WHERE w.provider = targets.provider
+           AND w.event_id = targets.event_id
+         RETURNING w.provider, w.event_id, w.event_type, w.status, w.attempts, w.last_error, w.received_at`,
+        values
+      );
+      return result.rows;
     }
   };
+}
+
+/**
+ * @param {{ eventId?: string, provider?: string }} options
+ */
+function buildRequeueFilter({ eventId, provider }) {
+  const hasEventId = eventId !== undefined && eventId !== null;
+  /** @type {string[]} */
+  const clauses = [
+    hasEventId ? "status IN ('dead', 'failed')" : "status = 'dead'",
+    "payload IS NOT NULL"
+  ];
+  /** @type {unknown[]} */
+  const values = [];
+  if (hasEventId) {
+    values.push(String(eventId));
+    clauses.push(`event_id = $${values.length}`);
+  }
+  if (provider !== undefined && provider !== null) {
+    values.push(String(provider));
+    clauses.push(`provider = $${values.length}`);
+  }
+  return { whereSql: clauses.join(" AND "), values };
 }
 
 /**
