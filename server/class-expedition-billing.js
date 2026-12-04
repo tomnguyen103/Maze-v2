@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { normalizeLifetimeProviderEvent } from "./lifetime-domain.js";
+import { safeErrorName } from "./safe-error-log.js";
 import { providerId, safeHostname } from "./stripe-client.js";
 
 const EXPEDITION_PURCHASE_KIND = "class_expedition_license";
@@ -49,7 +50,8 @@ class ExpeditionBillingError extends Error {
  *       eventCreated: number
  *     ) => Promise<unknown>
  *   },
- *   createId?: () => string
+ *   createId?: () => string,
+ *   onReleaseFailure?: (details: { name: string }) => void
  * }} dependencies
  */
 export function createClassExpeditionBilling({
@@ -58,7 +60,9 @@ export function createClassExpeditionBilling({
   extensionPriceId,
   getStripe,
   store,
-  createId = randomUUID
+  createId = randomUUID,
+  onReleaseFailure = (details) =>
+    console.error("[class-expedition-billing] license release failed", details)
 }) {
   // ownsEvent resolves a PaymentIntent purely to answer "is this mine?", and
   // the refund/dispute branch then resolves the same one again. Because the
@@ -70,12 +74,18 @@ export function createClassExpeditionBilling({
   /** @type {Map<string, { purchaseId: string } | null>} */
   const purchaseByPaymentIntent = new Map();
 
-  /** @param {string} paymentIntentId */
-  async function purchaseFromPaymentIntent(paymentIntentId) {
-    if (purchaseByPaymentIntent.has(paymentIntentId)) {
-      return purchaseByPaymentIntent.get(paymentIntentId) ?? null;
+  /**
+   * @param {string} paymentIntentId
+   * @param {unknown} intent
+   */
+  function cachePurchaseFromIntent(paymentIntentId, intent) {
+    if (
+      intent &&
+      typeof intent === "object" &&
+      Reflect.get(intent, "livemode") === true
+    ) {
+      return null;
     }
-    const intent = await (await getStripe()).paymentIntents.retrieve(paymentIntentId);
     const metadata = objectMetadata(intent);
     const purchaseId =
       metadata?.purchase_kind === EXPEDITION_PURCHASE_KIND
@@ -90,6 +100,15 @@ export function createClassExpeditionBilling({
     }
     purchaseByPaymentIntent.set(paymentIntentId, purchase);
     return purchase;
+  }
+
+  /** @param {string} paymentIntentId */
+  async function purchaseFromPaymentIntent(paymentIntentId) {
+    if (purchaseByPaymentIntent.has(paymentIntentId)) {
+      return purchaseByPaymentIntent.get(paymentIntentId) ?? null;
+    }
+    const intent = await (await getStripe()).paymentIntents.retrieve(paymentIntentId);
+    return cachePurchaseFromIntent(paymentIntentId, intent);
   }
 
   return {
@@ -158,9 +177,8 @@ export function createClassExpeditionBilling({
         // needs to see, and a failed release must not replace it.
         try {
           await store.transitionLicense(purchaseId, "failed", 0);
-        } catch {
-          // Intentionally ignored — the reservation is reconciled by the
-          // provider event or by expiry if this release could not be recorded.
+        } catch (releaseError) {
+          onReleaseFailure({ name: safeErrorName(releaseError) });
         }
         throw error;
       }
@@ -208,6 +226,11 @@ export function createClassExpeditionBilling({
       if (!normalized) {
         return { outcome: "ignored" };
       }
+      if (normalized.livemode === true) {
+        throw new ExpeditionBillingError(
+          "Class Expedition License billing is restricted to test mode."
+        );
+      }
       if (normalized.kind === "checkout-paid" && "sessionId" in normalized) {
         const session = await (await getStripe()).checkout.sessions.retrieve(
           normalized.sessionId,
@@ -254,6 +277,55 @@ export function createClassExpeditionBilling({
         return { outcome: "expired", purchaseId };
       }
       if ("paymentIntentId" in normalized) {
+        if (normalized.kind === "refund") {
+          const paymentIntent = await (await getStripe()).paymentIntents.retrieve(
+            normalized.paymentIntentId,
+            { expand: ["latest_charge"] }
+          );
+          if (paymentIntent.livemode === true) {
+            throw new ExpeditionBillingError(
+              "Class Expedition License billing is restricted to test mode."
+            );
+          }
+          const purchase = cachePurchaseFromIntent(
+            normalized.paymentIntentId,
+            paymentIntent
+          );
+          if (!purchase) {
+            return { outcome: "ignored" };
+          }
+          const charge =
+            paymentIntent.latest_charge &&
+            typeof paymentIntent.latest_charge === "object"
+              ? paymentIntent.latest_charge
+              : null;
+          if (!charge) {
+            throw new ExpeditionBillingError(
+              "PaymentIntent latest charge is unavailable."
+            );
+          }
+          const amountReceived = Number(paymentIntent.amount_received);
+          const amountRefunded = Number(charge.amount_refunded);
+          const fullyRefunded =
+            charge.refunded === true ||
+            (Number.isFinite(amountReceived) &&
+              amountReceived > 0 &&
+              Number.isFinite(amountRefunded) &&
+              amountRefunded >= amountReceived);
+          if (!fullyRefunded) {
+            return {
+              outcome: "ignored",
+              reason: "partial_refund",
+              purchaseId: purchase.purchaseId
+            };
+          }
+          await store.transitionLicense(
+            purchase.purchaseId,
+            "refunded",
+            normalized.eventCreated
+          );
+          return { outcome: "refunded", purchaseId: purchase.purchaseId };
+        }
         const purchase = await purchaseFromPaymentIntent(
           normalized.paymentIntentId
         );
@@ -261,11 +333,9 @@ export function createClassExpeditionBilling({
           return { outcome: "ignored" };
         }
         const status =
-          normalized.kind === "refund"
-            ? "refunded"
-            : "state" in normalized && normalized.state === "disputed"
-              ? "disputed"
-              : "paid";
+          "state" in normalized && normalized.state === "disputed"
+            ? "disputed"
+            : "paid";
         await store.transitionLicense(
           purchase.purchaseId,
           status,

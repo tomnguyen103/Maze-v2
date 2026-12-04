@@ -1,4 +1,4 @@
--- Migration ledger check: one row per migration 0018 to 0038 with `present`
+-- Migration ledger check: one row per migration 0018 to 0039 with `present`
 -- true when the database holds the object that migration creates.
 --
 -- The check reads the system catalog only. It writes nothing, and the
@@ -130,7 +130,15 @@ FROM (
       WHERE conrelid = to_regclass('public.score_entries')
         AND conname = 'score_entries_ruleset_partition_check'
         AND convalidated
-        AND pg_get_constraintdef(oid) LIKE '%warden-bells-v2%'))
+        AND pg_get_constraintdef(oid) LIKE '%warden-bells-v2%')),
+  -- 0021 created transition_class_expedition_license; 0039 allows timestamp-0
+  -- failed release of pending rows and same-second status precedence.
+  ('0039_class_expedition_license_transitions.sql',
+    to_regprocedure('public.transition_class_expedition_license(uuid, text, bigint)') IS NOT NULL
+      AND EXISTS (SELECT 1 FROM pg_catalog.pg_proc
+        WHERE oid = to_regprocedure('public.transition_class_expedition_license(uuid, text, bigint)')
+          AND prosrc LIKE '%state_event_created = 0%'
+          AND prosrc LIKE '%CASE p_status%'))
 ) AS ledger (migration, present)
 ORDER BY migration;
 
