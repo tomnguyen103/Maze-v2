@@ -1744,6 +1744,7 @@ tests/lifetime-route.test.js > Pilot checkout gate US-01.4 answers 403 to each r
 tests/lifetime-route.test.js > Pilot checkout gate US-01.5 keeps confirm and the webhook open while checkout is closed
 tests/lifetime-route.test.js > Pilot checkout gate US-03.3 answers 429 with Retry-After when /api/lifetime-confirm exceeds budget
 tests/lifetime-service.test.js > Lifetime Membership service US-03.1 ignores unpaid async checkout.session.completed without dead-lettering
+tests/lifetime-service.test.js > Lifetime Membership service US-03.1 recovers an open paid session against the purchase recorded priceId during rotation
 tests/lifetime-service.test.js > Lifetime Membership service US-03.1 verifies an open-session paid webhook against the purchase recorded priceId during rotation
 tests/lifetime-service.test.js > Lifetime Membership service US-03.2 activates Lifetime Membership on checkout.session.async_payment_succeeded
 tests/lifetime-service.test.js > Lifetime Membership service US-03.4 ignores a test charge.dispute.created event under live mode without a store call
@@ -1843,6 +1844,7 @@ tests/lifetime-view.test.js > Lifetime Membership dialog US-03.3 / US-04.1 shows
 tests/lifetime-view.test.js > Lifetime Membership dialog US-03.5 keeps the generic message for a 403 without a server message
 tests/lifetime-view.test.js > Lifetime Membership dialog US-03.5 keeps the generic message for a network failure
 tests/lifetime-view.test.js > Lifetime Membership dialog US-03.5 keeps the generic message for a server error
+tests/lifetime-view.test.js > Lifetime Membership dialog US-04.1 re-enables Unlock and shows support message for LifetimeCheckoutBlockedError
 tests/lifetime-view.test.js > Lifetime Membership dialog ignores Not now and Escape while the Unlock answer is pending
 tests/lifetime-view.test.js > Lifetime Membership dialog locks the purchase action while Checkout opens and recovers on error
 tests/lifetime-view.test.js > Lifetime Membership dialog requires a clear confirmation before the last free Run starts
