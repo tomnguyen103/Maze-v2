@@ -1298,6 +1298,152 @@ describe("Classroom workspace", () => {
     expect(navigate).not.toHaveBeenCalled();
     expect(root.textContent).toContain("Checkout URL is invalid.");
   });
+
+  it("keeps polling unpaid Expedition in second Classroom when first Classroom is empty (US-07.1)", async () => {
+    vi.useFakeTimers();
+    window.sessionStorage.clear();
+    window.history.replaceState(
+      {},
+      "",
+      "/class?expedition-checkout=success&session_id=cs_test_multi_123"
+    );
+    const client = workspaceClient();
+    client.listClassrooms.mockResolvedValue({
+      classrooms: [
+        { id: "org_empty_1", name: "Empty Class", role: "teacher" },
+        { id: "org_buyer_2", name: "Buyer Class", role: "teacher" }
+      ]
+    });
+    client.listClassExpeditions
+      .mockResolvedValueOnce({ expeditions: [] })
+      .mockResolvedValueOnce({
+        expeditions: [
+          {
+            id: "exped_multi_2",
+            classroomId: "org_buyer_2",
+            atlasRegion: 1,
+            levelId: "bright-start",
+            learningDeckId: "mixed-trail",
+            learningDeckRevision:
+              "deck:mixed-trail:v1:d0647e88de6cbe1dea606b07e468ab92",
+            status: "open",
+            completionDate: null
+          }
+        ]
+      });
+    client.getClassExpeditionCapacity
+      .mockResolvedValueOnce({
+        capacity: {
+          seatsTotal: 30,
+          seatsAssigned: 0,
+          baseStatus: "open",
+          extensionPaidCount: 0,
+          baseRefundEligible: false,
+          extensionRefundEligibleCount: 0
+        }
+      })
+      .mockResolvedValueOnce({
+        capacity: {
+          seatsTotal: 30,
+          seatsAssigned: 0,
+          baseStatus: "paid",
+          extensionPaidCount: 0,
+          baseRefundEligible: true,
+          extensionRefundEligibleCount: 0
+        }
+      });
+
+    await renderClassroom(root, { clerk: signedInClerk(), client });
+    await vi.advanceTimersByTimeAsync(0);
+    const buyerBanner = root.querySelector(
+      "[data-teacher-classroom='org_buyer_2'] [data-expedition-checkout-banner]"
+    );
+    expect(buyerBanner?.textContent).toContain("Payment received.");
+
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(client.getClassExpeditionCapacity).toHaveBeenCalledTimes(2);
+    expect(buyerBanner?.textContent).toContain("License confirmed.");
+  });
+
+  it("confirms purchased base License immediately when already paid at full capacity (US-07.1)", async () => {
+    vi.useFakeTimers();
+    window.sessionStorage.setItem(
+      "echo-maze:expedition-checkout:v1",
+      JSON.stringify({
+        classroomId: "org_class_1",
+        expeditionId: "exped_full_1",
+        kind: "base",
+        baselineTotal: 30
+      })
+    );
+    window.history.replaceState(
+      {},
+      "",
+      "/class?expedition-checkout=success&session_id=cs_test_full_123"
+    );
+    const client = workspaceClient();
+    client.listClassrooms.mockResolvedValue({
+      classrooms: [
+        { id: "org_class_1", name: "Comet Crew", role: "teacher" }
+      ]
+    });
+    client.listClassExpeditions.mockResolvedValue({
+      expeditions: [
+        {
+          id: "exped_full_1",
+          classroomId: "org_class_1",
+          atlasRegion: 1,
+          levelId: "bright-start",
+          learningDeckId: "mixed-trail",
+          learningDeckRevision:
+            "deck:mixed-trail:v1:d0647e88de6cbe1dea606b07e468ab92",
+          status: "open",
+          completionDate: null
+        }
+      ]
+    });
+    client.getClassExpeditionCapacity.mockResolvedValue({
+      capacity: {
+        seatsTotal: 30,
+        seatsAssigned: 30,
+        baseStatus: "paid",
+        extensionPaidCount: 0,
+        baseRefundEligible: true,
+        extensionRefundEligibleCount: 0
+      }
+    });
+
+    await renderClassroom(root, { clerk: signedInClerk(), client });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(client.getClassExpeditionCapacity).toHaveBeenCalledTimes(1);
+    const banner = root.querySelector("[data-expedition-checkout-banner]");
+    expect(banner?.textContent).toContain("License confirmed.");
+  });
+
+  it("recovers workspace on persisted pageshow after bfcache pagehide (US-07.2)", async () => {
+    const client = workspaceClient();
+    client.listClassrooms.mockResolvedValue({
+      classrooms: [
+        { id: "org_class_1", name: "Comet Crew", role: "teacher" }
+      ]
+    });
+    client.listClassExpeditions.mockResolvedValue({ expeditions: [] });
+
+    await renderClassroom(root, { clerk: signedInClerk(), client });
+    expect(client.listClassrooms).toHaveBeenCalledTimes(1);
+
+    const hideEvent = new Event("pagehide");
+    Object.defineProperty(hideEvent, "persisted", { value: true });
+    window.dispatchEvent(hideEvent);
+
+    const showEvent = new Event("pageshow");
+    Object.defineProperty(showEvent, "persisted", { value: true });
+    window.dispatchEvent(showEvent);
+
+    await vi.waitFor(() => {
+      expect(client.listClassrooms).toHaveBeenCalledTimes(2);
+    });
+  });
 });
 
 class MapStorage {

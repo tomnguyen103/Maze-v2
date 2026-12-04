@@ -527,7 +527,7 @@ describe("Class Expedition billing", () => {
     expect(store.transitionLicense).not.toHaveBeenCalled();
   });
 
-  it("US-05.3 / US-05.4 encodes same-second status precedence and terminal guards in migration 0039", () => {
+  it("US-05.3 / US-05.4 encodes same-second status precedence, late full refunds, and failed-slot activation recovery in migration 0039", () => {
     const sql = readFileSync(
       new URL(
         "../db/migrations/0039_class_expedition_license_transitions.sql",
@@ -535,6 +535,10 @@ describe("Class Expedition billing", () => {
       ),
       "utf8"
     );
+    expect(sql).toContain("CREATE OR REPLACE FUNCTION activate_class_expedition_license");
+    expect(sql).toContain("status = 'failed' AND state_event_created = 0");
+    expect(sql).toContain("GREATEST(state_event_created, p_event_created)");
+    expect(sql).toContain("p_status = 'refunded'");
     expect(sql).toContain("state_event_created = p_event_created");
     expect(sql).toContain("status <> 'refunded'");
     expect(sql).toContain("(p_status <> 'paid' OR status = 'disputed')");

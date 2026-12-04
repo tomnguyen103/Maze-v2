@@ -22,6 +22,7 @@ import {
 
 const CLASSROOM_ID_PATTERN = /^org_[A-Za-z0-9_-]{3,120}$/;
 const CHECKOUT_SESSION_ID_PATTERN = /^cs_[A-Za-z0-9_]{6,255}$/;
+const PENDING_EXPEDITION_CHECKOUT_KEY = "echo-maze:expedition-checkout:v1";
 const EXPEDITION_CAPACITY_POLL_ATTEMPTS = 5;
 const EXPEDITION_CAPACITY_POLL_INTERVAL_MS = 1500;
 const CHECKOUT_BANNER_CANCELED = "Checkout canceled. No charge applies.";
@@ -30,6 +31,57 @@ const CHECKOUT_BANNER_PENDING =
 const CHECKOUT_BANNER_CONFIRMED = "License confirmed. Seats are ready.";
 const CHECKOUT_BANNER_TIMEOUT =
   "Payment received. Refresh shortly if seats stay locked.";
+
+/**
+ * @typedef {{
+ *   classroomId: string,
+ *   expeditionId: string,
+ *   kind: "base" | "extension",
+ *   baselineTotal: number
+ * }} PendingExpeditionCheckout
+ */
+
+/** @returns {PendingExpeditionCheckout | null} */
+function consumePendingExpeditionCheckout() {
+  try {
+    const store = globalThis.sessionStorage;
+    const raw = store?.getItem(PENDING_EXPEDITION_CHECKOUT_KEY);
+    if (raw) {
+      store.removeItem(PENDING_EXPEDITION_CHECKOUT_KEY);
+    }
+    if (!raw) return null;
+    const parsed = /** @type {Record<string, unknown>} */ (JSON.parse(raw));
+    if (
+      typeof parsed?.classroomId === "string" &&
+      typeof parsed?.expeditionId === "string" &&
+      (parsed.kind === "base" || parsed.kind === "extension") &&
+      typeof parsed.baselineTotal === "number" &&
+      Number.isFinite(parsed.baselineTotal)
+    ) {
+      return {
+        classroomId: parsed.classroomId,
+        expeditionId: parsed.expeditionId,
+        kind: parsed.kind,
+        baselineTotal: parsed.baselineTotal
+      };
+    }
+  } catch {
+    // Private browsing or blocked sessionStorage falls back to workspace polling.
+  }
+  return null;
+}
+
+/** @param {PendingExpeditionCheckout} context */
+function savePendingExpeditionCheckout(context) {
+  try {
+    globalThis.sessionStorage?.setItem(
+      PENDING_EXPEDITION_CHECKOUT_KEY,
+      JSON.stringify(context)
+    );
+  } catch {
+    // Ignore storage quota or private-mode failures before navigation.
+  }
+}
 
 /** @type {WeakMap<HTMLElement, () => void>} */
 const activeClassroomCleanups = new WeakMap();
@@ -208,11 +260,28 @@ export async function renderClassroom(root, dependencies = {}) {
     activePollCancels.clear();
   }
 
+  /** @param {PageTransitionEvent} event */
+  function handlePageHide(event) {
+    if (event.persisted) {
+      cancelActivePolls();
+      return;
+    }
+    teardown();
+  }
+
+  /** @param {PageTransitionEvent} event */
+  function handlePageShow(event) {
+    if (event.persisted && !destroyed && initialized) {
+      void loadWorkspace();
+    }
+  }
+
   function teardown() {
     if (destroyed) return;
     destroyed = true;
     cancelActivePolls();
-    window.removeEventListener("pagehide", teardown);
+    window.removeEventListener("pagehide", handlePageHide);
+    window.removeEventListener("pageshow", handlePageShow);
     window.removeEventListener("beforeunload", teardown);
     dependencies.signal?.removeEventListener("abort", teardown);
     if (activeClassroomCleanups.get(root) === teardown) {
@@ -221,7 +290,8 @@ export async function renderClassroom(root, dependencies = {}) {
   }
 
   activeClassroomCleanups.set(root, teardown);
-  window.addEventListener("pagehide", teardown);
+  window.addEventListener("pagehide", handlePageHide);
+  window.addEventListener("pageshow", handlePageShow);
   window.addEventListener("beforeunload", teardown);
   if (dependencies.signal) {
     if (dependencies.signal.aborted) {
@@ -232,6 +302,9 @@ export async function renderClassroom(root, dependencies = {}) {
   }
 
   const checkoutReturn = parseExpeditionCheckoutReturn(window.location.href);
+  const pendingCheckoutContext = checkoutReturn
+    ? consumePendingExpeditionCheckout()
+    : null;
   if (checkoutReturn) {
     window.history.replaceState({}, "", checkoutReturn.cleanUrl);
   }
@@ -528,10 +601,25 @@ export async function renderClassroom(root, dependencies = {}) {
       }
     }
     grid.append(memberships, createClassroomPanel());
-    for (const teacherClassroom of classrooms.filter(
+    const teacherClassrooms = classrooms.filter(
       (entry) => entry.role === "teacher"
-    )) {
-      grid.append(teacherPanel(teacherClassroom));
+    );
+    const matchingTargetClassroom = pendingCheckoutContext
+      ? teacherClassrooms.some(
+          (entry) => entry.id === pendingCheckoutContext.classroomId
+        )
+      : false;
+    const workspaceReturnTracker = {
+      shouldPoll: checkoutBanner?.state === "pending",
+      pendingPanelLoads: matchingTargetClassroom ? 1 : teacherClassrooms.length,
+      pendingInitialChecks: 0,
+      activePolls: 0,
+      confirmed: false,
+      sawPaidCard: false,
+      target: matchingTargetClassroom ? pendingCheckoutContext : null
+    };
+    for (const teacherClassroom of teacherClassrooms) {
+      grid.append(teacherPanel(teacherClassroom, workspaceReturnTracker));
     }
     content.append(grid);
   }
@@ -787,12 +875,24 @@ export async function renderClassroom(root, dependencies = {}) {
     return panel;
   }
 
-  /** @param {Classroom} entry */
-  function teacherPanel(entry) {
+  /**
+   * @param {Classroom} entry
+   * @param {{
+   *   shouldPoll: boolean,
+   *   pendingPanelLoads: number,
+   *   pendingInitialChecks: number,
+   *   activePolls: number,
+   *   confirmed: boolean,
+   *   sawPaidCard: boolean,
+   *   target: PendingExpeditionCheckout | null
+   * }} workspaceReturnTracker
+   */
+  function teacherPanel(entry, workspaceReturnTracker) {
     const panel = document.createElement("section");
     let progressEpoch = 0;
     let domainEpoch = 0;
     let expeditionEpoch = 0;
+    let panelReturnLoadSettled = false;
     /** @type {Set<() => void>} */
     const panelPollCancels = new Set();
 
@@ -951,11 +1051,16 @@ export async function renderClassroom(root, dependencies = {}) {
     const checkoutBannerEl = /** @type {HTMLElement} */ (
       panel.querySelector("[data-expedition-checkout-banner]")
     );
-    checkoutBannerElements.add(checkoutBannerEl);
-    if (checkoutBanner) {
-      checkoutBannerEl.dataset.checkoutState = checkoutBanner.state;
-      checkoutBannerEl.textContent = checkoutBanner.message;
-      checkoutBannerEl.hidden = false;
+    const showsCheckoutBanner =
+      !workspaceReturnTracker.target ||
+      workspaceReturnTracker.target.classroomId === entry.id;
+    if (showsCheckoutBanner) {
+      checkoutBannerElements.add(checkoutBannerEl);
+      if (checkoutBanner) {
+        checkoutBannerEl.dataset.checkoutState = checkoutBanner.state;
+        checkoutBannerEl.textContent = checkoutBanner.message;
+        checkoutBannerEl.hidden = false;
+      }
     }
     const domainForm = /** @type {HTMLFormElement} */ (
       panel.querySelector("[data-classroom-domain]")
@@ -1207,9 +1312,42 @@ export async function renderClassroom(root, dependencies = {}) {
       }
     }
 
+    function settleWorkspaceReturnIfDone() {
+      if (
+        !workspaceReturnTracker.shouldPoll ||
+        workspaceReturnTracker.confirmed ||
+        checkoutBanner?.state !== "pending"
+      ) {
+        return;
+      }
+      if (
+        workspaceReturnTracker.pendingPanelLoads === 0 &&
+        workspaceReturnTracker.pendingInitialChecks === 0 &&
+        workspaceReturnTracker.activePolls === 0
+      ) {
+        if (workspaceReturnTracker.sawPaidCard) {
+          workspaceReturnTracker.confirmed = true;
+          updateCheckoutBanner("confirmed", CHECKOUT_BANNER_CONFIRMED);
+        } else {
+          updateCheckoutBanner("timeout", CHECKOUT_BANNER_TIMEOUT);
+        }
+      }
+    }
+
+    function markPanelReturnLoaded() {
+      if (panelReturnLoadSettled || !showsCheckoutBanner) {
+        return;
+      }
+      panelReturnLoadSettled = true;
+      workspaceReturnTracker.pendingPanelLoads = Math.max(
+        0,
+        workspaceReturnTracker.pendingPanelLoads - 1
+      );
+    }
+
     function loadExpeditions() {
       cancelPanelPolls();
-      return loadSection(
+      const loadPromise = loadSection(
         ".classroom-expeditions__list",
         () => ++expeditionEpoch,
         () => expeditionEpoch,
@@ -1218,11 +1356,14 @@ export async function renderClassroom(root, dependencies = {}) {
           const expeditions = Array.isArray(result.expeditions)
             ? /** @type {Record<string, unknown>[]} */ (result.expeditions)
             : [];
-          const shouldPollReturn = checkoutBanner?.state === "pending";
+          const trackReturn =
+            !panelReturnLoadSettled &&
+            showsCheckoutBanner &&
+            workspaceReturnTracker.shouldPoll &&
+            checkoutBanner?.state === "pending";
+          markPanelReturnLoaded();
           if (expeditions.length === 0) {
-            if (shouldPollReturn) {
-              updateCheckoutBanner("timeout", CHECKOUT_BANNER_TIMEOUT);
-            }
+            settleWorkspaceReturnIfDone();
             listContent.innerHTML = `
               <div class="classroom-empty">
                 <p class="section-label">No Expeditions yet</p>
@@ -1231,32 +1372,43 @@ export async function renderClassroom(root, dependencies = {}) {
             `;
             return;
           }
-          const returnTracker = {
-            shouldPoll: shouldPollReturn,
-            pendingInitialChecks: expeditions.length,
-            activePolls: 0,
-            confirmed: false,
-            epoch: expeditionEpoch
-          };
+          const cardEpoch = expeditionEpoch;
+          const target = workspaceReturnTracker.target;
+          let matchedCards = 0;
           for (const record of expeditions) {
-            listContent.append(expeditionCard(record, returnTracker));
+            const participatesInReturn =
+              trackReturn &&
+              (!target ||
+                (target.classroomId === entry.id &&
+                  target.expeditionId === String(record.id)));
+            if (participatesInReturn) {
+              workspaceReturnTracker.pendingInitialChecks += 1;
+              matchedCards += 1;
+            }
+            listContent.append(
+              expeditionCard(record, cardEpoch, participatesInReturn)
+            );
+          }
+          if (trackReturn && matchedCards === 0) {
+            settleWorkspaceReturnIfDone();
           }
         },
         "Class Expeditions are unavailable. Try again."
       );
+      return loadPromise.then(() => {
+        if (!panelReturnLoadSettled && showsCheckoutBanner) {
+          markPanelReturnLoaded();
+          settleWorkspaceReturnIfDone();
+        }
+      });
     }
 
     /**
      * @param {Record<string, unknown>} record
-     * @param {{
-     *   shouldPoll: boolean,
-     *   pendingInitialChecks: number,
-     *   activePolls: number,
-     *   confirmed: boolean,
-     *   epoch: number
-     * }} returnTracker
+     * @param {number} cardEpoch
+     * @param {boolean} participatesInReturn
      */
-    function expeditionCard(record, returnTracker) {
+    function expeditionCard(record, cardEpoch, participatesInReturn) {
       const card = document.createElement("article");
       card.className = "classroom-expedition-card";
       card.dataset.expedition = String(record.id);
@@ -1464,6 +1616,12 @@ export async function renderClassroom(root, dependencies = {}) {
                 buy.disabled = false;
                 return;
               }
+              savePendingExpeditionCheckout({
+                classroomId: entry.id,
+                expeditionId: String(record.id),
+                kind: purchaseKind,
+                baselineTotal: total
+              });
               navigate(safeCheckoutUrl);
             } catch (error) {
               expeditionStatus.textContent = readableError(
@@ -1483,19 +1641,19 @@ export async function renderClassroom(root, dependencies = {}) {
         return (
           destroyed ||
           !card.isConnected ||
-          returnTracker.epoch !== expeditionEpoch
+          cardEpoch !== expeditionEpoch
         );
       }
 
       /**
-       * @param {{ basePaid: boolean, total: number }} baseline
+       * @param {{ kind: "base" | "extension", baselineTotal: number }} pollTarget
        */
-      function startCapacityReturnPoll(baseline) {
+      function startCapacityReturnPoll(pollTarget) {
         let attempts = 0;
         let cancelled = false;
         /** @type {number | null} */
         let timerId = null;
-        returnTracker.activePolls += 1;
+        workspaceReturnTracker.activePolls += 1;
 
         function cancel() {
           if (cancelled) return;
@@ -1549,11 +1707,12 @@ export async function renderClassroom(root, dependencies = {}) {
             );
             const nextBasePaid = nextCapacity.baseStatus === "paid";
             const nextTotal = Number(nextCapacity.seatsTotal ?? 30);
-            const confirmed = !baseline.basePaid
-              ? nextBasePaid
-              : nextTotal > baseline.total;
+            const confirmed =
+              pollTarget.kind === "base"
+                ? nextBasePaid
+                : nextTotal > pollTarget.baselineTotal;
             if (confirmed) {
-              returnTracker.confirmed = true;
+              workspaceReturnTracker.confirmed = true;
               applyCapacity(nextCapacity, false);
               updateCheckoutBanner("confirmed", CHECKOUT_BANNER_CONFIRMED);
               cancelActivePolls();
@@ -1571,14 +1730,11 @@ export async function renderClassroom(root, dependencies = {}) {
             return;
           }
           cancel();
-          returnTracker.activePolls = Math.max(0, returnTracker.activePolls - 1);
-          if (
-            returnTracker.activePolls === 0 &&
-            !returnTracker.confirmed &&
-            checkoutBanner?.state === "pending"
-          ) {
-            updateCheckoutBanner("timeout", CHECKOUT_BANNER_TIMEOUT);
-          }
+          workspaceReturnTracker.activePolls = Math.max(
+            0,
+            workspaceReturnTracker.activePolls - 1
+          );
+          settleWorkspaceReturnIfDone();
         }
 
         scheduleNext();
@@ -1599,29 +1755,53 @@ export async function renderClassroom(root, dependencies = {}) {
           const basePaid = capacity.baseStatus === "paid";
           const assigned = Number(capacity.seatsAssigned ?? 0);
           const total = Number(capacity.seatsTotal ?? 30);
-          const needsReturnPoll =
-            returnTracker.shouldPoll &&
-            checkoutBanner?.state === "pending" &&
-            (!basePaid || assigned >= total);
-          const snapshot = applyCapacity(capacity, needsReturnPoll);
-          returnTracker.pendingInitialChecks = Math.max(
-            0,
-            returnTracker.pendingInitialChecks - 1
-          );
-          if (needsReturnPoll) {
-            startCapacityReturnPoll({
-              basePaid: snapshot.basePaid,
-              total: snapshot.total
-            });
-          } else if (
-            returnTracker.shouldPoll &&
-            returnTracker.pendingInitialChecks === 0 &&
-            returnTracker.activePolls === 0 &&
-            !returnTracker.confirmed &&
-            checkoutBanner?.state === "pending"
-          ) {
-            returnTracker.confirmed = true;
+          const target = workspaceReturnTracker.target;
+          const activeReturn =
+            participatesInReturn &&
+            workspaceReturnTracker.shouldPoll &&
+            checkoutBanner?.state === "pending";
+          /** @type {{ kind: "base" | "extension", baselineTotal: number } | null} */
+          let pollTarget = null;
+          let alreadyConfirmed = false;
+          if (activeReturn) {
+            if (target) {
+              if (target.kind === "base") {
+                if (basePaid) {
+                  alreadyConfirmed = true;
+                } else {
+                  pollTarget = { kind: "base", baselineTotal: target.baselineTotal };
+                }
+              } else if (total > target.baselineTotal) {
+                alreadyConfirmed = true;
+              } else {
+                pollTarget = {
+                  kind: "extension",
+                  baselineTotal: target.baselineTotal
+                };
+              }
+            } else if (!basePaid) {
+              pollTarget = { kind: "base", baselineTotal: total };
+            } else if (assigned >= total) {
+              pollTarget = { kind: "extension", baselineTotal: total };
+            } else {
+              workspaceReturnTracker.sawPaidCard = true;
+            }
+          }
+          applyCapacity(capacity, pollTarget !== null);
+          if (participatesInReturn) {
+            workspaceReturnTracker.pendingInitialChecks = Math.max(
+              0,
+              workspaceReturnTracker.pendingInitialChecks - 1
+            );
+          }
+          if (alreadyConfirmed) {
+            workspaceReturnTracker.confirmed = true;
             updateCheckoutBanner("confirmed", CHECKOUT_BANNER_CONFIRMED);
+            cancelActivePolls();
+          } else if (pollTarget) {
+            startCapacityReturnPoll(pollTarget);
+          } else if (participatesInReturn) {
+            settleWorkspaceReturnIfDone();
           }
         } catch {
           if (isCardStale()) {
@@ -1629,18 +1809,12 @@ export async function renderClassroom(root, dependencies = {}) {
           }
           capacityLine.textContent =
             "Seat and License details are unavailable right now.";
-          returnTracker.pendingInitialChecks = Math.max(
-            0,
-            returnTracker.pendingInitialChecks - 1
-          );
-          if (
-            returnTracker.shouldPoll &&
-            returnTracker.pendingInitialChecks === 0 &&
-            returnTracker.activePolls === 0 &&
-            !returnTracker.confirmed &&
-            checkoutBanner?.state === "pending"
-          ) {
-            updateCheckoutBanner("timeout", CHECKOUT_BANNER_TIMEOUT);
+          if (participatesInReturn) {
+            workspaceReturnTracker.pendingInitialChecks = Math.max(
+              0,
+              workspaceReturnTracker.pendingInitialChecks - 1
+            );
+            settleWorkspaceReturnIfDone();
           }
         }
       })();

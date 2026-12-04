@@ -499,6 +499,75 @@ describe.runIf(runIntegration)("Class Expedition billing SQL transitions (Postgr
         expect(
           await readLicenseRow(txPool, teacherId, classroomId, p3)
         ).toMatchObject({ status: "expired" });
+        // Case 4: activate_class_expedition_license recovers a ('failed', 0) row
+        // when a genuine Stripe checkout.session.completed webhook arrives (US-04.4).
+        const exp4 = await createExpedition();
+        const p4 = randomUUID();
+        await billingStore.reserveLicense(teacherId, {
+          purchaseId: p4,
+          expeditionId: exp4,
+          classroomId,
+          kind: "base",
+          priceId: BASE_PRICE
+        });
+        await expect(
+          billingStore.transitionLicense(p4, "failed", 0)
+        ).resolves.toBe(true);
+        await expect(
+          billingStore.activateLicense({
+            purchaseId: p4,
+            checkoutSessionId: "cs_test_recovered_0039",
+            paymentIntentId: "pi_test_recovered_0039",
+            amount: 2900,
+            currency: "usd",
+            eventCreated: 1700004000
+          })
+        ).resolves.toBe(true);
+        expect(
+          await readLicenseRow(txPool, teacherId, classroomId, p4)
+        ).toMatchObject({
+          status: "paid"
+        });
+
+        // Case 5: late full-refund webhook (older clock than dispute) still
+        // transitions to refunded and retains the larger clock (late-full-refund-fact-ordering).
+        const exp5 = await createExpedition();
+        const p5 = randomUUID();
+        await billingStore.reserveLicense(teacherId, {
+          purchaseId: p5,
+          expeditionId: exp5,
+          classroomId,
+          kind: "base",
+          priceId: BASE_PRICE
+        });
+        await billingStore.activateLicense({
+          purchaseId: p5,
+          checkoutSessionId: "cs_test_late_refund",
+          paymentIntentId: "pi_test_late_refund",
+          amount: 2900,
+          currency: "usd",
+          eventCreated: 1700005000
+        });
+        await expect(
+          billingStore.transitionLicense(p5, "disputed", 1700005010)
+        ).resolves.toBe(true);
+        await expect(
+          billingStore.transitionLicense(p5, "refunded", 1700005005)
+        ).resolves.toBe(true);
+        expect(
+          await readLicenseRow(txPool, teacherId, classroomId, p5)
+        ).toMatchObject({
+          status: "refunded"
+        });
+        // Later dispute-won cannot resurrect the refunded License.
+        await expect(
+          billingStore.transitionLicense(p5, "paid", 1700005020)
+        ).resolves.toBe(false);
+        expect(
+          await readLicenseRow(txPool, teacherId, classroomId, p5)
+        ).toMatchObject({
+          status: "refunded"
+        });
       }
     );
   });
@@ -512,18 +581,34 @@ describe.runIf(runIntegration)("Class Expedition billing SQL transitions (Postgr
                SELECT 1 FROM pg_catalog.pg_proc
                WHERE oid = to_regprocedure('public.transition_class_expedition_license(uuid, text, bigint)')
                  AND prosrc LIKE '%state_event_created = 0%'
+                 AND prosrc LIKE '%GREATEST(state_event_created, p_event_created)%'
                  AND prosrc LIKE '%CASE p_status%'
+             )
+             AND EXISTS (
+               SELECT 1 FROM pg_catalog.pg_proc
+               WHERE oid = to_regprocedure('public.activate_class_expedition_license(uuid, text, text, integer, text, bigint)')
+                 AND prosrc LIKE '%state_event_created = 0%'
              ) AS ledger_present,
            has_function_privilege(
              'echo_maze_runtime',
              to_regprocedure('public.transition_class_expedition_license(uuid, text, bigint)'),
              'EXECUTE'
-           ) AS runtime_can_execute,
+           )
+             AND has_function_privilege(
+               'echo_maze_runtime',
+               to_regprocedure('public.activate_class_expedition_license(uuid, text, text, integer, text, bigint)'),
+               'EXECUTE'
+             ) AS runtime_can_execute,
            NOT has_function_privilege(
              'public',
              to_regprocedure('public.transition_class_expedition_license(uuid, text, bigint)'),
              'EXECUTE'
-           ) AS public_revoked,
+           )
+             AND NOT has_function_privilege(
+               'public',
+               to_regprocedure('public.activate_class_expedition_license(uuid, text, text, integer, text, bigint)'),
+               'EXECUTE'
+             ) AS public_revoked,
            (SELECT pg_get_userbyid(proowner)::text
             FROM pg_catalog.pg_proc
             WHERE oid = to_regprocedure('public.transition_class_expedition_license(uuid, text, bigint)'))

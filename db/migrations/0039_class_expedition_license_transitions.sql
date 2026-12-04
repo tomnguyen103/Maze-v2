@@ -14,10 +14,17 @@
 --      followed by disputed or refunded).
 --
 -- Fix:
---   Replace transition_class_expedition_license so that:
+--   Replace activate_class_expedition_license and
+--   transition_class_expedition_license so that:
 --   - p_status = 'failed' with p_event_created = 0 releases a 'pending' row
 --     at state_event_created = 0; every other status still rejects
 --     p_event_created <= 0, and negative timestamps are always rejected.
+--   - activate_class_expedition_license accepts a released ('failed', 0) row
+--     so a verified paid Stripe webhook can still recover a checkout that timed
+--     out or failed response validation after Stripe created the session.
+--   - Verified full refunds ('refunded', p_event_created > 0) supersede any
+--     non-refunded row regardless of event clock order while retaining
+--     GREATEST(state_event_created, p_event_created).
 --   - Same-second events (state_event_created = p_event_created, > 0) advance
 --     strictly along status precedence:
 --       pending/open (0) < failed/expired (1) < paid (2) < disputed (3) < refunded (4).
@@ -31,6 +38,58 @@
 BEGIN;
 
 GRANT CREATE ON SCHEMA public TO echo_maze_tenant_owner;
+
+CREATE OR REPLACE FUNCTION activate_class_expedition_license(
+  p_purchase_id UUID,
+  p_checkout_session_id TEXT,
+  p_payment_intent_id TEXT,
+  p_amount INTEGER,
+  p_currency TEXT,
+  p_event_created BIGINT
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+  applied BOOLEAN;
+BEGIN
+  IF p_purchase_id IS NULL
+     OR p_amount IS NULL OR p_amount <= 0
+     OR p_currency IS DISTINCT FROM 'usd'
+     OR p_event_created IS NULL OR p_event_created <= 0 THEN
+    RAISE EXCEPTION 'Invalid Class Expedition License activation input.';
+  END IF;
+
+  UPDATE public.class_expedition_licenses
+  SET
+    status = 'paid',
+    checkout_session_id = COALESCE(p_checkout_session_id, checkout_session_id),
+    payment_intent_id = COALESCE(p_payment_intent_id, payment_intent_id),
+    amount = p_amount,
+    currency = p_currency,
+    state_event_created = p_event_created,
+    updated_at = NOW()
+  WHERE id = p_purchase_id
+    AND (
+      status IN ('pending', 'open')
+      OR (status = 'failed' AND state_event_created = 0)
+    )
+    AND state_event_created < p_event_created
+  RETURNING TRUE INTO applied;
+
+  IF applied IS DISTINCT FROM TRUE THEN
+    RETURN EXISTS (
+      SELECT 1
+      FROM public.class_expedition_licenses
+      WHERE id = p_purchase_id AND status = 'paid'
+    );
+  END IF;
+
+  RETURN TRUE;
+END;
+$$;
 
 CREATE OR REPLACE FUNCTION transition_class_expedition_license(
   p_purchase_id UUID,
@@ -56,7 +115,7 @@ BEGIN
   UPDATE public.class_expedition_licenses
   SET
     status = p_status,
-    state_event_created = p_event_created,
+    state_event_created = GREATEST(state_event_created, p_event_created),
     updated_at = NOW()
   WHERE id = p_purchase_id
     -- A dispute resolution may only reinstate a License that is actually
@@ -75,7 +134,8 @@ BEGIN
       OR (
         p_event_created > 0
         AND (
-          state_event_created < p_event_created
+          p_status = 'refunded'
+          OR state_event_created < p_event_created
           OR (
             state_event_created = p_event_created
             AND (
@@ -109,12 +169,21 @@ BEGIN
 END;
 $$;
 
+ALTER FUNCTION activate_class_expedition_license(
+  UUID, TEXT, TEXT, INTEGER, TEXT, BIGINT
+) OWNER TO echo_maze_tenant_owner;
 ALTER FUNCTION transition_class_expedition_license(UUID, TEXT, BIGINT)
   OWNER TO echo_maze_tenant_owner;
 
+REVOKE ALL ON FUNCTION activate_class_expedition_license(
+  UUID, TEXT, TEXT, INTEGER, TEXT, BIGINT
+) FROM PUBLIC;
 REVOKE ALL ON FUNCTION transition_class_expedition_license(
   UUID, TEXT, BIGINT
 ) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION activate_class_expedition_license(
+  UUID, TEXT, TEXT, INTEGER, TEXT, BIGINT
+) TO echo_maze_runtime;
 GRANT EXECUTE ON FUNCTION transition_class_expedition_license(
   UUID, TEXT, BIGINT
 ) TO echo_maze_runtime;
