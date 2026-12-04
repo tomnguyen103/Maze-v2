@@ -121,8 +121,8 @@ with a card you own. This charges real money. While signed in, request
 `GET /api/access` and expect `state` `member`. Refund the purchase in Stripe.
 Request `GET /api/access` again and confirm `state` no longer returns `member`.
 Request `POST /api/lifetime-checkout` and expect `membership_blocked`. Check
-`/api/admin/memberships` and confirm the account shows `refunded`. Enforcement
-stays off until step 11, so `enforcementEnabled` remains false and free runs
+`/api/admin/memberships/<pilot-user-id>` and confirm the account shows `refunded`. Enforcement
+stays off until step 11, so `enforcementEnabled` remains false and free Runs
 still start. Replay the refund webhook event and confirm that `/api/access` does
 not change.
 
@@ -158,7 +158,8 @@ lock Explorers out.
 and expect `enforcementEnabled` true. Any value other than the exact text
 `true` keeps enforcement off. Sign in as an Explorer who is not a Pilot Account
 and press Unlock. Confirm that Stripe Checkout opens, then leave it without a
-payment. Request `GET /api/admin/funnel` and confirm the funnel counts show the
+payment. Request `GET /api/admin/funnel?from=YYYY-MM-DD&to=YYYY-MM-DD&mode=live&format=csv`
+(with UTC dates spanning the step 9 purchase and refund) and confirm the funnel counts show the
 step 9 purchase and refund. Complete the PostHog live check under Launch records.
 
 **Evidence:** _empty_

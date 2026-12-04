@@ -553,4 +553,22 @@ describe("createWebhookInboxStore", () => {
     expect(targeted.map((r) => r.event_id)).toEqual(["evt_failed_ok"]);
     expect(table[1]).toMatchObject({ status: "failed", attempts: 0, last_error: null });
   });
+
+  it("US-02.3 rechecks eligibility and locks CTE rows with SKIP LOCKED in requeue", async () => {
+    const pool = {
+      calls: /** @type {{ sql: string, values: unknown[] }[]} */ ([]),
+      async query(/** @type {string} */ sql, /** @type {unknown[]} */ values = []) {
+        this.calls.push({ sql, values });
+        return { rows: [] };
+      }
+    };
+    const store = createWebhookInboxStore(pool);
+
+    await store.requeue({ limit: 5 });
+
+    const sql = pool.calls[0].sql;
+    expect(sql).toContain("FOR UPDATE SKIP LOCKED");
+    expect(sql).toContain("AND w.status = 'dead'");
+    expect(sql).toContain("AND w.payload IS NOT NULL");
+  });
 });

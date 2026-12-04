@@ -115,13 +115,13 @@ describe("Launch runbook", () => {
       expect(text).toContain("member");
       expect(text).toContain("POST /api/lifetime-checkout");
       expect(text).toContain("membership_blocked");
-      expect(text).toContain("/api/admin/memberships");
+      expect(text).toContain("/api/admin/memberships/<pilot-user-id>");
       expect(text).toContain("refunded");
       expect(text).not.toContain("membership-blocked");
       expect(text).not.toContain("blocks the next new Run");
     }
     expect(step(12)).toContain("/api/access/config");
-    expect(step(12)).toContain("/api/admin/funnel");
+    expect(step(12)).toContain("/api/admin/funnel?from=YYYY-MM-DD&to=YYYY-MM-DD&mode=live&format=csv");
   });
 
   it("US-04.6 stages live Stripe objects at Step 6, test classification at Step 7, and live env vars together at Step 8", () => {

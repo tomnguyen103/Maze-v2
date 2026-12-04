@@ -85,8 +85,10 @@ Classify the case before taking action:
    Stripe metadata.
 5. Run `npm run webhooks:dead` to inspect dead inbox rows. Stripe
    re-delivery does not reprocess an already-recorded `webhook_inbox` row;
-   requeue it with `npm run webhooks:requeue -- --event-id <id> --apply` and
-   run `POST /api/internal/webhook-retry` with `CRON_SECRET`.
+   requeue an existing row with `npm run webhooks:requeue -- --event-id <id> --apply` and
+   run `POST /api/internal/webhook-retry` with `CRON_SECRET`. If no matching
+   row exists in `webhook_inbox` (for example, a transient failure before the
+   insert committed), redeliver the signed event from Stripe.
 6. Confirm the account reads `state=member` through `/api/access` before you
    close the case. Do not expose the Clerk identity or provider identifiers
    in the support record.
@@ -356,8 +358,8 @@ accounts through the definer function. Apply
    `GET /api/access` and expect `state` `member`. Refund the purchase in Stripe.
    Request `GET /api/access` again and confirm `state` no longer returns `member`.
    Request `POST /api/lifetime-checkout` and expect `membership_blocked`. Check
-   `/api/admin/memberships` and confirm `refunded`. Enforcement is still off, so
-   `enforcementEnabled` is false and free runs still start. The Run block shows
+   `/api/admin/memberships/<pilot-user-id>` and confirm `refunded`. Enforcement is still off, so
+   `enforcementEnabled` is false and free Runs still start. The Run block shows
    only after step 9.
 
 9. **Open Public Checkout.** Owner action.

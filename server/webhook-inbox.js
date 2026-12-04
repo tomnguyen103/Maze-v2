@@ -174,6 +174,11 @@ export function createWebhookInboxStore(pool) {
      */
     async requeue({ eventId, provider, limit = 100 } = {}) {
       const { whereSql, values } = buildRequeueFilter({ eventId, provider });
+      const { whereSql: outerWhereSql } = buildRequeueFilter({
+        eventId,
+        provider,
+        alias: "w."
+      });
       values.push(limit);
       const result = await pool.query(
         `WITH targets AS (
@@ -182,6 +187,7 @@ export function createWebhookInboxStore(pool) {
            WHERE ${whereSql}
            ORDER BY received_at ASC
            LIMIT $${values.length}
+           FOR UPDATE SKIP LOCKED
          )
          UPDATE webhook_inbox AS w
          SET status = 'failed',
@@ -190,6 +196,7 @@ export function createWebhookInboxStore(pool) {
          FROM targets
          WHERE w.provider = targets.provider
            AND w.event_id = targets.event_id
+           AND ${outerWhereSql}
          RETURNING w.provider, w.event_id, w.event_type, w.status, w.attempts, w.last_error, w.received_at`,
         values
       );
@@ -199,24 +206,26 @@ export function createWebhookInboxStore(pool) {
 }
 
 /**
- * @param {{ eventId?: string, provider?: string }} options
+ * @param {{ eventId?: string, provider?: string, alias?: string }} options
  */
-function buildRequeueFilter({ eventId, provider }) {
+function buildRequeueFilter({ eventId, provider, alias = "" }) {
   const hasEventId = eventId !== undefined && eventId !== null;
   /** @type {string[]} */
   const clauses = [
-    hasEventId ? "status IN ('dead', 'failed')" : "status = 'dead'",
-    "payload IS NOT NULL"
+    hasEventId
+      ? `${alias}status IN ('dead', 'failed')`
+      : `${alias}status = 'dead'`,
+    `${alias}payload IS NOT NULL`
   ];
   /** @type {unknown[]} */
   const values = [];
   if (hasEventId) {
     values.push(String(eventId));
-    clauses.push(`event_id = $${values.length}`);
+    clauses.push(`${alias}event_id = $${values.length}`);
   }
   if (provider !== undefined && provider !== null) {
     values.push(String(provider));
-    clauses.push(`provider = $${values.length}`);
+    clauses.push(`${alias}provider = $${values.length}`);
   }
   return { whereSql: clauses.join(" AND "), values };
 }

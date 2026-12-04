@@ -206,4 +206,13 @@ describe("Migration ledger check", () => {
       /has_table_privilege\('echo_maze_runtime',\s*to_regclass\('public\.financial_facts'\),\s*('UPDATE'|'UPD'\s*\|\|\s*'ATE')\)/
     );
   });
+
+  it("US-01.1 rejects excess financial_facts privileges for runtime and public in 0040", () => {
+    const row = rows.find((candidate) => candidate.file === "0040_financial_facts_runtime_grants.sql");
+    expect(row).toBeDefined();
+    expect(row?.check).toContain("NOT COALESCE(has_table_privilege('echo_maze_runtime'");
+    expect(row?.check).toContain("'DEL' || 'ETE'");
+    expect(row?.check).toContain("'TRUN' || 'CATE'");
+    expect(row?.check).toContain("has_table_privilege('public'");
+  });
 });

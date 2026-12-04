@@ -1864,6 +1864,7 @@ tests/map-marks-legend.test.js > Map marks legend B-12 and B-48 list the Danger 
 tests/map-marks-legend.test.js > Map marks legend B-12 lists one item per Warden Mode, each with its own mark
 tests/map-marks-legend.test.js > Map marks legend gives each swatch a rule in the shared styles
 tests/map-marks-legend.test.js > Map marks legend lists the terrain marks and hides the generation 2 telegraph and Remembered entries by default
+tests/migration-ledger.test.js > Migration ledger check US-01.1 rejects excess financial_facts privileges for runtime and public in 0040
 tests/migration-ledger.test.js > Migration ledger check US-01.1 verifies financial_facts SELECT, INSERT, UPDATE privileges for echo_maze_runtime in 0040
 tests/migration-ledger.test.js > Migration ledger check US-05.1 holds one row per migration from 0018 in file order
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks 0018_verified_daily_entries.sql by names its migration file creates
@@ -3405,6 +3406,7 @@ tests/webhook-inbox.test.js > createWebhookInbox retries oldest first so an out-
 tests/webhook-inbox.test.js > createWebhookInbox stops retrying at the attempt cap and marks the row dead
 tests/webhook-inbox.test.js > createWebhookInbox stores then processes a first delivery
 tests/webhook-inbox.test.js > createWebhookInboxStore US-02.3 never alters processed, pending, or null-payload rows during requeue
+tests/webhook-inbox.test.js > createWebhookInboxStore US-02.3 rechecks eligibility and locks CTE rows with SKIP LOCKED in requeue
 tests/webhook-inbox.test.js > createWebhookInboxStore US-02.3 requeues eligible dead or failed rows to failed with attempts=0 and last_error=NULL
 tests/webhook-inbox.test.js > createWebhookInboxStore US-02.3 selects dead non-null-payload candidates when eventId is omitted
 tests/webhook-inbox.test.js > createWebhookInboxStore US-02.3 selects dead or failed non-null-payload candidates when eventId is given

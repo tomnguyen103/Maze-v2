@@ -155,6 +155,20 @@ FROM (
             to_regclass('public.financial_facts'), 'INS' || 'ERT'), false)
           AND COALESCE(has_table_privilege('echo_maze_runtime',
             to_regclass('public.financial_facts'), 'UPD' || 'ATE'), false)
+          AND NOT COALESCE(has_table_privilege('echo_maze_runtime',
+            to_regclass('public.financial_facts'), 'DEL' || 'ETE'), true)
+          AND NOT COALESCE(has_table_privilege('echo_maze_runtime',
+            to_regclass('public.financial_facts'), 'TRUN' || 'CATE'), true)
+          AND NOT COALESCE(has_table_privilege('public',
+            to_regclass('public.financial_facts'), 'SELECT'), true)
+          AND NOT COALESCE(has_table_privilege('public',
+            to_regclass('public.financial_facts'), 'INS' || 'ERT'), true)
+          AND NOT COALESCE(has_table_privilege('public',
+            to_regclass('public.financial_facts'), 'UPD' || 'ATE'), true)
+          AND NOT COALESCE(has_table_privilege('public',
+            to_regclass('public.financial_facts'), 'DEL' || 'ETE'), true)
+          AND NOT COALESCE(has_table_privilege('public',
+            to_regclass('public.financial_facts'), 'TRUN' || 'CATE'), true)
         ELSE false
       END)
 ) AS ledger (migration, present)
