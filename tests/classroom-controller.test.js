@@ -1422,6 +1422,67 @@ describe("Classroom workspace", () => {
     expect(banner?.textContent).toContain("License confirmed.");
   });
 
+  it("settles multi-expedition fallback return to timeout when an initial capacity check fails (US-02.1)", async () => {
+    vi.useFakeTimers();
+    window.history.replaceState(
+      {},
+      "",
+      "/class?expedition-checkout=success&session_id=cs_test_fallback_err"
+    );
+    const client = workspaceClient();
+    client.listClassrooms.mockResolvedValue({
+      classrooms: [
+        { id: "org_class_1", name: "Comet Crew", role: "teacher" }
+      ]
+    });
+    client.listClassExpeditions.mockResolvedValue({
+      expeditions: [
+        {
+          id: "exped_paid_1",
+          classroomId: "org_class_1",
+          atlasRegion: 1,
+          levelId: "bright-start",
+          learningDeckId: "mixed-trail",
+          learningDeckRevision:
+            "deck:mixed-trail:v1:d0647e88de6cbe1dea606b07e468ab92",
+          status: "open",
+          completionDate: null
+        },
+        {
+          id: "exped_err_2",
+          classroomId: "org_class_1",
+          atlasRegion: 2,
+          levelId: "trail-scout",
+          learningDeckId: "mixed-trail",
+          learningDeckRevision:
+            "deck:mixed-trail:v1:d0647e88de6cbe1dea606b07e468ab92",
+          status: "open",
+          completionDate: null
+        }
+      ]
+    });
+    client.getClassExpeditionCapacity
+      .mockResolvedValueOnce({
+        capacity: {
+          seatsTotal: 30,
+          seatsAssigned: 0,
+          baseStatus: "paid",
+          extensionPaidCount: 0,
+          baseRefundEligible: true,
+          extensionRefundEligibleCount: 0
+        }
+      })
+      .mockRejectedValueOnce(new Error("Capacity unavailable"));
+
+    await renderClassroom(root, { clerk: signedInClerk(), client });
+    await vi.advanceTimersByTimeAsync(10_000);
+    const banner = /** @type {HTMLElement | null} */ (
+      root.querySelector("[data-expedition-checkout-banner]")
+    );
+    expect(banner?.dataset.checkoutState).toBe("timeout");
+    expect(banner?.textContent).toContain("Refresh shortly if seats stay locked.");
+  });
+
   it("recovers workspace on persisted pageshow after bfcache pagehide (US-07.2)", async () => {
     const client = workspaceClient();
     client.listClassrooms.mockResolvedValue({
