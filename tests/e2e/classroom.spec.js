@@ -404,3 +404,300 @@ test("shows Class Expedition tools to Teachers and Students with counts only", a
     }
   }
 });
+
+/**
+ * @param {import("@playwright/test").Page} page
+ * @param {{
+ *   search?: string,
+ *   capacitySequence: Record<string, unknown>[],
+ *   purchaseResponse?: Record<string, unknown>
+ * }} config
+ */
+async function renderMockExpeditionCheckoutWorkspace(page, config) {
+  const options = {
+    asset: findClassroomAsset(),
+    search: config.search ?? "",
+    capacitySequence: config.capacitySequence,
+    purchaseResponse: config.purchaseResponse ?? {
+      checkoutUrl: "https://checkout.stripe.com/c/pay/cs_test_e2e_1",
+      purchaseId: "purchase_exped_e2e_1_base"
+    }
+  };
+  await page.evaluate(
+    async ({ asset, search, capacitySequence, purchaseResponse }) => {
+      localStorage.clear();
+      /** @type {string[]} */
+      const navigations = [];
+      Reflect.set(window, "__classroomNavigations", navigations);
+      window.history.replaceState({}, "", `/class${search}`);
+      const { renderClassroom } = await import(`/assets/${asset}`);
+      let root = document.getElementById("game-root");
+      if (!(root instanceof HTMLElement)) {
+        throw new Error("Game root unavailable.");
+      }
+      const replacement = document.createElement("div");
+      replacement.id = "game-root";
+      replacement.dataset.classroomMockRoot = "true";
+      root.replaceWith(replacement);
+      root = replacement;
+
+      let capacityIndex = 0;
+      const clerk = {
+        initialize: async () => true,
+        getToken: async () => "test-token",
+        user: { id: "user_teacher_1" },
+        openSignIn: async () => true,
+        openSignUp: async () => true,
+        signOut: async () => {}
+      };
+      const client = {
+        listClassrooms: async () => ({
+          classrooms: [
+            { id: "org_class_1", name: "Comet Crew", role: "teacher" }
+          ]
+        }),
+        /** @param {string} name */
+        createClassroom: async (name) => ({
+          classroom: { id: "org_new_1", name }
+        }),
+        getClassroomProgress: async () => ({ progress: [], truncated: false }),
+        getClassroomDomain: async () => ({ domain: null }),
+        /** @param {string} _classroomId @param {string} domain */
+        registerClassroomDomain: async (_classroomId, domain) => ({ domain }),
+        /** @param {string} _classroomId @param {string} emailAddress */
+        inviteClassroomStudent: async (_classroomId, emailAddress) => ({
+          invitation: {
+            id: "orginv_1",
+            emailAddress,
+            status: "pending",
+            url: null
+          }
+        }),
+        listClassExpeditions: async () => ({
+          expeditions: [
+            {
+              id: "exped_e2e_1",
+              classroomId: "org_class_1",
+              atlasRegion: 2,
+              levelId: "trail-scout",
+              learningDeckId: "number-trail",
+              learningDeckRevision:
+                "deck:number-trail:v1:67aa6e0169885d41ba784245b45a7105",
+              status: "open",
+              completionDate: "2026-09-15"
+            }
+          ]
+        }),
+        listClassExpeditionGrants: async () => ({ grants: [] }),
+        getClassExpeditionProgress: async () => ({
+          progress: {
+            startedStudentCount: 0,
+            regionCompleteCount: 0,
+            labyrinths: []
+          }
+        }),
+        getClassExpeditionConstellation: async () => ({
+          constellation: { published: false, markers: [] }
+        }),
+        getClassExpeditionCapacity: async () => {
+          const capacity =
+            capacitySequence[
+              Math.min(capacityIndex, capacitySequence.length - 1)
+            ];
+          capacityIndex += 1;
+          return { capacity };
+        },
+        purchaseClassExpeditionLicense: async () => purchaseResponse,
+        /** @param {string} _classroomId @param {string} expeditionId @param {string} status */
+        setClassExpeditionStatus: async (
+          _classroomId,
+          expeditionId,
+          status
+        ) => ({
+          expedition: { id: expeditionId, status }
+        })
+      };
+      await renderClassroom(root, {
+        clerk,
+        client,
+        clipboard: {},
+        /** @param {string} path */
+        navigate: (path) => {
+          navigations.push(path);
+        }
+      });
+    },
+    options
+  );
+}
+
+test("handles Class Expedition checkout success return, polls unpaid to paid, and removes Buy button (US-08.1)", async ({
+  page
+}) => {
+  /** @type {string[]} */
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+
+  await page.goto("/class?expedition-checkout=success&session_id=cs_test_123");
+  await expect(page.locator("#game-root")).toHaveAttribute(
+    "data-classroom-state",
+    /signed-out|unavailable/,
+    { timeout: 15_000 }
+  );
+  expect(new URL(page.url()).search).toBe("");
+
+  await renderMockExpeditionCheckoutWorkspace(page, {
+    search: "?expedition-checkout=success&session_id=cs_test_123",
+    capacitySequence: [
+      {
+        seatsTotal: 30,
+        seatsAssigned: 0,
+        baseStatus: null,
+        extensionPaidCount: 0,
+        baseRefundEligible: true,
+        extensionRefundEligibleCount: 0
+      },
+      {
+        seatsTotal: 30,
+        seatsAssigned: 0,
+        baseStatus: "paid",
+        extensionPaidCount: 0,
+        baseRefundEligible: true,
+        extensionRefundEligibleCount: 0
+      }
+    ]
+  });
+
+  expect(new URL(page.url()).search).toBe("");
+  const banner = page.locator("[data-expedition-checkout-banner]");
+  await expect(banner).toBeVisible();
+  await expect(banner).toHaveAttribute("role", "status");
+  await expect(banner).toHaveAttribute("aria-live", "polite");
+  await expect(banner).toContainText(
+    "Payment received. Confirmation updates seat capacity now."
+  );
+
+  await expect(banner).toContainText("License confirmed. Seats are ready.", {
+    timeout: 6_000
+  });
+  await expect(
+    page.locator("[data-action='buy-expedition-license']")
+  ).toHaveCount(0);
+  await expect(
+    page.locator(".classroom-expedition-card__capacity")
+  ).toContainText("0 of 30 seats assigned");
+  expect(pageErrors).toEqual([]);
+});
+
+test("handles Class Expedition checkout canceled return and keeps Buy button usable (US-08.2)", async ({
+  page
+}) => {
+  /** @type {string[]} */
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+
+  await page.goto("/class?expedition-checkout=canceled");
+  await expect(page.locator("#game-root")).toHaveAttribute(
+    "data-classroom-state",
+    /signed-out|unavailable/,
+    { timeout: 15_000 }
+  );
+  expect(new URL(page.url()).search).toBe("");
+
+  await renderMockExpeditionCheckoutWorkspace(page, {
+    search: "?expedition-checkout=canceled",
+    capacitySequence: [
+      {
+        seatsTotal: 30,
+        seatsAssigned: 0,
+        baseStatus: null,
+        extensionPaidCount: 0,
+        baseRefundEligible: true,
+        extensionRefundEligibleCount: 0
+      }
+    ]
+  });
+
+  expect(new URL(page.url()).search).toBe("");
+  const banner = page.locator("[data-expedition-checkout-banner]");
+  await expect(banner).toBeVisible();
+  await expect(banner).toHaveAttribute("role", "status");
+  await expect(banner).toHaveAttribute("aria-live", "polite");
+  await expect(banner).toContainText("Checkout canceled. No charge applies.");
+
+  const buyButton = page.locator("[data-action='buy-expedition-license']");
+  await expect(buyButton).toBeVisible();
+  await expect(buyButton).toBeEnabled();
+  await buyButton.click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => Reflect.get(window, "__classroomNavigations"))
+    )
+    .toEqual(["https://checkout.stripe.com/c/pay/cs_test_e2e_1"]);
+  expect(pageErrors).toEqual([]);
+});
+
+test("blocks missing and non-Stripe checkoutUrl without locking the Buy button (US-08.3)", async ({
+  page
+}) => {
+  /** @type {string[]} */
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+
+  await page.goto("/class");
+
+  await renderMockExpeditionCheckoutWorkspace(page, {
+    capacitySequence: [
+      {
+        seatsTotal: 30,
+        seatsAssigned: 0,
+        baseStatus: null,
+        extensionPaidCount: 0,
+        baseRefundEligible: true,
+        extensionRefundEligibleCount: 0
+      }
+    ],
+    purchaseResponse: {}
+  });
+
+  const buyMissing = page.locator("[data-action='buy-expedition-license']");
+  await expect(buyMissing).toBeEnabled();
+  await buyMissing.click();
+  await expect(
+    page.locator("[data-classroom-expedition] .classroom-form__status")
+  ).toContainText("Checkout URL is invalid. Try again.");
+  await expect(buyMissing).toBeEnabled();
+  expect(
+    await page.evaluate(() => Reflect.get(window, "__classroomNavigations"))
+  ).toEqual([]);
+
+  await renderMockExpeditionCheckoutWorkspace(page, {
+    capacitySequence: [
+      {
+        seatsTotal: 30,
+        seatsAssigned: 0,
+        baseStatus: null,
+        extensionPaidCount: 0,
+        baseRefundEligible: true,
+        extensionRefundEligibleCount: 0
+      }
+    ],
+    purchaseResponse: {
+      checkoutUrl: "https://evil.example/pay",
+      purchaseId: "purchase_evil_1"
+    }
+  });
+
+  const buyEvil = page.locator("[data-action='buy-expedition-license']");
+  await expect(buyEvil).toBeEnabled();
+  await buyEvil.click();
+  await expect(
+    page.locator("[data-classroom-expedition] .classroom-form__status")
+  ).toContainText("Checkout URL is invalid. Try again.");
+  await expect(buyEvil).toBeEnabled();
+  expect(new URL(page.url()).pathname).toBe("/class");
+  expect(
+    await page.evaluate(() => Reflect.get(window, "__classroomNavigations"))
+  ).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});
