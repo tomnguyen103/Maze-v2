@@ -42,3 +42,28 @@ describe("Financial facts migration", () => {
     }
   });
 });
+
+const readGrantsMigrationSql = () =>
+  readFile(
+    new URL("../db/migrations/0040_financial_facts_runtime_grants.sql", import.meta.url),
+    "utf8"
+  );
+
+describe("Financial facts runtime grants migration (0040)", () => {
+  it("US-01.1 revokes PUBLIC and grants SELECT, INSERT, UPDATE on financial_facts to echo_maze_runtime", async () => {
+    const sql = await readGrantsMigrationSql();
+
+    expect(sql).toContain("REVOKE ALL ON TABLE financial_facts FROM PUBLIC, echo_maze_runtime;");
+    expect(sql).toContain("GRANT SELECT, INSERT, UPDATE ON TABLE financial_facts TO echo_maze_runtime;");
+    expect(sql).not.toMatch(/\bGRANT\b[^;]*\b(DELETE|TRUNCATE|ALL)\b/i);
+  });
+
+  it("US-01.2 wraps grants in a transaction with a 3s local lock_timeout and rollback note", async () => {
+    const sql = await readGrantsMigrationSql();
+
+    expect(sql).toContain("BEGIN;");
+    expect(sql).toContain("SET LOCAL lock_timeout = '3s';");
+    expect(sql).toContain("COMMIT;");
+    expect(sql).toMatch(/--\s*Rollback:/i);
+  });
+});
