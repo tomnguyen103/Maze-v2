@@ -155,6 +155,13 @@ export function createLifetimeShell(deps) {
       await resumeAfterUnlock();
       return;
     }
+    if (checkout.state === "membership_blocked") {
+      lifetimeView.setStatus(
+        "This account cannot open Checkout after a refund or dispute. Contact support.",
+        "error"
+      );
+      return;
+    }
     const checkoutUrl = String(checkout.checkoutUrl ?? "");
     let destination;
     try {

@@ -114,15 +114,15 @@ function workspaceClient() {
       expedition: { id, status }
     })),
     getClassExpeditionCapacity: vi.fn(async () => ({
-      capacity: {
-        seatsTotal: 30,
-        seatsAssigned: 0,
-        /** @type {string | null} */
-        baseStatus: null,
-        extensionPaidCount: 0,
-        baseRefundEligible: true,
-        extensionRefundEligibleCount: 0
-      }
+      capacity:
+        /** @type {{ seatsTotal: number, seatsAssigned: number, baseStatus: string | null, extensionPaidCount: number, baseRefundEligible: boolean, extensionRefundEligibleCount: number, billingAvailable?: boolean }} */ ({
+          seatsTotal: 30,
+          seatsAssigned: 0,
+          baseStatus: null,
+          extensionPaidCount: 0,
+          baseRefundEligible: true,
+          extensionRefundEligibleCount: 0
+        })
     })),
     purchaseClassExpeditionLicense: vi.fn(async () => ({
       checkoutUrl: "https://checkout.stripe.com/c/pay/cs_test_ui_1",
@@ -1506,6 +1506,76 @@ describe("Classroom workspace", () => {
     await vi.waitFor(() => {
       expect(client.listClassrooms).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it("US-04.2 hides Stripe test mode copy and Buy buttons when billingAvailable is false", async () => {
+    const client = workspaceClient();
+    client.listClassrooms.mockResolvedValue({
+      classrooms: [
+        { id: "org_class_1", name: "Comet Crew", role: "teacher" }
+      ]
+    });
+    client.listClassExpeditions.mockResolvedValue({
+      expeditions: [
+        {
+          id: "exped_live_gate_1",
+          classroomId: "org_class_1",
+          atlasRegion: 1,
+          levelId: "bright-start",
+          learningDeckId: "mixed-trail",
+          learningDeckRevision:
+            "deck:mixed-trail:v1:d0647e88de6cbe1dea606b07e468ab92",
+          status: "open",
+          completionDate: null
+        }
+      ]
+    });
+    client.getClassExpeditionCapacity.mockResolvedValueOnce({
+      capacity: {
+        seatsTotal: 30,
+        seatsAssigned: 0,
+        baseStatus: null,
+        extensionPaidCount: 0,
+        baseRefundEligible: false,
+        extensionRefundEligibleCount: 0,
+        billingAvailable: false
+      }
+    });
+
+    await renderClassroom(root, { clerk: signedInClerk(), client });
+
+    await vi.waitFor(() => {
+      expect(root.textContent).toContain(
+        "Class Expedition Licenses are not available in live mode yet."
+      );
+    });
+    expect(root.textContent).not.toContain("Stripe test mode");
+    expect(
+      root.querySelector("[data-action='buy-expedition-license']")
+    ).toBeNull();
+
+    root.replaceChildren();
+    client.getClassExpeditionCapacity.mockResolvedValueOnce({
+      capacity: {
+        seatsTotal: 30,
+        seatsAssigned: 30,
+        baseStatus: "paid",
+        extensionPaidCount: 0,
+        baseRefundEligible: false,
+        extensionRefundEligibleCount: 0,
+        billingAvailable: false
+      }
+    });
+
+    await renderClassroom(root, { clerk: signedInClerk(), client });
+
+    await vi.waitFor(() => {
+      expect(root.textContent).toContain("30 of 30 seats assigned · License active");
+    });
+    expect(root.textContent).not.toContain("Stripe test mode");
+    expect(
+      root.querySelector("[data-action='buy-expedition-license']")
+    ).toBeNull();
   });
 });
 

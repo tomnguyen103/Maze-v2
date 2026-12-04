@@ -123,8 +123,9 @@ describe("Lifetime Membership dialog", () => {
 
   it.each([
     [403, "Lifetime Membership is not on sale yet."],
-    [401, "Sign in to continue."]
-  ])("US-03.3 shows the server message for a %i Checkout answer", async (status, message) => {
+    [401, "Sign in to continue."],
+    [429, "Too many Checkout attempts. Try again shortly."]
+  ])("US-03.3 / US-04.1 shows the server message for a %i Checkout answer", async (status, message) => {
     const unlock = vi.fn(async () => {
       throw new PlayerApiError(message, status, { error: message });
     });

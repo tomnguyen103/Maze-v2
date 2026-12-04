@@ -510,4 +510,60 @@ describe("Classroom API", () => {
     );
     log.mockRestore();
   });
+
+  it("US-04.2 returns billingAvailable on Class Expedition capacity", async () => {
+    const store = classroomStore();
+    store.capacityForTeacher.mockResolvedValue({
+      seatsTotal: 30,
+      seatsAssigned: 2,
+      baseStatus: null
+    });
+    const unconfigured = createClassroomHandler({
+      store,
+      provider: classroomProvider(),
+      billing: null,
+      getUserId: () => "user_teacher_1"
+    });
+    const configured = createClassroomHandler({
+      store,
+      provider: classroomProvider(),
+      billing: {
+        createLicenseCheckout: vi.fn(async () => ({
+          checkoutUrl: "https://checkout.stripe.com/c/pay/cs_test_1",
+          purchaseId: "p_1"
+        }))
+      },
+      getUserId: () => "user_teacher_1"
+    });
+
+    await withServer(unconfigured, async (origin) => {
+      const response = await fetch(
+        `${origin}/api/classrooms/org_class_1/expeditions/exped_abc123/capacity`
+      );
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toEqual({
+        capacity: {
+          seatsTotal: 30,
+          seatsAssigned: 2,
+          baseStatus: null,
+          billingAvailable: false
+        }
+      });
+    });
+
+    await withServer(configured, async (origin) => {
+      const response = await fetch(
+        `${origin}/api/classrooms/org_class_1/expeditions/exped_abc123/capacity`
+      );
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toEqual({
+        capacity: {
+          seatsTotal: 30,
+          seatsAssigned: 2,
+          baseStatus: null,
+          billingAvailable: true
+        }
+      });
+    });
+  });
 });
