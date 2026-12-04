@@ -11,6 +11,7 @@
 
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 import { Pool } from "pg";
 import {
   createQueryAdapter,
@@ -21,6 +22,23 @@ import { createWebhookInboxStore } from "../server/webhook-inbox.js";
 const VALID_PROVIDERS = new Set(["stripe", "clerk"]);
 const USAGE =
   "Usage: node scripts/requeue-dead-webhooks.mjs (--event-id <id> | --all-dead) [--provider stripe|clerk] [--limit 1..1000] [--apply]";
+
+/**
+ * Reads a single string value for a `multiple: true` option, rejecting duplicates.
+ *
+ * @param {string[] | undefined} list
+ * @param {string} flag
+ * @returns {string | undefined}
+ */
+function singleOptionValue(list, flag) {
+  if (!list || list.length === 0) {
+    return undefined;
+  }
+  if (list.length > 1) {
+    throw new Error(`${flag} cannot be passed more than once.`);
+  }
+  return list[0];
+}
 
 /**
  * Parses CLI flags for dead-webhook requeue.
@@ -35,65 +53,42 @@ const USAGE =
  * }}
  */
 export function parseRequeueArgs(argv) {
-  /** @type {string | undefined} */
-  let eventId;
-  let allDead = false;
-  /** @type {"stripe" | "clerk" | undefined} */
-  let provider;
-  let limit = 100;
-  let hasLimit = false;
-  let apply = false;
+  const { values } = parseArgs({
+    args: argv,
+    allowPositionals: false,
+    strict: true,
+    options: {
+      "all-dead": { type: "boolean", default: false },
+      apply: { type: "boolean", default: false },
+      "event-id": { type: "string", multiple: true },
+      limit: { type: "string", multiple: true },
+      provider: { type: "string", multiple: true }
+    }
+  });
 
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
-    if (arg === "--all-dead") {
-      allDead = true;
-      continue;
-    }
-    if (arg === "--apply") {
-      apply = true;
-      continue;
-    }
-    if (arg === "--event-id") {
-      if (eventId !== undefined) {
-        throw new Error("--event-id cannot be passed more than once.");
-      }
-      const value = argv[index + 1];
-      if (!value || value.startsWith("--")) {
-        throw new Error("--event-id requires a non-empty event id.");
-      }
-      eventId = value;
-      index += 1;
-      continue;
-    }
-    if (arg === "--provider") {
-      if (provider !== undefined) {
-        throw new Error("--provider cannot be passed more than once.");
-      }
-      const value = argv[index + 1];
-      if (!value || !VALID_PROVIDERS.has(value)) {
-        throw new Error("--provider must be 'stripe' or 'clerk'.");
-      }
-      provider = /** @type {"stripe" | "clerk"} */ (value);
-      index += 1;
-      continue;
-    }
-    if (arg === "--limit") {
-      if (hasLimit) {
-        throw new Error("--limit cannot be passed more than once.");
-      }
-      const value = argv[index + 1];
-      const parsed = value && /^\d+$/.test(value) ? Number(value) : NaN;
-      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 1000) {
-        throw new Error("--limit must be an integer between 1 and 1000.");
-      }
-      limit = parsed;
-      hasLimit = true;
-      index += 1;
-      continue;
-    }
-    throw new Error(`Unknown or unexpected argument: ${arg}. ${USAGE}`);
+  const eventId = singleOptionValue(values["event-id"], "--event-id");
+  if (eventId !== undefined && (!eventId || eventId.startsWith("--"))) {
+    throw new Error("--event-id requires a non-empty event id.");
   }
+
+  const rawProvider = singleOptionValue(values.provider, "--provider");
+  if (rawProvider !== undefined && !VALID_PROVIDERS.has(rawProvider)) {
+    throw new Error("--provider must be 'stripe' or 'clerk'.");
+  }
+  const provider = /** @type {"stripe" | "clerk" | undefined} */ (rawProvider);
+
+  const rawLimit = singleOptionValue(values.limit, "--limit");
+  let limit = 100;
+  if (rawLimit !== undefined) {
+    const parsed = /^\d+$/.test(rawLimit) ? Number(rawLimit) : NaN;
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 1000) {
+      throw new Error("--limit must be an integer between 1 and 1000.");
+    }
+    limit = parsed;
+  }
+
+  const allDead = Boolean(values["all-dead"]);
+  const apply = Boolean(values.apply);
 
   if (eventId !== undefined && allDead) {
     throw new Error(`--event-id and --all-dead are mutually exclusive. ${USAGE}`);

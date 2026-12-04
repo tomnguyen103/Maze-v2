@@ -288,6 +288,7 @@ describe("Lifetime shell return and unlock flows", () => {
     expect(document.getElementById("lifetime-status")?.textContent).not.toContain(
       "Checkout URL was invalid."
     );
+    expect(primary.disabled).toBe(false);
     expect(close.disabled).toBe(false);
   });
 

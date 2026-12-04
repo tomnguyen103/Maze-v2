@@ -1546,7 +1546,7 @@ describe("Classroom workspace", () => {
 
     await vi.waitFor(() => {
       expect(root.textContent).toContain(
-        "Class Expedition Licenses are not available in live mode yet."
+        "Class Expedition Licenses are currently unavailable."
       );
     });
     expect(root.textContent).not.toContain("Stripe test mode");

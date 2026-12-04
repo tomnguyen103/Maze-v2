@@ -181,4 +181,28 @@ describe("Lifetime Membership dialog", () => {
       message
     );
   });
+
+  it("US-04.1 re-enables Unlock and shows support message for LifetimeCheckoutBlockedError", async () => {
+    const message =
+      "This account cannot open Checkout after a refund or dispute. Contact support.";
+    const blockedError = new Error(message);
+    blockedError.name = "LifetimeCheckoutBlockedError";
+    const unlock = vi.fn(async () => {
+      throw blockedError;
+    });
+    createLifetimeView({ onUnlock: unlock }).showMembership();
+    const primary = /** @type {HTMLButtonElement} */ (
+      document.getElementById("lifetime-primary")
+    );
+
+    primary.click();
+
+    await vi.waitFor(() => expect(primary.disabled).toBe(false));
+    expect(document.getElementById("lifetime-status")?.textContent).toBe(
+      message
+    );
+    expect(
+      document.getElementById("lifetime-status")?.getAttribute("data-state")
+    ).toBe("error");
+  });
 });

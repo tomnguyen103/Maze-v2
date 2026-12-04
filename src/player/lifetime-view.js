@@ -162,7 +162,8 @@ export function createLifetimeView({ onUnlock = async () => {} } = {}) {
             error.status === 429) &&
           typeof error.body.error === "string") ||
           (error instanceof Error &&
-            error.name === "LifetimeAuthRequiredError" &&
+            (error.name === "LifetimeAuthRequiredError" ||
+              error.name === "LifetimeCheckoutBlockedError") &&
             error.message.length > 0)
           ? error.message
           : "Checkout unavailable. Try again.",

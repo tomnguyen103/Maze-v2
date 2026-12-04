@@ -44,6 +44,12 @@ export function createLifetimeService({
   recordEvent = () => {},
   store
 }) {
+  /** @param {string} sessionId */
+  async function expectedSessionPriceId(sessionId) {
+    const recorded = await store.findPurchaseBySession(sessionId);
+    return recorded?.priceId ?? config.priceId;
+  }
+
   return {
     /** @param {string} userId */
     async createCheckout(userId) {
@@ -91,7 +97,7 @@ export function createLifetimeService({
             if (existing.paymentStatus === "paid") {
               verifyLifetimeCheckout(existing, {
                 mode,
-                priceId: config.priceId,
+                priceId: await expectedSessionPriceId(reservation.sessionId),
                 purchaseId: reservation.purchaseId,
                 userId
               });
@@ -288,12 +294,9 @@ export function createLifetimeService({
           reason: "awaiting_async_payment"
         };
       }
-      const recorded = store.findPurchaseBySession
-        ? await store.findPurchaseBySession(normalized.sessionId)
-        : null;
       verifyLifetimeCheckout(checkout, {
         mode,
-        priceId: recorded?.priceId ?? config.priceId,
+        priceId: await expectedSessionPriceId(normalized.sessionId),
         purchaseId: String(checkout.purchaseId),
         userId: String(checkout.ownerId)
       });

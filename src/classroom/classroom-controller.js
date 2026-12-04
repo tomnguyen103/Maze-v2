@@ -1611,7 +1611,7 @@ export async function renderClassroom(root, dependencies = {}) {
             : "No paid License yet — Students cannot start until a sponsor completes the test-mode purchase."
           : basePaid
             ? `${assigned} of ${total} seats assigned · License active`
-            : "Class Expedition Licenses are not available in live mode yet.";
+            : "Class Expedition Licenses are currently unavailable.";
         /** @type {"base" | "extension" | null} */
         const purchaseKind = !billingAvailable
           ? null

@@ -14,6 +14,14 @@ export class LifetimeAuthRequiredError extends Error {
   }
 }
 
+export class LifetimeCheckoutBlockedError extends Error {
+  /** @param {string} message */
+  constructor(message) {
+    super(message);
+    this.name = "LifetimeCheckoutBlockedError";
+  }
+}
+
 /**
  * Lazy-loaded Lifetime Membership and checkout confirmation shell.
  *
@@ -156,11 +164,9 @@ export function createLifetimeShell(deps) {
       return;
     }
     if (checkout.state === "membership_blocked") {
-      lifetimeView.setStatus(
-        "This account cannot open Checkout after a refund or dispute. Contact support.",
-        "error"
+      throw new LifetimeCheckoutBlockedError(
+        "This account cannot open Checkout after a refund or dispute. Contact support."
       );
-      return;
     }
     const checkoutUrl = String(checkout.checkoutUrl ?? "");
     let destination;

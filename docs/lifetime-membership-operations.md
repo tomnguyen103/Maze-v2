@@ -83,7 +83,7 @@ Classify the case before taking action:
 4. Match internal `purchase_id` and `clerk_user_id` metadata to the database.
    Do not put username, email, Question text, or child-entered content in
    Stripe metadata.
-5. Run `npm run webhooks:dead` to inspect failed or dead inbox rows. Stripe
+5. Run `npm run webhooks:dead` to inspect dead inbox rows. Stripe
    re-delivery does not reprocess an already-recorded `webhook_inbox` row;
    requeue it with `npm run webhooks:requeue -- --event-id <id> --apply` and
    run `POST /api/internal/webhook-retry` with `CRON_SECRET`.
@@ -108,8 +108,10 @@ new Run while an active Run may finish.
    Price. Never infer a refund or dispute from browser state or a screenshot.
 2. Let `refund.created`, `refund.updated`, or
    `charge.dispute.created` normalize through the webhook adapter.
-3. Confirm the event is idempotently recorded and that `/api/access` reports
-   `membership-blocked` before the next new Run.
+3. Confirm the event is idempotently recorded, that `/api/access` no longer
+   reports `member` (it reports `free` while free Runs remain, or
+   `membership-blocked` at zero free Runs), and that `/api/lifetime-checkout`
+   returns `membership_blocked` before the next new Run.
 4. Do not interrupt a Run that already received a Run Grant.
 5. For restored funds after a **dispute**, accept only a newer
    `charge.dispute.funds_reinstated` or winning

@@ -337,40 +337,14 @@ export function createLifetimeStore(pool, { mode }) {
               transition.eventCreated
             ]
           );
-          await client.query(
-            `UPDATE player_access
-             SET membership_state = 'active',
-                 membership_mode = $4,
-                 active_purchase_id = $2,
-                 lifetime_activated_at = CASE
-                   WHEN membership_mode = $4::text THEN COALESCE(
-                     lifetime_activated_at,
-                     NOW()
-                   )
-                   ELSE NOW()
-                 END,
-                 lifetime_state_event_created = CASE
-                   WHEN membership_mode = $4::text THEN GREATEST(
-                     lifetime_state_event_created,
-                     $3
-                   )
-                   ELSE $3
-                 END,
-                 entitlement_updated_at = NOW(),
-                 updated_at = NOW()
-             WHERE clerk_user_id = $1
-               AND (
-                 membership_mode IS NULL OR
-                 membership_mode = $4::text OR
-                 $4::text = 'live'
-               )`,
-            [
-              purchase.player_id,
-              purchase.id,
-              transition.eventCreated,
-              mode
-            ]
-          );
+          await projectPlayerAccess(client, {
+            eventCreated: transition.eventCreated,
+            mode,
+            playerId: purchase.player_id,
+            preserveLaterClock: true,
+            purchaseId: purchase.id,
+            state: "active"
+          });
         }
         // Stripe reports the charge paid, so the fact exists even when an
         // older access clock makes the entitlement transition stale. The
@@ -706,36 +680,83 @@ async function writeEntitlement(client, { eventCreated, mode, paymentIntentId, p
       eventCreated
     ]
   );
-  await client.query(
-    `UPDATE player_access
-     SET membership_state = $1,
-         membership_mode = $5,
-         active_purchase_id = $2,
-         lifetime_activated_at = CASE
-           WHEN $1 = 'active' AND membership_mode = $5::text THEN COALESCE(
+  await projectPlayerAccess(client, {
+    eventCreated,
+    mode,
+    playerId: String(purchase.player_id),
+    preserveLaterClock: false,
+    purchaseId: String(purchase.id),
+    state
+  });
+}
+
+/**
+ * Projects an entitlement state onto `player_access` while enforcing billing-mode
+ * isolation (live writes may supersede test or unclassified projections).
+ *
+ * @param {{ query: (sql: string, values?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> }} client
+ * @param {{
+ *   playerId: unknown,
+ *   purchaseId: unknown,
+ *   state: string,
+ *   eventCreated: number,
+ *   mode: "test" | "live",
+ *   preserveLaterClock: boolean
+ * }} projection
+ */
+async function projectPlayerAccess(
+  client,
+  { playerId, purchaseId, state, eventCreated, mode, preserveLaterClock }
+) {
+  const playerRef = preserveLaterClock ? "$1" : "$4";
+  const modeRef = preserveLaterClock ? "$4" : "$5";
+  const stateExpr = preserveLaterClock ? "'active'" : "$1";
+  const activatedExpr = preserveLaterClock
+    ? `CASE
+           WHEN membership_mode = ${modeRef}::text THEN COALESCE(
+             lifetime_activated_at,
+             NOW()
+           )
+           ELSE NOW()
+         END`
+    : `CASE
+           WHEN $1 = 'active' AND membership_mode = ${modeRef}::text THEN COALESCE(
              lifetime_activated_at,
              NOW()
            )
            WHEN $1 = 'active' THEN NOW()
-           WHEN membership_mode IS DISTINCT FROM $5::text THEN NULL
+           WHEN membership_mode IS DISTINCT FROM ${modeRef}::text THEN NULL
            ELSE lifetime_activated_at
-         END,
-         lifetime_state_event_created = $3,
+         END`;
+  const clockExpr = preserveLaterClock
+    ? `CASE
+           WHEN membership_mode = ${modeRef}::text THEN GREATEST(
+             lifetime_state_event_created,
+             $3
+           )
+           ELSE $3
+         END`
+    : "$3";
+  const values = preserveLaterClock
+    ? [playerId, purchaseId, eventCreated, mode]
+    : [state, purchaseId, eventCreated, playerId, mode];
+
+  await client.query(
+    `UPDATE player_access
+     SET membership_state = ${stateExpr},
+         membership_mode = ${modeRef},
+         active_purchase_id = $2,
+         lifetime_activated_at = ${activatedExpr},
+         lifetime_state_event_created = ${clockExpr},
          entitlement_updated_at = NOW(),
          updated_at = NOW()
-     WHERE clerk_user_id = $4
+     WHERE clerk_user_id = ${playerRef}
        AND (
          membership_mode IS NULL OR
-         membership_mode = $5::text OR
-         $5::text = 'live'
+         membership_mode = ${modeRef}::text OR
+         ${modeRef}::text = 'live'
        )`,
-    [
-      state,
-      purchase.id,
-      eventCreated,
-      purchase.player_id,
-      mode
-    ]
+    values
   );
 }
 

@@ -639,6 +639,42 @@ describe("Lifetime Membership service", () => {
     );
   });
 
+  it("US-03.1 recovers an open paid session against the purchase recorded priceId during rotation", async () => {
+    const deps = dependencies({
+      config: { priceId: "price_echo_new" }
+    });
+    deps.store.reservePurchase.mockResolvedValue({
+      purchaseId: PURCHASE_ID,
+      sessionId: SESSION_ID,
+      state: "open"
+    });
+    deps.store.findPurchaseBySession.mockResolvedValue({
+      playerId: USER_ID,
+      priceId: "price_echo_old",
+      purchaseId: PURCHASE_ID,
+      sessionId: SESSION_ID,
+      status: "open"
+    });
+    deps.provider.retrieveCheckoutLink.mockRejectedValue(
+      new LifetimeVerificationError("Checkout already paid.")
+    );
+    deps.provider.retrieveCheckout.mockResolvedValue(
+      paidCheckout({ priceId: "price_echo_old" })
+    );
+    const service = createLifetimeService(deps);
+
+    await expect(service.createCheckout(USER_ID)).resolves.toEqual({
+      checkoutUrl: null,
+      purchaseId: PURCHASE_ID,
+      state: "lifetime_active"
+    });
+    expect(deps.store.findPurchaseBySession).toHaveBeenCalledWith(SESSION_ID);
+    expect(deps.store.activatePurchase).toHaveBeenCalledWith(
+      { ...paidCheckout({ priceId: "price_echo_old" }), refundedCents: 0 },
+      null
+    );
+  });
+
   it.each([
     ["checkout.session.completed", { id: "cs_test_echo" }],
     ["charge.dispute.created", { payment_intent: "pi_test_echo" }]
