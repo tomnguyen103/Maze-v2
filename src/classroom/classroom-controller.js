@@ -21,6 +21,81 @@ import {
 } from "./classroom-selection.js";
 
 const CLASSROOM_ID_PATTERN = /^org_[A-Za-z0-9_-]{3,120}$/;
+const CHECKOUT_SESSION_ID_PATTERN = /^cs_[A-Za-z0-9_]{6,255}$/;
+const EXPEDITION_CAPACITY_POLL_ATTEMPTS = 5;
+const EXPEDITION_CAPACITY_POLL_INTERVAL_MS = 1500;
+const CHECKOUT_BANNER_CANCELED = "Checkout canceled. No charge applies.";
+const CHECKOUT_BANNER_PENDING =
+  "Payment received. Confirmation updates seat capacity now.";
+const CHECKOUT_BANNER_CONFIRMED = "License confirmed. Seats are ready.";
+const CHECKOUT_BANNER_TIMEOUT =
+  "Payment received. Refresh shortly if seats stay locked.";
+
+/** @type {WeakMap<HTMLElement, () => void>} */
+const activeClassroomCleanups = new WeakMap();
+
+/**
+ * Parse and strip Class Expedition Stripe Checkout return parameters.
+ *
+ * @param {string} href
+ * @returns {{
+ *   outcome: "success" | "canceled",
+ *   sessionId: string | null,
+ *   cleanUrl: string
+ * } | null}
+ */
+export function parseExpeditionCheckoutReturn(href) {
+  let url;
+  try {
+    url = new URL(href);
+  } catch {
+    return null;
+  }
+  const outcome = url.searchParams.get("expedition-checkout");
+  if (outcome !== "success" && outcome !== "canceled") {
+    return null;
+  }
+  const rawSessionId = url.searchParams.get("session_id");
+  const sessionId =
+    rawSessionId && CHECKOUT_SESSION_ID_PATTERN.test(rawSessionId)
+      ? rawSessionId
+      : null;
+  url.searchParams.delete("expedition-checkout");
+  url.searchParams.delete("session_id");
+  return {
+    outcome,
+    sessionId,
+    cleanUrl: `${url.pathname}${url.search}${url.hash}`
+  };
+}
+
+/**
+ * Enforce HTTPS Stripe Checkout origin before browser navigation.
+ *
+ * @param {unknown} checkoutUrl
+ * @returns {string | null}
+ */
+export function validateStripeCheckoutUrl(checkoutUrl) {
+  if (typeof checkoutUrl !== "string" || checkoutUrl.length === 0) {
+    return null;
+  }
+  let destination;
+  try {
+    destination = new URL(checkoutUrl);
+  } catch {
+    return null;
+  }
+  if (
+    destination.protocol !== "https:" ||
+    destination.hostname !== "checkout.stripe.com" ||
+    destination.port !== "" ||
+    destination.username !== "" ||
+    destination.password !== ""
+  ) {
+    return null;
+  }
+  return destination.href;
+}
 
 /**
  * @typedef {{
@@ -114,16 +189,94 @@ const CLASSROOM_ID_PATTERN = /^org_[A-Za-z0-9_-]{3,120}$/;
  *     getItem: (key: string) => string | null,
  *     setItem: (key: string, value: string) => unknown,
  *     removeItem: (key: string) => unknown
- *   }
+ *   },
+ *   pollIntervalMs?: number,
+ *   signal?: AbortSignal
  * }} [dependencies]
  */
 export async function renderClassroom(root, dependencies = {}) {
+  activeClassroomCleanups.get(root)?.();
   let initialized = false;
+  let destroyed = false;
+  /** @type {Set<() => void>} */
+  const activePollCancels = new Set();
+
+  function cancelActivePolls() {
+    for (const cancel of activePollCancels) {
+      cancel();
+    }
+    activePollCancels.clear();
+  }
+
+  function teardown() {
+    if (destroyed) return;
+    destroyed = true;
+    cancelActivePolls();
+    window.removeEventListener("pagehide", teardown);
+    window.removeEventListener("beforeunload", teardown);
+    dependencies.signal?.removeEventListener("abort", teardown);
+    if (activeClassroomCleanups.get(root) === teardown) {
+      activeClassroomCleanups.delete(root);
+    }
+  }
+
+  activeClassroomCleanups.set(root, teardown);
+  window.addEventListener("pagehide", teardown);
+  window.addEventListener("beforeunload", teardown);
+  if (dependencies.signal) {
+    if (dependencies.signal.aborted) {
+      teardown();
+    } else {
+      dependencies.signal.addEventListener("abort", teardown, { once: true });
+    }
+  }
+
+  const checkoutReturn = parseExpeditionCheckoutReturn(window.location.href);
+  if (checkoutReturn) {
+    window.history.replaceState({}, "", checkoutReturn.cleanUrl);
+  }
+  /**
+   * @type {{
+   *   state: "canceled" | "pending" | "confirmed" | "timeout",
+   *   message: string
+   * } | null}
+   */
+  let checkoutBanner =
+    checkoutReturn?.outcome === "canceled"
+      ? { state: "canceled", message: CHECKOUT_BANNER_CANCELED }
+      : checkoutReturn?.outcome === "success"
+        ? { state: "pending", message: CHECKOUT_BANNER_PENDING }
+        : null;
+  /** @type {Set<HTMLElement>} */
+  const checkoutBannerElements = new Set();
+  const pollIntervalMs =
+    typeof dependencies.pollIntervalMs === "number" &&
+    dependencies.pollIntervalMs >= 0
+      ? dependencies.pollIntervalMs
+      : EXPEDITION_CAPACITY_POLL_INTERVAL_MS;
+
+  /**
+   * @param {"canceled" | "pending" | "confirmed" | "timeout"} nextState
+   * @param {string} nextMessage
+   */
+  function updateCheckoutBanner(nextState, nextMessage) {
+    checkoutBanner = { state: nextState, message: nextMessage };
+    for (const bannerEl of checkoutBannerElements) {
+      if (!bannerEl.isConnected) {
+        checkoutBannerElements.delete(bannerEl);
+        continue;
+      }
+      bannerEl.dataset.checkoutState = nextState;
+      bannerEl.textContent = nextMessage;
+      bannerEl.hidden = false;
+    }
+  }
+
   const clerk =
     dependencies.clerk ??
     createClerkBrowser({
       onChange: () => {
-        if (initialized) {
+        if (initialized && !destroyed) {
           void loadWorkspace();
         }
       }
@@ -131,8 +284,13 @@ export async function renderClassroom(root, dependencies = {}) {
   const client =
     dependencies.client ??
     createPlayerApiClient({ getToken: clerk.getToken });
-  const navigate =
+  const rawNavigate =
     dependencies.navigate ?? ((path) => window.location.assign(path));
+  /** @param {string} path */
+  function navigate(path) {
+    cancelActivePolls();
+    rawNavigate(path);
+  }
   const clipboard = Object.hasOwn(dependencies, "clipboard")
     ? dependencies.clipboard
     : globalThis.navigator?.clipboard;
@@ -197,6 +355,7 @@ export async function renderClassroom(root, dependencies = {}) {
   await loadWorkspace();
 
   async function loadWorkspace() {
+    cancelActivePolls();
     const requestEpoch = ++workspaceEpoch;
     const userId = clerk.user?.id;
     if (!userId) {
@@ -326,6 +485,7 @@ export async function renderClassroom(root, dependencies = {}) {
 
   /** @param {Classroom[]} classrooms */
   function renderReady(classrooms) {
+    checkoutBannerElements.clear();
     content.replaceChildren();
     const grid = document.createElement("div");
     grid.className = "classroom-grid";
@@ -633,6 +793,16 @@ export async function renderClassroom(root, dependencies = {}) {
     let progressEpoch = 0;
     let domainEpoch = 0;
     let expeditionEpoch = 0;
+    /** @type {Set<() => void>} */
+    const panelPollCancels = new Set();
+
+    function cancelPanelPolls() {
+      for (const cancel of panelPollCancels) {
+        cancel();
+        activePollCancels.delete(cancel);
+      }
+      panelPollCancels.clear();
+    }
     panel.className = "classroom-panel classroom-panel--teacher";
     panel.dataset.teacherClassroom = entry.id;
     const inviteInputId = `classroom-invite-email-${entry.id}`;
@@ -716,6 +886,13 @@ export async function renderClassroom(root, dependencies = {}) {
           Quest Level and one published Learning Deck revision. Students never
           see a paywall, and a completion date is advice, not a lock.
         </p>
+        <p
+          class="classroom-inline-note"
+          data-expedition-checkout-banner
+          role="status"
+          aria-live="polite"
+          hidden
+        ></p>
         <div class="classroom-expeditions__list" aria-busy="true">
           ${loadingMarkup()}
         </div>
@@ -771,6 +948,15 @@ export async function renderClassroom(root, dependencies = {}) {
     `;
     const title = panel.querySelector("h2");
     if (title) title.textContent = entry.name;
+    const checkoutBannerEl = /** @type {HTMLElement} */ (
+      panel.querySelector("[data-expedition-checkout-banner]")
+    );
+    checkoutBannerElements.add(checkoutBannerEl);
+    if (checkoutBanner) {
+      checkoutBannerEl.dataset.checkoutState = checkoutBanner.state;
+      checkoutBannerEl.textContent = checkoutBanner.message;
+      checkoutBannerEl.hidden = false;
+    }
     const domainForm = /** @type {HTMLFormElement} */ (
       panel.querySelector("[data-classroom-domain]")
     );
@@ -1022,6 +1208,7 @@ export async function renderClassroom(root, dependencies = {}) {
     }
 
     function loadExpeditions() {
+      cancelPanelPolls();
       return loadSection(
         ".classroom-expeditions__list",
         () => ++expeditionEpoch,
@@ -1031,7 +1218,11 @@ export async function renderClassroom(root, dependencies = {}) {
           const expeditions = Array.isArray(result.expeditions)
             ? /** @type {Record<string, unknown>[]} */ (result.expeditions)
             : [];
+          const shouldPollReturn = checkoutBanner?.state === "pending";
           if (expeditions.length === 0) {
+            if (shouldPollReturn) {
+              updateCheckoutBanner("timeout", CHECKOUT_BANNER_TIMEOUT);
+            }
             listContent.innerHTML = `
               <div class="classroom-empty">
                 <p class="section-label">No Expeditions yet</p>
@@ -1040,16 +1231,32 @@ export async function renderClassroom(root, dependencies = {}) {
             `;
             return;
           }
+          const returnTracker = {
+            shouldPoll: shouldPollReturn,
+            pendingInitialChecks: expeditions.length,
+            activePolls: 0,
+            confirmed: false,
+            epoch: expeditionEpoch
+          };
           for (const record of expeditions) {
-            listContent.append(expeditionCard(record));
+            listContent.append(expeditionCard(record, returnTracker));
           }
         },
         "Class Expeditions are unavailable. Try again."
       );
     }
 
-    /** @param {Record<string, unknown>} record */
-    function expeditionCard(record) {
+    /**
+     * @param {Record<string, unknown>} record
+     * @param {{
+     *   shouldPoll: boolean,
+     *   pendingInitialChecks: number,
+     *   activePolls: number,
+     *   confirmed: boolean,
+     *   epoch: number
+     * }} returnTracker
+     */
+    function expeditionCard(record, returnTracker) {
       const card = document.createElement("article");
       card.className = "classroom-expedition-card";
       card.dataset.expedition = String(record.id);
@@ -1206,60 +1413,235 @@ export async function renderClassroom(root, dependencies = {}) {
             "Class Constellation is unavailable right now.";
         }
       })();
+      /** @type {HTMLButtonElement | null} */
+      let buyButton = null;
+
+      /**
+       * @param {Record<string, unknown>} capacity
+       * @param {boolean} disableBuyWhilePolling
+       */
+      function applyCapacity(capacity, disableBuyWhilePolling) {
+        const assigned = Number(capacity.seatsAssigned ?? 0);
+        const total = Number(capacity.seatsTotal ?? 30);
+        const basePaid = capacity.baseStatus === "paid";
+        capacityLine.textContent = basePaid
+          ? `${assigned} of ${total} seats assigned · License paid (Stripe test mode)`
+          : "No paid License yet — Students cannot start until a sponsor completes the test-mode purchase.";
+        /** @type {"base" | "extension" | null} */
+        const purchaseKind = !basePaid
+          ? "base"
+          : assigned >= total
+            ? "extension"
+            : null;
+        if (buyButton) {
+          buyButton.remove();
+          buyButton = null;
+        }
+        if (purchaseKind) {
+          const buy = document.createElement("button");
+          buy.className = "primary-button";
+          buy.type = "button";
+          buy.dataset.action = "buy-expedition-license";
+          buy.textContent =
+            purchaseKind === "base"
+              ? "Buy the License (Stripe test mode)"
+              : "Buy a 5-seat extension (Stripe test mode)";
+          buy.disabled = disableBuyWhilePolling;
+          buy.addEventListener("click", async () => {
+            buy.disabled = true;
+            try {
+              const purchase = await client.purchaseClassExpeditionLicense(
+                entry.id,
+                String(record.id),
+                purchaseKind
+              );
+              const safeCheckoutUrl = validateStripeCheckoutUrl(
+                purchase?.checkoutUrl
+              );
+              if (!safeCheckoutUrl) {
+                expeditionStatus.textContent =
+                  "Checkout URL is invalid. Try again.";
+                buy.disabled = false;
+                return;
+              }
+              navigate(safeCheckoutUrl);
+            } catch (error) {
+              expeditionStatus.textContent = readableError(
+                error,
+                "Checkout cannot start. Try again."
+              );
+              buy.disabled = false;
+            }
+          });
+          buyButton = buy;
+          actions.append(buy);
+        }
+        return { assigned, total, basePaid, purchaseKind };
+      }
+
+      function isCardStale() {
+        return (
+          destroyed ||
+          !card.isConnected ||
+          returnTracker.epoch !== expeditionEpoch
+        );
+      }
+
+      /**
+       * @param {{ basePaid: boolean, total: number }} baseline
+       */
+      function startCapacityReturnPoll(baseline) {
+        let attempts = 0;
+        let cancelled = false;
+        /** @type {number | null} */
+        let timerId = null;
+        returnTracker.activePolls += 1;
+
+        function cancel() {
+          if (cancelled) return;
+          cancelled = true;
+          if (timerId !== null) {
+            window.clearTimeout(timerId);
+            timerId = null;
+          }
+          if (buyButton) {
+            buyButton.disabled = false;
+          }
+          panelPollCancels.delete(cancel);
+          activePollCancels.delete(cancel);
+        }
+
+        panelPollCancels.add(cancel);
+        activePollCancels.add(cancel);
+
+        function scheduleNext() {
+          if (cancelled || isCardStale()) {
+            cancel();
+            return;
+          }
+          timerId = window.setTimeout(() => {
+            timerId = null;
+            void pollOnce();
+          }, pollIntervalMs);
+        }
+
+        async function pollOnce() {
+          if (
+            cancelled ||
+            isCardStale() ||
+            checkoutBanner?.state !== "pending"
+          ) {
+            cancel();
+            return;
+          }
+          attempts += 1;
+          try {
+            const nextResult = await client.getClassExpeditionCapacity(
+              entry.id,
+              String(record.id)
+            );
+            if (cancelled || isCardStale()) {
+              cancel();
+              return;
+            }
+            const nextCapacity = /** @type {Record<string, unknown>} */ (
+              nextResult.capacity ?? {}
+            );
+            const nextBasePaid = nextCapacity.baseStatus === "paid";
+            const nextTotal = Number(nextCapacity.seatsTotal ?? 30);
+            const confirmed = !baseline.basePaid
+              ? nextBasePaid
+              : nextTotal > baseline.total;
+            if (confirmed) {
+              returnTracker.confirmed = true;
+              applyCapacity(nextCapacity, false);
+              updateCheckoutBanner("confirmed", CHECKOUT_BANNER_CONFIRMED);
+              cancelActivePolls();
+              return;
+            }
+          } catch {
+            // Keep polling within the bounded cap on transient fetch errors.
+          }
+          if (cancelled || isCardStale()) {
+            cancel();
+            return;
+          }
+          if (attempts < EXPEDITION_CAPACITY_POLL_ATTEMPTS) {
+            scheduleNext();
+            return;
+          }
+          cancel();
+          returnTracker.activePolls = Math.max(0, returnTracker.activePolls - 1);
+          if (
+            returnTracker.activePolls === 0 &&
+            !returnTracker.confirmed &&
+            checkoutBanner?.state === "pending"
+          ) {
+            updateCheckoutBanner("timeout", CHECKOUT_BANNER_TIMEOUT);
+          }
+        }
+
+        scheduleNext();
+      }
+
       void (async () => {
         try {
           const result = await client.getClassExpeditionCapacity(
             entry.id,
             String(record.id)
           );
+          if (isCardStale()) {
+            return;
+          }
           const capacity = /** @type {Record<string, unknown>} */ (
             result.capacity ?? {}
           );
+          const basePaid = capacity.baseStatus === "paid";
           const assigned = Number(capacity.seatsAssigned ?? 0);
           const total = Number(capacity.seatsTotal ?? 30);
-          const basePaid = capacity.baseStatus === "paid";
-          capacityLine.textContent = basePaid
-            ? `${assigned} of ${total} seats assigned · License paid (Stripe test mode)`
-            : "No paid License yet — Students cannot start until a sponsor completes the test-mode purchase.";
-          /** @type {"base" | "extension" | null} */
-          const purchaseKind = !basePaid
-            ? "base"
-            : assigned >= total
-              ? "extension"
-              : null;
-          if (purchaseKind) {
-            const buy = document.createElement("button");
-            buy.className = "primary-button";
-            buy.type = "button";
-            buy.dataset.action = "buy-expedition-license";
-            buy.textContent =
-              purchaseKind === "base"
-                ? "Buy the License (Stripe test mode)"
-                : "Buy a 5-seat extension (Stripe test mode)";
-            buy.addEventListener("click", async () => {
-              buy.disabled = true;
-              try {
-                const purchase = await client.purchaseClassExpeditionLicense(
-                  entry.id,
-                  String(record.id),
-                  purchaseKind
-                );
-                if (typeof purchase.checkoutUrl === "string") {
-                  navigate(purchase.checkoutUrl);
-                }
-              } catch (error) {
-                expeditionStatus.textContent = readableError(
-                  error,
-                  "The test-mode checkout could not start. Try again."
-                );
-                buy.disabled = false;
-              }
+          const needsReturnPoll =
+            returnTracker.shouldPoll &&
+            checkoutBanner?.state === "pending" &&
+            (!basePaid || assigned >= total);
+          const snapshot = applyCapacity(capacity, needsReturnPoll);
+          returnTracker.pendingInitialChecks = Math.max(
+            0,
+            returnTracker.pendingInitialChecks - 1
+          );
+          if (needsReturnPoll) {
+            startCapacityReturnPoll({
+              basePaid: snapshot.basePaid,
+              total: snapshot.total
             });
-            actions.append(buy);
+          } else if (
+            returnTracker.shouldPoll &&
+            returnTracker.pendingInitialChecks === 0 &&
+            returnTracker.activePolls === 0 &&
+            !returnTracker.confirmed &&
+            checkoutBanner?.state === "pending"
+          ) {
+            returnTracker.confirmed = true;
+            updateCheckoutBanner("confirmed", CHECKOUT_BANNER_CONFIRMED);
           }
         } catch {
+          if (isCardStale()) {
+            return;
+          }
           capacityLine.textContent =
             "Seat and License details are unavailable right now.";
+          returnTracker.pendingInitialChecks = Math.max(
+            0,
+            returnTracker.pendingInitialChecks - 1
+          );
+          if (
+            returnTracker.shouldPoll &&
+            returnTracker.pendingInitialChecks === 0 &&
+            returnTracker.activePolls === 0 &&
+            !returnTracker.confirmed &&
+            checkoutBanner?.state === "pending"
+          ) {
+            updateCheckoutBanner("timeout", CHECKOUT_BANNER_TIMEOUT);
+          }
         }
       })();
       return card;
