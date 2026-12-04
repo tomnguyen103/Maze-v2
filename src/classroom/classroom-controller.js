@@ -1856,6 +1856,7 @@ export async function renderClassroom(root, dependencies = {}) {
           capacityLine.textContent =
             "Seat and License details are unavailable right now.";
           if (participatesInReturn) {
+            workspaceReturnTracker.sawPollTimeout = true;
             workspaceReturnTracker.pendingInitialChecks = Math.max(
               0,
               workspaceReturnTracker.pendingInitialChecks - 1

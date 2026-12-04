@@ -286,7 +286,7 @@ describe("Lifetime Financial Facts", () => {
       ...REFUND_EVENT,
       refundedCents: 300,
       state: null
-    })).resolves.toEqual({ outcome: "ignored" });
+    })).resolves.toEqual({ outcome: "ignored", purchaseId: "purchase_123" });
 
     const update = client.query.mock.calls.find(([sql]) =>
       String(sql).includes("UPDATE financial_facts")
@@ -678,12 +678,32 @@ describe("Lifetime Membership store", () => {
       paymentIntentId: "pi_echo",
       purchaseId: "purchase_123",
       state: null
-    })).resolves.toEqual({ outcome: "ignored" });
+    })).resolves.toEqual({ outcome: "ignored", purchaseId: "purchase_123" });
     expect(
       client.query.mock.calls.some(([sql]) =>
         String(sql).includes("FROM lifetime_purchases")
       )
     ).toBe(false);
+  });
+
+  it("US-01.1 omits purchaseId on ignored transitionEntitlement when purchaseId is absent", async () => {
+    const { pool } = transactionalPool([
+      [],
+      [{ event_id: "evt_partial_no_id" }],
+      [],
+      []
+    ]);
+    const store = createLifetimeStore(pool, { mode: "test" });
+
+    await expect(store.transitionEntitlement({
+      eventCreated: 103,
+      eventId: "evt_partial_no_id",
+      eventType: "refund.updated",
+      ownerId: "user_explorer",
+      paymentIntentId: "pi_echo",
+      purchaseId: "",
+      state: null
+    })).resolves.toEqual({ outcome: "ignored" });
   });
 
   /**

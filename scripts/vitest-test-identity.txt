@@ -725,6 +725,7 @@ tests/classroom-controller.test.js > Classroom workspace polls capacity on succe
 tests/classroom-controller.test.js > Classroom workspace polls extension return until seat total rises and stops polling (US-07.1)
 tests/classroom-controller.test.js > Classroom workspace recovers workspace on persisted pageshow after bfcache pagehide (US-07.2)
 tests/classroom-controller.test.js > Classroom workspace renders tools and progress for every Teacher Classroom
+tests/classroom-controller.test.js > Classroom workspace settles multi-expedition fallback return to timeout when an initial capacity check fails (US-02.1)
 tests/classroom-controller.test.js > Classroom workspace shows a clear signed-out state without reading Classroom data
 tests/classroom-controller.test.js > Classroom workspace shows aggregate-only Expedition progress to Teachers
 tests/classroom-controller.test.js > Classroom workspace shows forming and band-only Class Constellation states
@@ -1788,6 +1789,7 @@ tests/lifetime-store.test.js > Lifetime Financial Facts US-03.4 applies a repeat
 tests/lifetime-store.test.js > Lifetime Financial Facts US-03.5 records an unlinked event with no fact and creates none
 tests/lifetime-store.test.js > Lifetime Financial Facts US-04.4 locks the fact after the purchase and access rows
 tests/lifetime-store.test.js > Lifetime Membership store US-01.1 keeps the clock order for a refund one cent short of the Lifetime amount
+tests/lifetime-store.test.js > Lifetime Membership store US-01.1 omits purchaseId on ignored transitionEntitlement when purchaseId is absent
 tests/lifetime-store.test.js > Lifetime Membership store US-01.1 refunds access for a full refund that arrives after a newer dispute
 tests/lifetime-store.test.js > Lifetime Membership store US-01.2 keeps a fully refunded charge refunded when a dispute is won
 tests/lifetime-store.test.js > Lifetime Membership store US-01.3 records the fact but does not activate a Checkout whose payment is now refunded

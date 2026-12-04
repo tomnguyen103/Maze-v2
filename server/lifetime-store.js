@@ -379,7 +379,9 @@ export function createLifetimeStore(pool, { mode }) {
         ) {
           await applyFact(null);
           await finishWebhookEvent(client, String(event.eventId), "ignored");
-          return { outcome: "ignored" };
+          return event.purchaseId
+            ? { outcome: "ignored", purchaseId: String(event.purchaseId) }
+            : { outcome: "ignored" };
         }
         const requestedState =
           /** @type {"active" | "refunded" | "disputed"} */ (event.state);
