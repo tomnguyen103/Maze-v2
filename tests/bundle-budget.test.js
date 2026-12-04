@@ -12,12 +12,13 @@ describe("bundle budget", () => {
     expect(Number(row.match(/maxKb:\s*([^\s,}]+)/)?.[1])).toBe(42);
   });
 
-  it("US-01.7 adds the renderer and Run start rows, and keeps Other at 82.25 KB", () => {
+  it("US-01.7 adds the renderer, Run start, and classroom rows, and keeps Other at 76.81 KB", () => {
     const byLabel = (/** @type {string} */ label) => budgets.find((row) => row.label === label);
     expect(byLabel("renderer")?.prefix).toBe("canvas-renderer-");
     expect(byLabel("Run start shared JavaScript")?.overlap).toBe(true);
+    expect(byLabel("classroom JavaScript")?.prefix).toBe("classroom-controller-");
     expect(byLabel("quest rules JavaScript")?.prefix).toBe("quest-rules-");
-    expect(byLabel("Other JavaScript")?.maxKb).toBe(82.25);
+    expect(byLabel("Other JavaScript")?.maxKb).toBe(76.81);
   });
 
   it("US-01.7 names a chunk as held only when a row other than Other JavaScript measures it", () => {

@@ -259,6 +259,8 @@ export const budgets = [
   // Loaded only on /admin. Budgeted from the start so phase 7's dashboard
   // grows against a number rather than unpoliced.
   { label: "admin JavaScript", prefix: "admin-controller-", suffix: ".js", maxKb: 20 },
+  // Loaded only on /class. Measured 10.10 KB gzip on 2026-12-04; limit is measure plus 10%: 11.11 KB.
+  { label: "classroom JavaScript", prefix: "classroom-controller-", suffix: ".js", maxKb: 11.11 },
   // Exists only when VITE_SENTRY_DSN was set at build time; an unset DSN
   // eliminates the chunk, so absence is a pass, not a missing asset.
   {
@@ -273,9 +275,9 @@ export const budgets = [
   // Every JavaScript chunk that no row above holds. A new chunk lands here
   // until it gets its own row, so no chunk ships unmeasured. The limit is the
   // measured sum plus 5%, rounded up to 0.01 KB.
-  // Raw measure: 80,203 bytes gzip (78.32 KB) on 2026-11-30, after the E0c g2 join.
-  // Limit moves from 84.42 KB to 82.25 KB: the quest-rules chunk left this row, and 78.33 KB measured plus 5% rounds up to 82.25 KB (plan docs/plans/2026-11-26-premium-rebuild.md line 236).
-  { label: "Other JavaScript", others: true, suffix: ".js", maxKb: 82.25 }
+  // Raw measure: 73.15 KB gzip on 2026-12-04 after classroom-controller moved to its own row.
+  // Limit moves from 82.25 KB to 76.81 KB: 73.15 KB measured plus 5% rounds up to 76.81 KB.
+  { label: "Other JavaScript", others: true, suffix: ".js", maxKb: 76.81 }
 ];
 
 /**

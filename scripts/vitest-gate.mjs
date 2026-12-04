@@ -151,6 +151,7 @@ export const LANE_RULES = {
     urls: []
   },
   "tests/audit-store.integration.test.js": DATABASE_RULE,
+  "tests/class-expedition-billing.integration.test.js": DATABASE_RULE,
   "tests/classroom-rls.integration.test.js": DATABASE_AND_ADMIN_RULE,
   "tests/daily-store.integration.test.js": DATABASE_RULE,
   "tests/financial-facts-race.integration.test.js": ADMIN_RULE,
