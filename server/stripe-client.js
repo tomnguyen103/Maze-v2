@@ -1,4 +1,14 @@
 /**
+ * Pinned Stripe SDK options: keep API version explicit across SDK upgrades and
+ * bound network latency below Vercel function timeouts.
+ */
+export const STRIPE_CLIENT_OPTIONS = Object.freeze({
+  apiVersion: /** @type {const} */ ("2026-06-24.dahlia"),
+  timeout: 10_000,
+  maxNetworkRetries: 1
+});
+
+/**
  * Stripe, imported the first time a route actually needs it.
  *
  * `server/player-api.js` composes every route in this API, and eleven of the
@@ -11,13 +21,29 @@
  * first checkout or webhook rather than on everything.
  *
  * @param {string} secretKey
+ * @param {{ loadStripe?: () => Promise<{ default: typeof import("stripe").default }> }} [options]
  * @returns {() => Promise<import("stripe").default>}
  */
-export function createLazyStripe(secretKey) {
+export function createLazyStripe(
+  secretKey,
+  { loadStripe = () => import("stripe") } = {}
+) {
   /** @type {Promise<import("stripe").default> | null} */
   let client = null;
   return () => {
-    client ??= import("stripe").then(({ default: Stripe }) => new Stripe(secretKey));
+    if (!client) {
+      const pending = loadStripe()
+        .then(
+          ({ default: Stripe }) => new Stripe(secretKey, STRIPE_CLIENT_OPTIONS)
+        )
+        .catch((error) => {
+          if (client === pending) {
+            client = null;
+          }
+          throw error;
+        });
+      client = pending;
+    }
     return client;
   };
 }

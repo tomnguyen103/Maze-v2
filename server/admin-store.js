@@ -51,7 +51,7 @@ export function createAdminStore(pool, { mode = "test" } = {}) {
       const result = await pool.query(
         `SELECT a.clerk_user_id AS user_id,
                 CASE WHEN a.membership_mode = $2 THEN a.membership_state ELSE 'none' END AS membership_state,
-                a.entitlement_updated_at,
+                CASE WHEN a.membership_mode = $2 THEN a.entitlement_updated_at ELSE NULL END AS entitlement_updated_at,
                 purchase.id AS purchase_id,
                 purchase.status AS purchase_status,
                 purchase.payment_intent_id,

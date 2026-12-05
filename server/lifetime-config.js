@@ -58,7 +58,7 @@ const CHECKOUT_CLOSED_REFUSAL =
  * @returns {(userId: string) => boolean}
  */
 export function resolveCheckoutGate(env) {
-  const mode = env.ECHO_MAZE_BILLING_MODE ?? "test";
+  const mode = env.ECHO_MAZE_BILLING_MODE?.trim() ?? "test";
   if (mode === "test" || (mode === "live" && publicCheckoutOpen(env))) {
     return () => true;
   }
@@ -130,7 +130,7 @@ export function resolveBillingConfiguration(env) {
  * }}
  */
 export function describeLifetimeConfig(env) {
-  const mode = env.ECHO_MAZE_BILLING_MODE ?? "test";
+  const mode = env.ECHO_MAZE_BILLING_MODE?.trim() ?? "test";
   if (mode !== "test" && mode !== "live") {
     return { mode: null, config: null, refusal: "invalid_mode" };
   }

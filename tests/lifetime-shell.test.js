@@ -249,4 +249,69 @@ describe("Lifetime shell return and unlock flows", () => {
       );
     });
   });
+
+  it("US-04.1 shows support copy without invalid URL error when checkout returns membership_blocked", async () => {
+    window.history.replaceState({}, "", "/play?membership=open");
+    const { playerController, shell } = makeShell({
+      playerController: {
+        createLifetimeCheckout: vi.fn(async () => ({
+          checkoutUrl: null,
+          state: "membership_blocked"
+        }))
+      }
+    });
+
+    await shell.resolveLifetimeReturn();
+    await vi.waitFor(() => {
+      expect(
+        /** @type {HTMLDialogElement} */ (document.getElementById("lifetime-dialog")).open
+      ).toBe(true);
+    });
+
+    const primary = /** @type {HTMLButtonElement} */ (
+      document.getElementById("lifetime-primary")
+    );
+    const close = /** @type {HTMLButtonElement} */ (
+      document.getElementById("lifetime-close")
+    );
+    primary.click();
+
+    await vi.waitFor(() => {
+      expect(playerController.createLifetimeCheckout).toHaveBeenCalledOnce();
+      expect(document.getElementById("lifetime-status")?.textContent).toBe(
+        "This account cannot open Checkout after a refund or dispute. Contact support."
+      );
+    });
+    expect(document.getElementById("lifetime-status")?.getAttribute("data-state")).toBe(
+      "error"
+    );
+    expect(document.getElementById("lifetime-status")?.textContent).not.toContain(
+      "Checkout URL was invalid."
+    );
+    expect(primary.disabled).toBe(false);
+    expect(close.disabled).toBe(false);
+  });
+
+  it("US-04.1 confirms cs_live_* Checkout sessions on direct return", async () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/play?checkout=success&session_id=cs_live_direct_ok"
+    );
+    const { announce, playerController, shell, showEvent } = makeShell();
+
+    const continued = await shell.resolveLifetimeReturn();
+
+    expect(continued).toBe(true);
+    expect(playerController.confirmLifetimeCheckout).toHaveBeenCalledWith(
+      "cs_live_direct_ok"
+    );
+    expect(window.location.search).toBe("");
+    expect(announce).toHaveBeenCalledWith(
+      "Lifetime Membership is active. Start a Run anytime."
+    );
+    expect(showEvent).toHaveBeenCalledWith(
+      "Lifetime Membership is active. Start a Run anytime."
+    );
+  });
 });

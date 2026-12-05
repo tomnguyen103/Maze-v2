@@ -73,6 +73,9 @@ For Vercel, connect the Neon project and apply the migrations in order:
 35. `db/migrations/0035_financial_fact_partial_refunds.sql`
 36. `db/migrations/0036_erase_membership_authority_versions.sql`
 37. `db/migrations/0037_windways_v2_score_partition.sql`
+38. `db/migrations/0038_generation_2_score_and_daily.sql`
+39. `db/migrations/0039_class_expedition_license_transitions.sql`
+40. `db/migrations/0040_financial_facts_runtime_grants.sql`
 
 Apply migration 0032 before the release that writes Financial Facts. Without
 the table, every Lifetime paid, refund and dispute webhook and every Checkout
@@ -90,8 +93,9 @@ Run it outside a wrapping transaction, so its VALIDATE does not hold the ACCESS
 EXCLUSIVE lock. Without the migration, each escaped `windways-v2` score insert fails
 the partition check.
 
-Apply migrations 0033 through 0036 with `DATABASE_ADMIN_URL` too. They change tables
-and definer functions that the application login must not own.
+Apply migrations 0033 through 0036 and 0040 with `DATABASE_ADMIN_URL` too. They
+change tables, grants, and definer functions that the application login must not
+own.
 
 Migrations 0012 through 0026 are the exception to the single-credential setup.
 Use `DATABASE_ADMIN_URL`, never the application `DATABASE_URL`, for all fifteen.
@@ -124,10 +128,6 @@ Deploy the privilege boundary in this order during a maintenance window:
 9. After the full migration sequence reaches 0027, apply migration 0028
    immediately before deploying the Classroom Expedition Debrief release. It
    replaces the Teacher progress reader with the thresholded, Classroom-wide
-   objective aggregate used by `/class`. Quiesce `/class` traffic while
-   applying the migration and deploying, or retain an
-   expand/contract-compatible `read_classroom_progress` function until old
-   `/class` processes drain.
    objective aggregate used by `/class`. Quiesce `/class` traffic while
    applying the migration and deploying, or retain an
    expand/contract-compatible `read_classroom_progress` function until old

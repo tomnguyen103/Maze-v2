@@ -154,13 +154,16 @@ export function createLifetimeView({ onUnlock = async () => {} } = {}) {
     } catch (error) {
       elements.primary.disabled = false;
       elements.primary.textContent = "Try again";
-      // A sign-in or sale-state answer has a message for the Explorer.
+      // A sign-in, sale-state, or rate-limit answer has a message for the Explorer.
       setStatus(
         (error instanceof PlayerApiError &&
-          (error.status === 401 || error.status === 403) &&
+          (error.status === 401 ||
+            error.status === 403 ||
+            error.status === 429) &&
           typeof error.body.error === "string") ||
           (error instanceof Error &&
-            error.name === "LifetimeAuthRequiredError" &&
+            (error.name === "LifetimeAuthRequiredError" ||
+              error.name === "LifetimeCheckoutBlockedError") &&
             error.message.length > 0)
           ? error.message
           : "Checkout unavailable. Try again.",

@@ -135,6 +135,18 @@ export function createLifetimeHandler({
         sendJson(response, 200, checkout);
         return;
       }
+      if (
+        !(await enforceRateLimit(
+          rateLimit,
+          "lifetime.confirm",
+          request,
+          userId,
+          response,
+          "Too many confirmation attempts. Try again shortly."
+        ))
+      ) {
+        return;
+      }
       const body = await readJsonBody(request, {
         maxBytes: 4096,
         requireObject: true,

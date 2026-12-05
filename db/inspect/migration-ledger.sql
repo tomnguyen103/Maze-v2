@@ -1,4 +1,4 @@
--- Migration ledger check: one row per migration 0018 to 0039 with `present`
+-- Migration ledger check: one row per migration 0018 to 0040 with `present`
 -- true when the database holds the object that migration creates.
 --
 -- The check reads the system catalog only. It writes nothing, and the
@@ -143,7 +143,34 @@ FROM (
           AND prosrc LIKE '%CASE p_status%')
       AND EXISTS (SELECT 1 FROM pg_catalog.pg_proc
         WHERE oid = to_regprocedure('public.activate_class_expedition_license(uuid, text, text, integer, text, bigint)')
-          AND prosrc LIKE '%state_event_created = 0%'))
+          AND prosrc LIKE '%state_event_created = 0%')),
+  ('0040_financial_facts_runtime_grants.sql',
+    to_regclass('public.financial_facts') IS NOT NULL
+      AND CASE
+        WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_roles
+          WHERE rolname = 'echo_maze_runtime')
+        THEN COALESCE(has_table_privilege('echo_maze_runtime',
+          to_regclass('public.financial_facts'), 'SELECT'), false)
+          AND COALESCE(has_table_privilege('echo_maze_runtime',
+            to_regclass('public.financial_facts'), 'INS' || 'ERT'), false)
+          AND COALESCE(has_table_privilege('echo_maze_runtime',
+            to_regclass('public.financial_facts'), 'UPD' || 'ATE'), false)
+          AND NOT COALESCE(has_table_privilege('echo_maze_runtime',
+            to_regclass('public.financial_facts'), 'DEL' || 'ETE'), true)
+          AND NOT COALESCE(has_table_privilege('echo_maze_runtime',
+            to_regclass('public.financial_facts'), 'TRUN' || 'CATE'), true)
+          AND NOT COALESCE(has_table_privilege('public',
+            to_regclass('public.financial_facts'), 'SELECT'), true)
+          AND NOT COALESCE(has_table_privilege('public',
+            to_regclass('public.financial_facts'), 'INS' || 'ERT'), true)
+          AND NOT COALESCE(has_table_privilege('public',
+            to_regclass('public.financial_facts'), 'UPD' || 'ATE'), true)
+          AND NOT COALESCE(has_table_privilege('public',
+            to_regclass('public.financial_facts'), 'DEL' || 'ETE'), true)
+          AND NOT COALESCE(has_table_privilege('public',
+            to_regclass('public.financial_facts'), 'TRUN' || 'CATE'), true)
+        ELSE false
+      END)
 ) AS ledger (migration, present)
 ORDER BY migration;
 

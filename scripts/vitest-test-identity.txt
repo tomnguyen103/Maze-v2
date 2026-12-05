@@ -701,6 +701,7 @@ tests/classroom-context.test.js > Classroom request context rejects crafted cont
 tests/classroom-context.test.js > Classroom request context rejects crafted context "org_bad space"
 tests/classroom-context.test.js > Classroom request context rejects crafted context "org_one"
 tests/classroom-context.test.js > Classroom request context rejects crafted context "org_x"
+tests/classroom-controller.test.js > Classroom workspace US-04.2 hides Stripe test mode copy and Buy buttons when billingAvailable is false
 tests/classroom-controller.test.js > Classroom workspace blocks Class Expedition launch and shows storage notice when saveQuestProgress fails (CodeRabbit #345)
 tests/classroom-controller.test.js > Classroom workspace blocks missing and non-Stripe checkoutUrl and re-enables Buy button (US-07.3)
 tests/classroom-controller.test.js > Classroom workspace caps capacity polling at 5 attempts, updates banner, and re-enables Buy button (US-07.2)
@@ -750,6 +751,7 @@ tests/classroom-provider.test.js > Clerk Classroom provider returns only a verif
 tests/classroom-rls.integration.test.js > Classroom PostgreSQL tenant boundary forces RLS and clears pooled tenant context after commit and rollback [skip]
 tests/classroom-rls.integration.test.js > Classroom PostgreSQL tenant boundary isolates Class Expeditions, seats, Licenses, and Grants under forced RLS [skip]
 tests/classroom-rls.integration.test.js > Classroom PostgreSQL tenant boundary refuses to erase the Membership versions of another Explorer [skip]
+tests/classroom-route.test.js > Classroom API US-04.2 returns billingAvailable on Class Expedition capacity
 tests/classroom-route.test.js > Classroom API bounds malformed input and redacts provider failures
 tests/classroom-route.test.js > Classroom API checks database Teacher authority before asking Clerk to invite
 tests/classroom-route.test.js > Classroom API creates in Clerk and waits for webhook synchronization
@@ -1595,10 +1597,10 @@ tests/launch-runbook.test.js > Launch runbook US-04.3 states that no agent runs 
 tests/launch-runbook.test.js > Launch runbook US-04.4 agrees with the Live cutover section on the pilot variables
 tests/launch-runbook.test.js > Launch runbook US-04.5 gives each plan provider an empty actual-cost cell and no invoice figure
 tests/launch-runbook.test.js > Launch runbook US-04.5 holds the children's privacy review with the FTC guidance
-tests/launch-runbook.test.js > Launch runbook US-04.6 checks the pilot refund through Run Access while enforcement is off
+tests/launch-runbook.test.js > Launch runbook US-04.6 checks the pilot refund across access, checkout, and admin while enforcement is off
 tests/launch-runbook.test.js > Launch runbook US-04.6 holds the three F3 owner records with evidence slots
 tests/launch-runbook.test.js > Launch runbook US-04.6 names every event the server forwards to PostHog
-tests/launch-runbook.test.js > Launch runbook US-04.6 names the live Stripe objects and variables before Billing Mode goes live
+tests/launch-runbook.test.js > Launch runbook US-04.6 stages live Stripe objects at Step 6, test classification at Step 7, and live env vars together at Step 8
 tests/learning-deck-catalog.test.js > Learning Deck catalog loading keeps child-visible options aligned with the lightweight Quest identities
 tests/learning-deck-catalog.test.js > Learning Deck catalog loading lists options without building Questions and builds only the requested Deck
 tests/learning-deck-selection.test.js > focused Learning Deck selection announces one Mixed Trail fallback once focused capacity is spent
@@ -1648,6 +1650,7 @@ tests/lifetime-config.test.js > Enforcement with Public Checkout US-02.2 ignores
 tests/lifetime-config.test.js > Enforcement with Public Checkout US-02.3 refuses live enforcement while Public Checkout is closed, with Pilot Accounts too
 tests/lifetime-config.test.js > Enforcement with Public Checkout US-02.4 returns the same decision for the same environment
 tests/lifetime-config.test.js > Enforcement with Public Checkout US-02.5 makes the long-running boot throw the checkout_closed refusal
+tests/lifetime-config.test.js > Enforcement with Public Checkout US-03.3 trims whitespace around ECHO_MAZE_BILLING_MODE in config and checkout gate
 tests/lifetime-config.test.js > Enforcement with Public Checkout US-07.3 wires the gate into the checkout route
 tests/lifetime-config.test.js > Pilot checkout gate US-01.1 opens live checkout to a Pilot Account while Public Checkout is closed
 tests/lifetime-config.test.js > Pilot checkout gate US-01.2 matches trimmed ids exactly and lets no empty entry match
@@ -1739,8 +1742,13 @@ tests/lifetime-route.test.js > Pilot checkout gate US-01.3 asks a signed-out cal
 tests/lifetime-route.test.js > Pilot checkout gate US-01.3 keeps Checkout closed when the caller passes no gate
 tests/lifetime-route.test.js > Pilot checkout gate US-01.4 answers 403 to each repeated closed request and uses no rate limit
 tests/lifetime-route.test.js > Pilot checkout gate US-01.5 keeps confirm and the webhook open while checkout is closed
+tests/lifetime-route.test.js > Pilot checkout gate US-03.3 answers 429 with Retry-After when /api/lifetime-confirm exceeds budget
 tests/lifetime-service.test.js > Lifetime Membership service US-03.1 ignores unpaid async checkout.session.completed without dead-lettering
+tests/lifetime-service.test.js > Lifetime Membership service US-03.1 recovers an open paid session against the purchase recorded priceId during rotation
+tests/lifetime-service.test.js > Lifetime Membership service US-03.1 verifies an open-session paid webhook against the purchase recorded priceId during rotation
 tests/lifetime-service.test.js > Lifetime Membership service US-03.2 activates Lifetime Membership on checkout.session.async_payment_succeeded
+tests/lifetime-service.test.js > Lifetime Membership service US-03.4 ignores a test charge.dispute.created event under live mode without a store call
+tests/lifetime-service.test.js > Lifetime Membership service US-03.4 ignores a test checkout.session.completed event under live mode without a store call
 tests/lifetime-service.test.js > Lifetime Membership service US-04.1 uses the same activation operation for a signed paid webhook
 tests/lifetime-service.test.js > Lifetime Membership service US-04.2 ignores a live charge.dispute.created event under test mode without a store call
 tests/lifetime-service.test.js > Lifetime Membership service US-04.2 ignores a live checkout.session.completed event under test mode without a store call
@@ -1765,6 +1773,8 @@ tests/lifetime-shell.test.js > Lifetime shell return and unlock flows US-03.1 an
 tests/lifetime-shell.test.js > Lifetime shell return and unlock flows US-03.1 announces unlock on direct checkout return when activeRunLocator is null
 tests/lifetime-shell.test.js > Lifetime shell return and unlock flows US-03.1 shows sign-in copy on signed-out return and Unlock retry while Not now enters Run
 tests/lifetime-shell.test.js > Lifetime shell return and unlock flows US-03.3 strips invalid session_id without calling confirmLifetimeCheckout
+tests/lifetime-shell.test.js > Lifetime shell return and unlock flows US-04.1 confirms cs_live_* Checkout sessions on direct return
+tests/lifetime-shell.test.js > Lifetime shell return and unlock flows US-04.1 shows support copy without invalid URL error when checkout returns membership_blocked
 tests/lifetime-state.test.js > lifetime entitlement transitions activates a newly paid purchase
 tests/lifetime-state.test.js > lifetime entitlement transitions does not lose a restrictive event created in the same second
 tests/lifetime-state.test.js > lifetime entitlement transitions ignores an older provider event
@@ -1797,6 +1807,10 @@ tests/lifetime-store.test.js > Lifetime Membership store US-01.4 leaves refunded
 tests/lifetime-store.test.js > Lifetime Membership store US-02.1 returns purchaseId on closeCheckout when a purchase row is known
 tests/lifetime-store.test.js > Lifetime Membership store US-02.2 keeps purchaseId on stale or ignored closeCheckout for a known row
 tests/lifetime-store.test.js > Lifetime Membership store US-02.3 omits purchaseId when closeCheckout finds no purchase row
+tests/lifetime-store.test.js > Lifetime Membership store US-03.1 keeps an open Checkout Session reservation even after price rotation
+tests/lifetime-store.test.js > Lifetime Membership store US-03.1 retires an unattached pending purchase when stripe_price_id changes and inserts a fresh row
+tests/lifetime-store.test.js > Lifetime Membership store US-03.2 records a Financial Fact when a paid webhook lands after account erasure
+tests/lifetime-store.test.js > Lifetime Membership store US-03.2 refreshes lifetime_activated_at on test -> live upgrade in activatePurchase and writeEntitlement
 tests/lifetime-store.test.js > Lifetime Membership store US-05.1 writes the configured mode on a new purchase
 tests/lifetime-store.test.js > Lifetime Membership store US-05.2 records the configured mode on each webhook event
 tests/lifetime-store.test.js > Lifetime Membership store US-06.1 grants membership from a live projection under live
@@ -1824,11 +1838,13 @@ tests/lifetime-store.test.js > Lifetime Membership store releases a closed unpai
 tests/lifetime-store.test.js > Lifetime Membership store reserves one pending purchase under the player row lock
 tests/lifetime-store.test.js > Lifetime Membership store returns an active member without creating another purchase
 tests/lifetime-view.test.js > Lifetime Membership dialog US-03.1 shows the sign-in message for LifetimeAuthRequiredError on Unlock retry
-tests/lifetime-view.test.js > Lifetime Membership dialog US-03.3 shows the server message for a 401 Checkout answer
-tests/lifetime-view.test.js > Lifetime Membership dialog US-03.3 shows the server message for a 403 Checkout answer
+tests/lifetime-view.test.js > Lifetime Membership dialog US-03.3 / US-04.1 shows the server message for a 401 Checkout answer
+tests/lifetime-view.test.js > Lifetime Membership dialog US-03.3 / US-04.1 shows the server message for a 403 Checkout answer
+tests/lifetime-view.test.js > Lifetime Membership dialog US-03.3 / US-04.1 shows the server message for a 429 Checkout answer
 tests/lifetime-view.test.js > Lifetime Membership dialog US-03.5 keeps the generic message for a 403 without a server message
 tests/lifetime-view.test.js > Lifetime Membership dialog US-03.5 keeps the generic message for a network failure
 tests/lifetime-view.test.js > Lifetime Membership dialog US-03.5 keeps the generic message for a server error
+tests/lifetime-view.test.js > Lifetime Membership dialog US-04.1 re-enables Unlock and shows support message for LifetimeCheckoutBlockedError
 tests/lifetime-view.test.js > Lifetime Membership dialog ignores Not now and Escape while the Unlock answer is pending
 tests/lifetime-view.test.js > Lifetime Membership dialog locks the purchase action while Checkout opens and recovers on error
 tests/lifetime-view.test.js > Lifetime Membership dialog requires a clear confirmation before the last free Run starts
@@ -1848,6 +1864,8 @@ tests/map-marks-legend.test.js > Map marks legend B-12 and B-48 list the Danger 
 tests/map-marks-legend.test.js > Map marks legend B-12 lists one item per Warden Mode, each with its own mark
 tests/map-marks-legend.test.js > Map marks legend gives each swatch a rule in the shared styles
 tests/map-marks-legend.test.js > Map marks legend lists the terrain marks and hides the generation 2 telegraph and Remembered entries by default
+tests/migration-ledger.test.js > Migration ledger check US-01.1 rejects excess financial_facts privileges for runtime and public in 0040
+tests/migration-ledger.test.js > Migration ledger check US-01.1 verifies financial_facts SELECT, INSERT, UPDATE privileges for echo_maze_runtime in 0040
 tests/migration-ledger.test.js > Migration ledger check US-05.1 holds one row per migration from 0018 in file order
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks 0018_verified_daily_entries.sql by names its migration file creates
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks 0019_score_entry_ruleset_partitions.sql by names its migration file creates
@@ -1871,6 +1889,7 @@ tests/migration-ledger.test.js > Migration ledger check US-05.2 checks 0036_eras
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks 0037_windways_v2_score_partition.sql by names its migration file creates
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks 0038_generation_2_score_and_daily.sql by names its migration file creates
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks 0039_class_expedition_license_transitions.sql by names its migration file creates
+tests/migration-ledger.test.js > Migration ledger check US-05.2 checks 0040_financial_facts_runtime_grants.sql by names its migration file creates
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks the last step of 0018_verified_daily_entries.sql
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks the last step of 0019_score_entry_ruleset_partitions.sql
 tests/migration-ledger.test.js > Migration ledger check US-05.2 checks the last step of 0020_learning_deck_quest_identity.sql
@@ -1945,6 +1964,8 @@ tests/migration.test.js > Windways v2 shared-score partition migration (ADR 0053
 tests/migrations.test.js > Financial facts migration US-01.1 binds each fact to the spec amount, currency and status
 tests/migrations.test.js > Financial facts migration US-01.1 creates the fact table idempotently with a bounded lock timeout
 tests/migrations.test.js > Financial facts migration US-04.2 holds no account, contact, Checkout Session or name column
+tests/migrations.test.js > Financial facts runtime grants migration (0040) US-01.1 revokes PUBLIC and grants SELECT, INSERT, UPDATE on financial_facts to echo_maze_runtime
+tests/migrations.test.js > Financial facts runtime grants migration (0040) US-01.2 wraps grants in a transaction with a 3s local lock_timeout and rollback note
 tests/moved-lines.test.js > moved-line check US-03.2 counts a dropped `--i;` and an added `++n;` inside a hunk
 tests/moved-lines.test.js > moved-line check US-03.2 counts a repeated line as many times as it appears
 tests/moved-lines.test.js > moved-line check US-03.2 fails a diff that drops one line and names it
@@ -2176,6 +2197,7 @@ tests/offline-worker-client.test.js > Offline Continuity worker client reports a
 tests/operations-contract.test.js > environment documentation contract documents every variable the server and client read
 tests/operations-contract.test.js > environment documentation contract names the platform-injected variables without inviting an override
 tests/operations-contract.test.js > environment documentation contract ships every optional hardening knob unset, so defaults stay the safe ones
+tests/operations-contract.test.js > release operations contract US-05.1 documents dead-letter requeue tooling and migration 0040
 tests/operations-contract.test.js > release operations contract deletes application identity transactionally without erasing provider records
 tests/operations-contract.test.js > release operations contract documents every required recovery and rollback drill
 tests/operations-contract.test.js > release operations contract keeps production enforcement and live billing disabled by default
@@ -2611,9 +2633,9 @@ tests/question-service.test.js > question bank in Postgres US-13.5 falls back to
 tests/question-service.test.js > question bank in Postgres US-13.5 falls back to the bundled deck when the database is unreachable
 tests/quiet-expedition.test.js > Quiet Expedition presentation preset combines the three calm presentation choices and preserves the rest
 tests/quiet-expedition.test.js > Quiet Expedition presentation preset identifies Quiet Expedition only when every component is enabled
+tests/rate-limit-routes.test.js > rate limiting on Lifetime Checkout creation US-03.3 meters confirmation against lifetime.confirm and answers 429 past the budget
 tests/rate-limit-routes.test.js > rate limiting on Lifetime Checkout creation answers 429 without creating a Stripe session
 tests/rate-limit-routes.test.js > rate limiting on Lifetime Checkout creation meters checkout creation against the checkout budget
-tests/rate-limit-routes.test.js > rate limiting on Lifetime Checkout creation never meters confirmation, so a paid Explorer is never locked out
 tests/rate-limit-routes.test.js > rate limiting on Question fetch answers 429 with Retry-After without calling the question provider
 tests/rate-limit-routes.test.js > rate limiting on Question fetch composes optional Clerk identity and the durable limiter in the serverless API
 tests/rate-limit-routes.test.js > rate limiting on Question fetch keeps the in-process provider throttle as an independent first line
@@ -2719,6 +2741,26 @@ tests/request-log.test.js > request id keeps a valid inbound x-request-id
 tests/request-log.test.js > request id replaces an invalid inbound id instead of trusting it
 tests/request-log.test.js > request logging middleware echoes the request id and logs one line with route, status, duration
 tests/request-log.test.js > request logging middleware logs exactly one line per request even if finish fires twice
+tests/requeue-dead-webhooks.test.js > parseRequeueArgs US-02.3 accepts --all-dead with --provider, --limit, and --apply
+tests/requeue-dead-webhooks.test.js > parseRequeueArgs US-02.3 accepts --event-id in dry-run mode by default
+tests/requeue-dead-webhooks.test.js > parseRequeueArgs US-02.3 accepts clerk as --provider
+tests/requeue-dead-webhooks.test.js > parseRequeueArgs US-02.3 rejects --limit above 1000
+tests/requeue-dead-webhooks.test.js > parseRequeueArgs US-02.3 rejects --limit below 1
+tests/requeue-dead-webhooks.test.js > parseRequeueArgs US-02.3 rejects both --event-id and --all-dead
+tests/requeue-dead-webhooks.test.js > parseRequeueArgs US-02.3 rejects empty args
+tests/requeue-dead-webhooks.test.js > parseRequeueArgs US-02.3 rejects flag as --event-id value
+tests/requeue-dead-webhooks.test.js > parseRequeueArgs US-02.3 rejects invalid --provider
+tests/requeue-dead-webhooks.test.js > parseRequeueArgs US-02.3 rejects missing --event-id value
+tests/requeue-dead-webhooks.test.js > parseRequeueArgs US-02.3 rejects missing --provider value
+tests/requeue-dead-webhooks.test.js > parseRequeueArgs US-02.3 rejects non-integer --limit
+tests/requeue-dead-webhooks.test.js > parseRequeueArgs US-02.3 rejects positional arg
+tests/requeue-dead-webhooks.test.js > parseRequeueArgs US-02.3 rejects unknown flag
+tests/requeue-dead-webhooks.test.js > requeue-dead-webhooks CLI exit codes US-02.3 exits 2 on unknown flags
+tests/requeue-dead-webhooks.test.js > requeue-dead-webhooks CLI exit codes US-02.3 exits 2 when DATABASE_URL is missing
+tests/requeue-dead-webhooks.test.js > requeueDeadWebhooks US-02.3 defaults to dry-run using selectRequeueCandidates without mutating
+tests/requeue-dead-webhooks.test.js > requeueDeadWebhooks US-02.3 exits 0 when --all-dead finds no dead rows
+tests/requeue-dead-webhooks.test.js > requeueDeadWebhooks US-02.3 exits 1 when --event-id matches no eligible row
+tests/requeue-dead-webhooks.test.js > requeueDeadWebhooks US-02.3 resets dead rows when --all-dead --apply runs
 tests/restriction-guards.test.js > 'generation 1' R-19 start Vitality clamp (B-125) starts a Run with Vitality 0 at 1
 tests/restriction-guards.test.js > 'generation 1' R-19 start Vitality clamp (B-125) starts a Run with Vitality 1 at 1
 tests/restriction-guards.test.js > 'generation 1' R-19 start Vitality clamp (B-125) starts a Run with Vitality 10 at 9
@@ -2887,6 +2929,8 @@ tests/script-database-guard.test.js > operational script database guards scripts
 tests/script-database-guard.test.js > operational script database guards scripts/prune-constellation.mjs exits 2 on a malformed DATABASE_URL
 tests/script-database-guard.test.js > operational script database guards scripts/prune-rate-limits.mjs bounds connection and query time
 tests/script-database-guard.test.js > operational script database guards scripts/prune-rate-limits.mjs exits 2 on a malformed DATABASE_URL
+tests/script-database-guard.test.js > operational script database guards scripts/requeue-dead-webhooks.mjs bounds connection and query time
+tests/script-database-guard.test.js > operational script database guards scripts/requeue-dead-webhooks.mjs exits 2 on a malformed DATABASE_URL
 tests/script-database-guard.test.js > operational script database guards scripts/verify-audit-chain.mjs bounds connection and query time
 tests/script-database-guard.test.js > operational script database guards scripts/verify-audit-chain.mjs exits 2 on a malformed DATABASE_URL
 tests/secret-scanning.test.js > secret scanning allowlists by file, rule, and shape rather than wholesale
@@ -3047,9 +3091,15 @@ tests/storage.test.js > run record storage scrubs account-context Replay details
 tests/storage.test.js > run record storage seeds savedOrder above legacy un-stamped records so new Quests and defeats survive (Round 2)
 tests/storage.test.js > run record storage stamps guest Replays and hides them from signed-in Explorers (B-76)
 tests/storage.test.js > run record storage survives a throwing global localStorage getter across all storage helpers (B-15)
+tests/stripe-client.test.js > STRIPE_CLIENT_OPTIONS US-02.1 pins the installed Stripe API version and bounds timeout and retries
+tests/stripe-client.test.js > createLazyStripe US-02.1 builds the Stripe client lazily with STRIPE_CLIENT_OPTIONS and caches it
+tests/stripe-client.test.js > createLazyStripe US-02.1 clears the cached wrapper promise when Stripe construction throws
+tests/stripe-client.test.js > createLazyStripe US-02.1 clears the cached wrapper promise when the import rejects so a retry succeeds
 tests/stripe-lifetime.test.js > Stripe lifetime adapter US-02.2 reports the cumulative refunded cents of a partial refund
 tests/stripe-lifetime.test.js > Stripe lifetime adapter US-03.1 verifies a live-mode PaymentIntent when the mode is live
 tests/stripe-lifetime.test.js > Stripe lifetime adapter US-03.2 rejects a PaymentIntent whose livemode disagrees with the test mode
+tests/stripe-lifetime.test.js > Stripe lifetime adapter US-03.4 rejects a PaymentIntent with livemode: false under live mode
+tests/stripe-lifetime.test.js > Stripe lifetime adapter US-03.4 rejects retrieveCheckoutLink when session livemode disagrees with mode
 tests/stripe-lifetime.test.js > Stripe lifetime adapter US-07.4 issues one full refund per purchase with a mode-scoped idempotency key
 tests/stripe-lifetime.test.js > Stripe lifetime adapter US-07.4 keys live Checkout and refund by the live mode
 tests/stripe-lifetime.test.js > Stripe lifetime adapter creates only the fixed one-time Checkout contract with a mode-scoped idempotency key
@@ -3253,6 +3303,8 @@ tests/user-deletion-store.test.js > Clerk user deletion store deletes every Cler
 tests/user-deletion-store.test.js > Clerk user deletion store destroys the pooled client when rollback fails
 tests/user-deletion-store.test.js > Clerk user deletion store rolls back when any application-owned record survives verification
 tests/user-deletion-store.test.js > Clerk user deletion store verifies the Constellation contribution receipt is gone too
+tests/vercel-functions.test.js > Vercel function budget US-02.2 disables bodyParser on api/stripe-webhook.js and sets maxDuration: 60 on payment/webhook/admin functions
+tests/vercel-functions.test.js > Vercel function budget US-02.2 rejects raw-body POST to api/stripe-webhook.js with 400 when stripe-signature is missing or invalid
 tests/vercel-functions.test.js > Vercel function budget US-09.1 restores the public visit path before server routing
 tests/vercel-functions.test.js > Vercel function budget keeps every API route within the Hobby deployment limit
 tests/vercel-functions.test.js > Vercel function budget normalizes every admin path, including a bare /api/admin
@@ -3353,6 +3405,11 @@ tests/webhook-inbox.test.js > createWebhookInbox retries a failure and marks it 
 tests/webhook-inbox.test.js > createWebhookInbox retries oldest first so an out-of-order delivery still settles
 tests/webhook-inbox.test.js > createWebhookInbox stops retrying at the attempt cap and marks the row dead
 tests/webhook-inbox.test.js > createWebhookInbox stores then processes a first delivery
+tests/webhook-inbox.test.js > createWebhookInboxStore US-02.3 never alters processed, pending, or null-payload rows during requeue
+tests/webhook-inbox.test.js > createWebhookInboxStore US-02.3 rechecks eligibility and locks CTE rows with SKIP LOCKED in requeue
+tests/webhook-inbox.test.js > createWebhookInboxStore US-02.3 requeues eligible dead or failed rows to failed with attempts=0 and last_error=NULL
+tests/webhook-inbox.test.js > createWebhookInboxStore US-02.3 selects dead non-null-payload candidates when eventId is omitted
+tests/webhook-inbox.test.js > createWebhookInboxStore US-02.3 selects dead or failed non-null-payload candidates when eventId is given
 tests/webhook-inbox.test.js > createWebhookInboxStore inserts with ON CONFLICT DO NOTHING so replay cannot double-write
 tests/webhook-inbox.test.js > createWebhookInboxStore promotes a failure to dead at the attempt cap, in one statement
 tests/webhook-inbox.test.js > createWebhookInboxStore selects retryable rows oldest first, below the attempt cap

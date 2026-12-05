@@ -302,7 +302,7 @@ describe("Lifetime Membership service", () => {
         eventType: "checkout.session.completed"
       }
     );
-    expect(deps.store.findPurchaseBySession).not.toHaveBeenCalled();
+    expect(deps.store.findPurchaseBySession).toHaveBeenCalledWith(SESSION_ID);
   });
 
   it("rejects a paid webhook when Session and PaymentIntent owners diverge", async () => {
@@ -600,5 +600,104 @@ describe("Lifetime Membership service", () => {
         eventType: "checkout.session.async_payment_succeeded"
       }
     );
+  });
+
+  it("US-03.1 verifies an open-session paid webhook against the purchase recorded priceId during rotation", async () => {
+    const deps = dependencies({
+      config: { priceId: "price_echo_new" }
+    });
+    deps.store.findPurchaseBySession.mockResolvedValue({
+      playerId: USER_ID,
+      priceId: "price_echo_old",
+      purchaseId: PURCHASE_ID,
+      sessionId: SESSION_ID,
+      status: "open"
+    });
+    deps.provider.constructWebhookEvent.mockReturnValue({
+      id: "evt_rotated",
+      type: "checkout.session.completed",
+      created: 110,
+      livemode: false,
+      data: { object: { id: SESSION_ID } }
+    });
+    deps.provider.retrieveCheckout.mockResolvedValue(
+      paidCheckout({ priceId: "price_echo_old" })
+    );
+    const service = createLifetimeService(deps);
+
+    await expect(
+      service.processWebhook(Buffer.from("{}"), "t=1,v1=signed")
+    ).resolves.toEqual({ outcome: "processed" });
+    expect(deps.store.findPurchaseBySession).toHaveBeenCalledWith(SESSION_ID);
+    expect(deps.store.activatePurchase).toHaveBeenCalledWith(
+      { ...paidCheckout({ priceId: "price_echo_old" }), paymentState: "paid", refundedCents: 0 },
+      {
+        eventCreated: 110,
+        eventId: "evt_rotated",
+        eventType: "checkout.session.completed"
+      }
+    );
+  });
+
+  it("US-03.1 recovers an open paid session against the purchase recorded priceId during rotation", async () => {
+    const deps = dependencies({
+      config: { priceId: "price_echo_new" }
+    });
+    deps.store.reservePurchase.mockResolvedValue({
+      purchaseId: PURCHASE_ID,
+      sessionId: SESSION_ID,
+      state: "open"
+    });
+    deps.store.findPurchaseBySession.mockResolvedValue({
+      playerId: USER_ID,
+      priceId: "price_echo_old",
+      purchaseId: PURCHASE_ID,
+      sessionId: SESSION_ID,
+      status: "open"
+    });
+    deps.provider.retrieveCheckoutLink.mockRejectedValue(
+      new LifetimeVerificationError("Checkout already paid.")
+    );
+    deps.provider.retrieveCheckout.mockResolvedValue(
+      paidCheckout({ priceId: "price_echo_old" })
+    );
+    const service = createLifetimeService(deps);
+
+    await expect(service.createCheckout(USER_ID)).resolves.toEqual({
+      checkoutUrl: null,
+      purchaseId: PURCHASE_ID,
+      state: "lifetime_active"
+    });
+    expect(deps.store.findPurchaseBySession).toHaveBeenCalledWith(SESSION_ID);
+    expect(deps.store.activatePurchase).toHaveBeenCalledWith(
+      { ...paidCheckout({ priceId: "price_echo_old" }), refundedCents: 0 },
+      null
+    );
+  });
+
+  it.each([
+    ["checkout.session.completed", { id: "cs_test_echo" }],
+    ["charge.dispute.created", { payment_intent: "pi_test_echo" }]
+  ])("US-03.4 ignores a test %s event under live mode without a store call", async (type, object) => {
+    const deps = dependencies({ mode: "live" });
+    deps.provider.constructWebhookEvent.mockReturnValue({
+      id: "evt_test_in_live",
+      type,
+      created: 100,
+      livemode: false,
+      data: { object }
+    });
+    const service = createLifetimeService(deps);
+
+    await expect(
+      service.processWebhook(Buffer.from("{}"), "t=1,v1=signed")
+    ).resolves.toEqual({ outcome: "ignored", reason: "mode_mismatch" });
+    expect(deps.provider.retrieveCheckout).not.toHaveBeenCalled();
+    expect(deps.store.activatePurchase).not.toHaveBeenCalled();
+    expect(deps.store.transitionEntitlement).not.toHaveBeenCalled();
+    expect(deps.store.closeCheckout).not.toHaveBeenCalled();
+    expect(deps.recordEvent).toHaveBeenCalledWith("lifetime_webhook", {
+      outcome: "ignored"
+    });
   });
 });

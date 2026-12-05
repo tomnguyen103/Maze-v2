@@ -34,7 +34,7 @@ secret into source, logs, issues, screenshots, or chat.
 
 ## Release proof
 
-- Apply migrations `0001` through `0005` in filename order.
+- Apply migrations `0001` through `0040` in filename order.
 - Run `npm run check:full`.
 - Confirm incomplete Stripe configuration publishes
   `{"enforcementEnabled":false}`.
@@ -75,19 +75,22 @@ Classify the case before taking action:
 
 ## Receipt recovery
 
-1. Confirm the player is signed into the same Clerk account used at Checkout.
+1. Confirm the player signs into the same Clerk account used at Checkout.
 2. Ask them to reopen `/play`. The saved pending Run remains on the device.
-3. If the return page says confirmation is taking longer, inspect the Stripe
-   test Checkout Session and webhook delivery. Re-deliver the signed event;
-   never edit entitlement based on a screenshot or success URL.
+3. If the return page shows confirmation takes longer, inspect the Stripe
+   Checkout Session and webhook delivery. Never edit entitlement from a
+   screenshot or success URL.
 4. Match internal `purchase_id` and `clerk_user_id` metadata to the database.
    Do not put username, email, Question text, or child-entered content in
    Stripe metadata.
-5. Re-deliver the signed test event if needed. Direct confirmation and webhook
-   fulfillment must converge on the same entitlement without a manual database
-   edit.
-6. Confirm the account reads `state=member` through `/api/access` before
-   closing the case. Do not expose the Clerk identity or provider identifiers
+5. Run `npm run webhooks:dead` to inspect dead inbox rows. Stripe
+   re-delivery does not reprocess an already-recorded `webhook_inbox` row;
+   requeue an existing row with `npm run webhooks:requeue -- --event-id <id> --apply` and
+   run `POST /api/internal/webhook-retry` with `CRON_SECRET`. If no matching
+   row exists in `webhook_inbox` (for example, a transient failure before the
+   insert committed), redeliver the signed event from Stripe.
+6. Confirm the account reads `state=member` through `/api/access` before you
+   close the case. Do not expose the Clerk identity or provider identifiers
    in the support record.
 
 ## Refund and dispute handling
@@ -107,8 +110,10 @@ new Run while an active Run may finish.
    Price. Never infer a refund or dispute from browser state or a screenshot.
 2. Let `refund.created`, `refund.updated`, or
    `charge.dispute.created` normalize through the webhook adapter.
-3. Confirm the event is idempotently recorded and that `/api/access` reports
-   `membership-blocked` before the next new Run.
+3. Confirm the event is idempotently recorded, that `/api/access` no longer
+   reports `member` (it reports `free` while free Runs remain, or
+   `membership-blocked` at zero free Runs), and that `/api/lifetime-checkout`
+   returns `membership_blocked` before the next new Run.
 4. Do not interrupt a Run that already received a Run Grant.
 5. For restored funds after a **dispute**, accept only a newer
    `charge.dispute.funds_reinstated` or winning
@@ -117,13 +122,13 @@ new Run while an active Run may finish.
    `transitionLifetimeState`: no later provider event restores membership from
    it. Checkout creation now refuses from that state rather than taking a
    second payment that would change nothing — `/api/lifetime-checkout` answers
-   `membership-blocked`, and the account stays exactly as it is.
+   `membership_blocked`, and the account stays exactly as it is.
 
    Do not tell a parent to buy again. There is no supported self-service
    recovery from `refunded`; restoring one is a deliberate operator action on
    the account, and the policy for when that is appropriate needs
    product/legal approval before production billing.
-6. Do not promise a refund timeline or outcome. Player-facing policy language
+7. Do not promise a refund timeline or outcome. Player-facing policy language
    requires product/legal approval before production billing.
 
 ## Account deletion
@@ -283,29 +288,36 @@ member shows no membership, because an Unclassified Purchase grants nothing.
 
 Apply migrations 0032 through 0035 before the release that writes Financial
 Facts and Funnel Counts. Apply migration 0036 before the release that erases
-accounts through the definer function. `docs/SETUP.md` gives the order and
-the reason.
+accounts through the definer function. Apply
+`db/migrations/0040_financial_facts_runtime_grants.sql` under
+`DATABASE_ADMIN_URL` before live cutover so `echo_maze_runtime` holds
+`SELECT`, `INSERT`, and `UPDATE` privileges on `financial_facts`.
+`docs/SETUP.md` gives the order and the reason.
 
 1. **Create the live Stripe objects.** Owner action.
    Create one live Product named `Echo Maze Lifetime Membership`. Add one live
-   one-time Price for exactly `$5.99 USD`. Subscribe the live webhook endpoint to the
-   events listed under Stripe test setup. At step 6 the Price id becomes
-   `STRIPE_PRICE_ID` and the signing secret of that endpoint becomes
-   `STRIPE_WEBHOOK_SECRET`. Store the live values only in the production environment.
+   one-time Price for exactly `$5.99 USD`. Do not enable Stripe Tax (exclusive),
+   Adaptive Pricing, coupons, or delayed payment methods. Subscribe the live
+   webhook endpoint only to the events listed under Stripe test setup; omit
+   non-Lifetime events. Store the live `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`,
+   and `STRIPE_WEBHOOK_SECRET` values in your password manager until step 6.
 
 2. **Apply migration 0031.** Owner action.
    Apply `db/migrations/0031_billing_mode.sql` to the production database. Do not
    wrap the file in one transaction. If an index build fails, drop the invalid index
-   with `DROP INDEX CONCURRENTLY IF EXISTS`, then run the file again.
+   with `DROP INDEX CONCURRENTLY IF EXISTS`, then run the file again. Also apply
+   `db/migrations/0040_financial_facts_runtime_grants.sql` under
+   `DATABASE_ADMIN_URL`.
 
 3. **Dry-run the classification.** Owner action.
-   Set `STRIPE_SECRET_KEY` to the test secret key for this run. Purchases stored
-   before the cutover are test-mode objects, and a live key cannot read them. Run
-   `npm run classify:lifetime-purchases`. The dry-run writes nothing. Exit code 0
-   means every row verified. Exit code 1 means a row needs review. Exit code 2 means
-   the script could not run. The script checks the Checkout Session and the
-   PaymentIntent of each row, and the two must name each other. A row with no
-   Stripe object and no payment is skipped, and it does not block readiness.
+   Set `DATABASE_URL` and the test `STRIPE_SECRET_KEY` for this run. Purchases
+   stored before the cutover are test-mode objects, and a live key cannot read
+   them. Run `npm run classify:lifetime-purchases`. The dry-run writes nothing.
+   Exit code 0 means every row verified. Exit code 1 means a row needs review.
+   Exit code 2 means the script could not run. The script checks the Checkout
+   Session and the PaymentIntent of each row, and the two must name each other.
+   A row with no Stripe object and no payment is skipped, and it does not block
+   readiness.
 
 4. **Review the dry-run output.** Owner review.
    Confirm that every row reports a mode. Resolve each reported row in Stripe or in
@@ -325,10 +337,11 @@ the reason.
 
 6. **Set Billing Mode to live.** Owner action.
    Set `ECHO_MAZE_BILLING_MODE` to `live` in the production environment. Set the live
-   values for `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, and `STRIPE_WEBHOOK_SECRET`
-   there too. Keep `RUN_ACCESS_ENFORCEMENT_ENABLED` false until the approvals above
-   exist. Set `LIFETIME_PILOT_ACCOUNT_IDS` to the Clerk user id of each Pilot
-   Account, separated by commas, spaces or new lines. Keep
+   values for `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, and `STRIPE_WEBHOOK_SECRET`,
+   plus `ECHO_MAZE_APP_ORIGIN`, `CRON_SECRET`, and `TRUST_PROXY_HEADERS=true`
+   together in that deploy. Keep `RUN_ACCESS_ENFORCEMENT_ENABLED` false until the
+   approvals above exist. Set `LIFETIME_PILOT_ACCOUNT_IDS` to the Clerk user id of
+   each Pilot Account, separated by commas, spaces or new lines. Keep
    `LIFETIME_PUBLIC_CHECKOUT_ENABLED` false, so only a Pilot Account
    can open a live Checkout. Redeploy. Live needs a production deployment and an
    HTTPS origin.
@@ -341,10 +354,12 @@ the reason.
 8. **Make and refund one purchase.** Owner action.
    Sign in with a Pilot Account and open `/play?membership=open`. Make one live
    purchase with a card you own. This charges real money, so it needs
-   the approval listed under External production approvals. Request `/api/access`
-   and expect `state` `member`. Refund the purchase in Stripe. Request
-   `/api/access` again and expect `state` `membership-blocked`. Enforcement is still off, so
-   `enforcementEnabled` is false and the next Run still starts. The Run block shows
+   the approval listed under External production approvals. Request
+   `GET /api/access` and expect `state` `member`. Refund the purchase in Stripe.
+   Request `GET /api/access` again and confirm `state` no longer returns `member`.
+   Request `POST /api/lifetime-checkout` and expect `membership_blocked`. Check
+   `/api/admin/memberships/<pilot-user-id>` and confirm `refunded`. Enforcement is still off, so
+   `enforcementEnabled` is false and free Runs still start. The Run block shows
    only after step 9.
 
 9. **Open Public Checkout.** Owner action.

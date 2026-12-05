@@ -82,6 +82,9 @@ export function createStripeLifetimeProvider(configuration) {
     /** @param {string} sessionId */
     async retrieveCheckoutLink(sessionId) {
       const session = await (await getStripe()).checkout.sessions.retrieve(sessionId, {});
+      if (Boolean(session.livemode) !== (mode === "live")) {
+        throw new LifetimeVerificationError("mode_mismatch");
+      }
       const checkoutUrl = String(session.url ?? "");
       if (
         session.status !== "open" ||

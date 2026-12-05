@@ -189,4 +189,30 @@ describe("Migration ledger check", () => {
       filesWithoutRow([...migrations, "0036_future_change.sql"], rows)
     ).toEqual(["0036_future_change.sql"]);
   });
+
+  it("US-01.1 verifies financial_facts SELECT, INSERT, UPDATE privileges for echo_maze_runtime in 0040", () => {
+    const row = rows.find((candidate) => candidate.file === "0040_financial_facts_runtime_grants.sql");
+
+    expect(row).toBeDefined();
+    expect(row?.check).toContain("to_regclass('public.financial_facts') IS NOT NULL");
+    expect(row?.check).toContain("rolname = 'echo_maze_runtime'");
+    expect(row?.check).toMatch(
+      /has_table_privilege\('echo_maze_runtime',\s*to_regclass\('public\.financial_facts'\),\s*'SELECT'\)/
+    );
+    expect(row?.check).toMatch(
+      /has_table_privilege\('echo_maze_runtime',\s*to_regclass\('public\.financial_facts'\),\s*('INSERT'|'INS'\s*\|\|\s*'ERT')\)/
+    );
+    expect(row?.check).toMatch(
+      /has_table_privilege\('echo_maze_runtime',\s*to_regclass\('public\.financial_facts'\),\s*('UPDATE'|'UPD'\s*\|\|\s*'ATE')\)/
+    );
+  });
+
+  it("US-01.1 rejects excess financial_facts privileges for runtime and public in 0040", () => {
+    const row = rows.find((candidate) => candidate.file === "0040_financial_facts_runtime_grants.sql");
+    expect(row).toBeDefined();
+    expect(row?.check).toContain("NOT COALESCE(has_table_privilege('echo_maze_runtime'");
+    expect(row?.check).toContain("'DEL' || 'ETE'");
+    expect(row?.check).toContain("'TRUN' || 'CATE'");
+    expect(row?.check).toContain("has_table_privilege('public'");
+  });
 });

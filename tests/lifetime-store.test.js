@@ -1353,4 +1353,161 @@ describe("Lifetime Membership store", () => {
       })
     ).resolves.toEqual({ outcome: "unlinked" });
   });
+
+  it("US-03.1 retires an unattached pending purchase when stripe_price_id changes and inserts a fresh row", async () => {
+    const { client, pool } = transactionalPool([
+      [],
+      [],
+      [{
+        checkout_session_id: null,
+        id: "purchase_stale",
+        status: "pending",
+        stripe_price_id: "price_old"
+      }],
+      [{ active_purchase_id: null, membership_mode: null, membership_state: "none" }],
+      [],
+      [{ checkout_session_id: null, id: "purchase_fresh", status: "pending" }],
+      []
+    ]);
+    const store = createLifetimeStore(pool, { mode: "live" });
+
+    await expect(
+      store.reservePurchase("user_explorer", "purchase_fresh", "price_new")
+    ).resolves.toEqual({
+      purchaseId: "purchase_fresh",
+      sessionId: null,
+      state: "reserved"
+    });
+    expect(String(client.query.mock.calls[2][0])).toContain("stripe_price_id");
+    const retireCall = client.query.mock.calls[4];
+    expect(String(retireCall[0]).replace(/\s+/g, " ")).toContain("UPDATE lifetime_purchases SET status = 'failed'");
+    expect(retireCall[1]).toEqual(["purchase_stale"]);
+    const insertCall = client.query.mock.calls[5];
+    expect(String(insertCall[0])).toContain("INSERT INTO lifetime_purchases");
+    expect(insertCall[1]).toEqual(["purchase_fresh", "user_explorer", "price_new", "live"]);
+  });
+
+  it("US-03.1 keeps an open Checkout Session reservation even after price rotation", async () => {
+    const { client, pool } = transactionalPool([
+      [],
+      [],
+      [{
+        checkout_session_id: "cs_live_open",
+        id: "purchase_open",
+        status: "open",
+        stripe_price_id: "price_old"
+      }],
+      [{ active_purchase_id: null, membership_mode: null, membership_state: "none" }],
+      []
+    ]);
+    const store = createLifetimeStore(pool, { mode: "live" });
+
+    await expect(
+      store.reservePurchase("user_explorer", "purchase_fresh", "price_new")
+    ).resolves.toEqual({
+      purchaseId: "purchase_open",
+      sessionId: "cs_live_open",
+      state: "open"
+    });
+    expect(
+      client.query.mock.calls.some(([sql]) => String(sql).includes("UPDATE lifetime_purchases"))
+    ).toBe(false);
+    expect(
+      client.query.mock.calls.some(([sql]) => String(sql).includes("INSERT INTO lifetime_purchases"))
+    ).toBe(false);
+  });
+
+  it("US-03.2 records a Financial Fact when a paid webhook lands after account erasure", async () => {
+    const { client, pool } = paidPool([
+      [],
+      [{ event_id: "evt_erased_paid" }],
+      [],
+      [{ "?column?": 1 }]
+    ]);
+    const store = createLifetimeStore(pool, { mode: "live" });
+
+    await expect(
+      store.activatePurchase(paidCheckout("pi_live_erased"), PAID_EVENT)
+    ).resolves.toEqual({ outcome: "unlinked" });
+
+    const statements = client.query.mock.calls.map(([sql]) => String(sql));
+    const factIdx = statements.findIndex((sql) => sql.includes("INSERT INTO financial_facts"));
+    const finishIdx = statements.findIndex((sql) => sql.includes("UPDATE stripe_webhook_events"));
+    expect(factIdx).toBeGreaterThan(-1);
+    expect(factIdx).toBeLessThan(finishIdx);
+    expect(factWrites(client)[0][1]).toEqual([
+      "pi_live_erased",
+      "live",
+      599,
+      "usd",
+      "paid",
+      0,
+      100
+    ]);
+  });
+
+  it("US-03.2 refreshes lifetime_activated_at on test -> live upgrade in activatePurchase and writeEntitlement", async () => {
+    const { client, pool } = transactionalPool([
+      [],
+      [{ event_id: "evt_live_upgrade" }],
+      [{ id: "purchase_123", player_id: "user_explorer", provider_event_created: 0 }],
+      [{
+        lifetime_state_event_created: 900,
+        membership_mode: "test",
+        membership_state: "active"
+      }],
+      [],
+      [],
+      [],
+      []
+    ]);
+    const store = createLifetimeStore(pool, { mode: "live" });
+
+    await store.activatePurchase({
+      ownerId: "user_explorer",
+      paymentIntentId: "pi_live",
+      paymentState: "paid",
+      priceId: "price_live",
+      purchaseId: "purchase_123",
+      sessionId: "cs_live_echo"
+    }, {
+      eventCreated: 100,
+      eventId: "evt_live_upgrade",
+      eventType: "checkout.session.completed"
+    });
+
+    const activationSql = String(client.query.mock.calls[5][0]).replace(/\s+/g, " ");
+    expect(activationSql).toMatch(
+      /lifetime_activated_at = CASE WHEN membership_mode = \$4::text THEN COALESCE\(\s*lifetime_activated_at,\s*NOW\(\)\s*\) ELSE NOW\(\) END/
+    );
+
+    const { client: refundClient, pool: refundPool } = transactionalPool([
+      [],
+      [{ event_id: "evt_live_refund" }],
+      [{ id: "purchase_123", player_id: "user_explorer", provider_event_created: 0 }],
+      [{
+        lifetime_state_event_created: 100,
+        membership_mode: "test",
+        membership_state: "active"
+      }],
+      [],
+      [],
+      [],
+      []
+    ]);
+    const refundStore = createLifetimeStore(refundPool, { mode: "live" });
+    await refundStore.transitionEntitlement({
+      eventCreated: 200,
+      eventId: "evt_live_refund",
+      eventType: "charge.dispute.closed",
+      ownerId: "user_explorer",
+      paymentIntentId: "pi_live",
+      purchaseId: "purchase_123",
+      state: "active"
+    });
+    const entitlementSql = String(refundClient.query.mock.calls[5][0]).replace(/\s+/g, " ");
+    expect(entitlementSql).toMatch(
+      /lifetime_activated_at = CASE WHEN \$1 = 'active' AND membership_mode = \$5::text THEN COALESCE\(\s*lifetime_activated_at,\s*NOW\(\)\s*\) WHEN \$1 = 'active' THEN NOW\(\)/
+    );
+  });
 });

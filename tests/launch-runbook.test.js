@@ -107,22 +107,55 @@ describe("Launch runbook", () => {
     expect(sheet).not.toMatch(/\$\d/);
   });
 
-  it("US-04.6 checks the pilot refund through Run Access while enforcement is off", () => {
+  it("US-04.6 checks the pilot refund across access, checkout, and admin while enforcement is off", () => {
     const operations = section(read(OPERATIONS), "## Live cutover");
 
     for (const text of [step(9), operations]) {
-      expect(text).toMatch(/`\/api\/access`/);
-      expect(text).toContain("membership-blocked");
+      expect(text).toContain("GET /api/access");
+      expect(text).toContain("member");
+      expect(text).toContain("POST /api/lifetime-checkout");
+      expect(text).toContain("membership_blocked");
+      expect(text).toContain("/api/admin/memberships/<pilot-user-id>");
+      expect(text).toContain("refunded");
+      expect(text).not.toContain("membership-blocked");
       expect(text).not.toContain("blocks the next new Run");
     }
     expect(step(12)).toContain("/api/access/config");
+    expect(step(12)).toContain("/api/admin/funnel?from=YYYY-MM-DD&to=YYYY-MM-DD&mode=live&format=csv");
   });
 
-  it("US-04.6 names the live Stripe objects and variables before Billing Mode goes live", () => {
-    expect(step(6)).toContain("Live cutover step 1");
-    for (const name of ["STRIPE_SECRET_KEY", "STRIPE_PRICE_ID", "STRIPE_WEBHOOK_SECRET"]) {
-      expect(step(6)).toContain(name);
+  it("US-04.6 stages live Stripe objects at Step 6, test classification at Step 7, and live env vars together at Step 8", () => {
+    const s6 = step(6);
+    expect(s6).toContain("Live cutover step 1");
+    expect(s6).toMatch(/Stripe Tax/i);
+    expect(s6).toMatch(/Adaptive Pricing/i);
+    expect(s6).toMatch(/coupons?/i);
+    expect(s6).toMatch(/delayed payment methods?/i);
+    expect(s6).toMatch(/non-Lifetime/i);
+    expect(s6).toContain("vercel.json");
+    expect(s6).toMatch(/Clerk/i);
+    expect(s6).toMatch(/CSP/i);
+    expect(s6).toContain("/api/internal/webhook-retry");
+    expect(s6).toMatch(/Hobby/i);
+    expect(s6).toMatch(/do not (?:deploy|set) .*live.*before Step 8/i);
+
+    const s7 = step(7);
+    expect(s7).toContain("Live cutover steps 2 to 5");
+    expect(s7).toMatch(/test key|test secret key/i);
+
+    const s8 = step(8);
+    expect(s8).toContain("ECHO_MAZE_BILLING_MODE=live");
+    for (const name of [
+      "STRIPE_SECRET_KEY",
+      "STRIPE_PRICE_ID",
+      "STRIPE_WEBHOOK_SECRET",
+      "ECHO_MAZE_APP_ORIGIN",
+      "CRON_SECRET",
+      "TRUST_PROXY_HEADERS=true"
+    ]) {
+      expect(s8).toContain(name);
     }
+    expect(s8).toMatch(/together/i);
   });
 
   it("US-04.6 holds the three F3 owner records with evidence slots", () => {

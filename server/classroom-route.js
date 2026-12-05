@@ -617,11 +617,14 @@ export function createClassroomHandler({
             return;
           }
           sendJson(response, 200, {
-            capacity: await store.capacityForTeacher(
-              userId,
-              selectedClassroomId,
-              expeditionId
-            )
+            capacity: {
+              ...(await store.capacityForTeacher(
+                userId,
+                selectedClassroomId,
+                expeditionId
+              )),
+              billingAvailable: Boolean(billing)
+            }
           });
           return;
         }

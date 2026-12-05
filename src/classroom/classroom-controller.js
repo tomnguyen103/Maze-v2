@@ -1604,15 +1604,22 @@ export async function renderClassroom(root, dependencies = {}) {
         const assigned = Number(capacity.seatsAssigned ?? 0);
         const total = Number(capacity.seatsTotal ?? 30);
         const basePaid = capacity.baseStatus === "paid";
-        capacityLine.textContent = basePaid
-          ? `${assigned} of ${total} seats assigned · License paid (Stripe test mode)`
-          : "No paid License yet — Students cannot start until a sponsor completes the test-mode purchase.";
+        const billingAvailable = capacity.billingAvailable !== false;
+        capacityLine.textContent = billingAvailable
+          ? basePaid
+            ? `${assigned} of ${total} seats assigned · License paid (Stripe test mode)`
+            : "No paid License yet — Students cannot start until a sponsor completes the test-mode purchase."
+          : basePaid
+            ? `${assigned} of ${total} seats assigned · License active`
+            : "Class Expedition Licenses are currently unavailable.";
         /** @type {"base" | "extension" | null} */
-        const purchaseKind = !basePaid
-          ? "base"
-          : assigned >= total
-            ? "extension"
-            : null;
+        const purchaseKind = !billingAvailable
+          ? null
+          : !basePaid
+            ? "base"
+            : assigned >= total
+              ? "extension"
+              : null;
         if (buyButton) {
           buyButton.remove();
           buyButton = null;
