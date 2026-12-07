@@ -1,12 +1,9 @@
-import { normalizeOfflineAssetPackage } from "../../shared/offline-asset-package.js";
+import {
+  normalizeOfflineAssetPackage,
+  validAccountScope
+} from "../../shared/offline-asset-package.js";
 
-const ACCOUNT_SCOPE_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 /** @typedef {{ ok: true, registration: ServiceWorkerRegistration, worker: ServiceWorker } | { ok: false, reason: string }} OfflineWorkerRegistration */
-
-/** @param {unknown} value @returns {boolean} */
-function validAccountScope(value) {
-  return typeof value === "string" && ACCOUNT_SCOPE_PATTERN.test(value);
-}
 
 /**
  * Small browser-side boundary for the hand-written worker. It owns message
