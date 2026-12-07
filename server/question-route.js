@@ -1,4 +1,5 @@
 import { QUEST_LEVELS } from "../src/questions/quest-levels.js";
+import { QUEST_ID_PATTERN } from "../shared/quest-identity.js";
 import { UNMETERED } from "./rate-limit-config.js";
 import { enforceRateLimit, sendRateLimited } from "./rate-limit-request.js";
 import { URL } from "node:url";
@@ -15,7 +16,6 @@ import { isPublishedLearningDeckRevision } from "../src/questions/learning-deck-
 const LEVEL_IDS = new Set(QUEST_LEVELS.map((level) => level.id));
 const CHALLENGE_KINDS = new Set(["warden", "gate-warden"]);
 const SEED_PATTERN = /^[a-z0-9-]{1,32}$/i;
-const QUEST_ID_PATTERN = /^(?:quest|legacy)_[a-z0-9_-]{7,92}$/i;
 
 /** @param {string | null} value @returns {string | undefined} */
 function parseQuestId(value) {

@@ -2,9 +2,9 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const CONDITIONAL_CLERK_SKIP_RE =
+const CONDITIONAL_CLERK_SKIP_RE =
   /^Clerk (?:is not configured|could not initialize|UI could not load|account creation UI could not load)/;
-export const MAX_CONDITIONAL_CLERK_SKIPS = 2;
+const MAX_CONDITIONAL_CLERK_SKIPS = 2;
 
 /**
  * Checks whether a skipped Playwright test carries a conditional Clerk skip annotation.

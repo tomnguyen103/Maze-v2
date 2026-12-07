@@ -107,9 +107,22 @@ function isUniqueViolation(error) {
  *       globalMaxScore: number
  *     }>,
  *     submitScore: (
-     *       userId: string,
-     *       run: ReturnType<typeof import("./player-validation.js").validateScoreInput>,
-     *       classroomId?: string | null
+ *       userId: string,
+ *       run: {
+ *         idempotencyKey: string,
+ *         levelId: string,
+ *         labyrinthNumber: number,
+ *         seed: string,
+ *         wardensDefeated: number,
+ *         echoesCollected: number,
+ *         moves: number,
+ *         elapsedMs: number,
+ *         escaped: boolean,
+ *         atlasRegionId: string,
+ *         rulesetRevision: string,
+ *         score: number
+ *       },
+ *       classroomId?: string | null
  *     ) => Promise<{
  *       entry: Record<string, unknown>,
  *       duplicate: boolean

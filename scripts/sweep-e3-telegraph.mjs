@@ -78,7 +78,7 @@ function randomAction(run, random) {
  * @param {number} runs
  * @returns {{ runs: number, actions: number, steps: number, rings: number, lured: number, challenged: number, mismatches: string[] }}
  */
-export function sweep(runs) {
+function sweep(runs) {
   /** @type {string[]} */
   const mismatches = [];
   let actions = 0;

@@ -9,5 +9,5 @@ import { initErrorTracking } from "./error-tracking.js";
 // SDK enables it — the only gap is spans missing from work done during the
 // cold-start window itself. Both calls resolve immediately when their env
 // vars are unset.
-export const tracingSdk = await initTracing();
-export const errorTracking = await initErrorTracking();
+await initTracing();
+await initErrorTracking();

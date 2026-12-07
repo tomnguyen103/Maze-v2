@@ -1,3 +1,5 @@
+import { nullableIsoTimestamp } from "./iso-timestamp.js";
+
 /**
  * Database reads used only by the staff workbench. The store returns
  * presentation-safe names and deliberately leaves audit chain hashes behind.
@@ -40,7 +42,7 @@ export function createAdminStore(pool, { mode = "test" } = {}) {
           username: nullableText(row.username),
           role: String(row.role),
           membershipState: String(row.membership_state),
-          createdAt: nullableIso(row.created_at)
+          createdAt: nullableIsoTimestamp(row.created_at)
         })),
         hasMore: result.rows.length > 500
       };
@@ -73,11 +75,11 @@ export function createAdminStore(pool, { mode = "test" } = {}) {
         ? {
             userId: String(row.user_id),
             membershipState: String(row.membership_state),
-            entitlementUpdatedAt: nullableIso(row.entitlement_updated_at),
+            entitlementUpdatedAt: nullableIsoTimestamp(row.entitlement_updated_at),
             purchaseId: nullableText(row.purchase_id),
             purchaseStatus: nullableText(row.purchase_status),
             paymentIntentId: nullableText(row.payment_intent_id),
-            purchaseCreatedAt: nullableIso(row.purchase_created_at)
+            purchaseCreatedAt: nullableIsoTimestamp(row.purchase_created_at)
           }
         : null;
     },
@@ -104,7 +106,7 @@ export function createAdminStore(pool, { mode = "test" } = {}) {
         resourceId: nullableText(row.resource_id),
         before: row.before ?? null,
         after: row.after ?? null,
-        createdAt: nullableIso(row.created_at)
+        createdAt: nullableIsoTimestamp(row.created_at)
       }));
     },
 
@@ -166,12 +168,4 @@ export function createAdminStore(pool, { mode = "test" } = {}) {
 /** @param {unknown} value */
 function nullableText(value) {
   return value === null || value === undefined ? null : String(value);
-}
-
-/** @param {unknown} value */
-function nullableIso(value) {
-  if (value === null || value === undefined) {
-    return null;
-  }
-  return value instanceof Date ? value.toISOString() : String(value);
 }

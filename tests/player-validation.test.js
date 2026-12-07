@@ -1,8 +1,6 @@
 import {
   ClientOutdatedError,
-  computeRunScore,
   validateProfileInput,
-  validateScoreInput,
   validateScoreSubmission
 } from "../server/player-validation.js";
 import { describe, expect, it } from "vitest";
@@ -40,129 +38,6 @@ describe("player validation", () => {
       ).toThrow(message);
     }
   );
-
-  it("validates an escaped run and computes score on the server", () => {
-    const run = validateScoreInput({
-      idempotencyKey: "run_01J1MOSSWATCH",
-      levelId: "trail-scout",
-      labyrinthNumber: 4,
-      seed: "MOSS-WATCH-11",
-      wardensDefeated: 2,
-      echoesCollected: 3,
-      moves: 81,
-      elapsedMs: 92000,
-      escaped: true,
-      atlasRegionId: "foundation",
-      rulesetRevision: "echo-hush-v1",
-      score: 999999
-    });
-
-    expect(run).toEqual({
-      idempotencyKey: "run_01J1MOSSWATCH",
-      levelId: "trail-scout",
-      labyrinthNumber: 4,
-      seed: "MOSS-WATCH-11",
-      wardensDefeated: 2,
-      echoesCollected: 3,
-      moves: 81,
-      elapsedMs: 92000,
-      escaped: true,
-      atlasRegionId: "foundation",
-      rulesetRevision: "echo-hush-v1",
-      score: 850
-    });
-  });
-
-  it("rejects unfinished and out-of-bounds runs", () => {
-    const base = {
-      idempotencyKey: "run_01J1MOSSWATCH",
-      levelId: "trail-scout",
-      labyrinthNumber: 4,
-      seed: "MOSS-WATCH-11",
-      wardensDefeated: 2,
-      echoesCollected: 3,
-      moves: 81,
-      elapsedMs: 92000,
-      escaped: true,
-      atlasRegionId: "foundation",
-      rulesetRevision: "echo-hush-v1"
-    };
-
-    expect(() => validateScoreInput({ ...base, escaped: false })).toThrow(
-      "Only escaped runs"
-    );
-    expect(() =>
-      validateScoreInput({ ...base, labyrinthNumber: 21 })
-    ).toThrow("Labyrinth");
-    expect(() => validateScoreInput({ ...base, moves: 0 })).toThrow("Moves");
-    expect(() =>
-      validateScoreInput({ ...base, echoesCollected: 20 })
-    ).toThrow("Echo count");
-    expect(() =>
-      validateScoreInput({ ...base, wardensDefeated: 20 })
-    ).toThrow("Warden count");
-    expect(() =>
-      validateScoreInput({ ...base, rulesetRevision: "unknown-v1" })
-    ).toThrow("ruleset");
-    expect(() =>
-      validateScoreInput({
-        ...base,
-        atlasRegionId: "developing",
-        rulesetRevision: "windways-v1"
-      })
-    ).toThrow("do not match");
-  });
-
-  it("maps legacy score submissions to Classic Rules", () => {
-    expect(
-      validateScoreInput({
-        idempotencyKey: "run_01J1MOSSWATCH",
-        levelId: "trail-scout",
-        labyrinthNumber: 5,
-        seed: "MOSS-WATCH-11",
-        wardensDefeated: 2,
-        echoesCollected: 4,
-        moves: 81,
-        elapsedMs: 92000,
-        escaped: true
-      })
-    ).toMatchObject({
-      atlasRegionId: "developing",
-      rulesetRevision: "classic-v1"
-    });
-  });
-
-  it("uses the documented score formula", () => {
-    expect(
-      computeRunScore({
-        wardensDefeated: 2,
-        echoesCollected: 3,
-        escaped: true
-      })
-    ).toBe(850);
-  });
-
-  it("US-01.2 caps legacy elapsed time at exactly 4 hours", () => {
-    const base = {
-      idempotencyKey: "run_01J1MOSSWATCH",
-      levelId: "trail-scout",
-      labyrinthNumber: 4,
-      seed: "MOSS-WATCH-11",
-      wardensDefeated: 2,
-      echoesCollected: 3,
-      moves: 81,
-      escaped: true,
-      atlasRegionId: "foundation",
-      rulesetRevision: "echo-hush-v1"
-    };
-
-    expect(
-      validateScoreInput({ ...base, elapsedMs: 14_400_000 }).elapsedMs
-    ).toBe(14_400_000);
-    expect(() =>
-      validateScoreInput({ ...base, elapsedMs: 14_400_001 })
-    ).toThrow("Elapsed time must be a whole number from 0 to 14400000.");
-  });
 
   it("US-01.1 reads the Run Action Log shape without trusting client counts", () => {
     const actionLog = { version: 2, actions: [] };

@@ -1,3 +1,7 @@
+import { requiredString, requiredTimestamp } from "./clerk-event-fields.js";
+
+const CLERK_EVENT_LABEL = "Clerk Classroom event";
+
 /** @type {Map<string, "teacher" | "student">} */
 const ROLE_MAP = new Map([
   ["org:admin", "teacher"],
@@ -35,9 +39,9 @@ export async function processClassroomAuthorityEvent(store, event) {
     case "organization.created":
     case "organization.updated": {
       const value = {
-        id: requiredString(payload.id),
-        name: requiredString(payload.name),
-        occurredAt: requiredTimestamp(payload.occurredAt)
+        id: requiredString(payload.id, CLERK_EVENT_LABEL),
+        name: requiredString(payload.name, CLERK_EVENT_LABEL),
+        occurredAt: requiredTimestamp(payload.occurredAt, CLERK_EVENT_LABEL)
       };
       const applied = await store.upsertClassroom?.(value);
       return outcome(
@@ -49,8 +53,8 @@ export async function processClassroomAuthorityEvent(store, event) {
     }
     case "organization.deleted": {
       const value = {
-        id: requiredString(payload.id),
-        occurredAt: requiredTimestamp(payload.occurredAt)
+        id: requiredString(payload.id, CLERK_EVENT_LABEL),
+        occurredAt: requiredTimestamp(payload.occurredAt, CLERK_EVENT_LABEL)
       };
       const applied = await store.deleteClassroom?.(value);
       return outcome(
@@ -62,13 +66,13 @@ export async function processClassroomAuthorityEvent(store, event) {
     }
     case "organizationMembership.created":
     case "organizationMembership.updated": {
-      const clerkRole = requiredString(payload.role);
+      const clerkRole = requiredString(payload.role, CLERK_EVENT_LABEL);
       const role = ROLE_MAP.get(clerkRole);
       if (!role) {
-        const id = requiredString(payload.id);
+        const id = requiredString(payload.id, CLERK_EVENT_LABEL);
         const applied = await store.deleteMembership?.({
           id,
-          occurredAt: requiredTimestamp(payload.occurredAt)
+          occurredAt: requiredTimestamp(payload.occurredAt, CLERK_EVENT_LABEL)
         });
         return outcome(
           "classroom.membership.delete",
@@ -78,11 +82,11 @@ export async function processClassroomAuthorityEvent(store, event) {
         );
       }
       const value = {
-        id: requiredString(payload.id),
-        classroomId: requiredString(payload.classroomId),
-        userId: requiredString(payload.userId),
+        id: requiredString(payload.id, CLERK_EVENT_LABEL),
+        classroomId: requiredString(payload.classroomId, CLERK_EVENT_LABEL),
+        userId: requiredString(payload.userId, CLERK_EVENT_LABEL),
         role,
-        occurredAt: requiredTimestamp(payload.occurredAt)
+        occurredAt: requiredTimestamp(payload.occurredAt, CLERK_EVENT_LABEL)
       };
       const applied = await store.upsertMembership?.(value);
       return outcome(
@@ -94,8 +98,8 @@ export async function processClassroomAuthorityEvent(store, event) {
     }
     case "organizationMembership.deleted": {
       const value = {
-        id: requiredString(payload.id),
-        occurredAt: requiredTimestamp(payload.occurredAt)
+        id: requiredString(payload.id, CLERK_EVENT_LABEL),
+        occurredAt: requiredTimestamp(payload.occurredAt, CLERK_EVENT_LABEL)
       };
       const applied = await store.deleteMembership?.(value);
       return outcome(
@@ -118,24 +122,4 @@ export async function processClassroomAuthorityEvent(store, event) {
  */
 function outcome(action, type, id, applied) {
   return { action, applied, resource: { type, id } };
-}
-
-/** @param {unknown} value */
-function requiredString(value) {
-  if (typeof value !== "string" || !value) {
-    throw new Error("Clerk Classroom event is invalid.");
-  }
-  return value;
-}
-
-/** @param {unknown} value */
-function requiredTimestamp(value) {
-  if (
-    typeof value !== "number" ||
-    !Number.isSafeInteger(value) ||
-    value <= 0
-  ) {
-    throw new Error("Clerk Classroom event timestamp is invalid.");
-  }
-  return value;
 }

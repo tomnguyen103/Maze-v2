@@ -14,6 +14,7 @@ import {
   RUN_ACTION_LOG_V2_MAX_ACTIONS,
   RUN_ACTION_LOG_V2_VERSION
 } from "../src/game/run-action-log-v2.js";
+import { hasOnlyKeys, requireObjectRecord } from "./http-retry.js";
 import { normalizeRunRuleset } from "../src/game/run-ruleset.js";
 import {
   getDifficultyBand,
@@ -306,7 +307,11 @@ export function verifyOfflineRunReplay(value, trusted) {
 
 /** @param {unknown} value */
 function validateLogV2(value) {
-  const input = record(value, "Run Action Log must be an object.");
+  const input = requireObjectRecord(
+    value,
+    "Run Action Log must be an object.",
+    ReplayInputError
+  );
   if (input.version !== RUN_ACTION_LOG_V2_VERSION) {
     throw new ReplayInputError("Run Action Log version is not supported.");
   }
@@ -339,7 +344,11 @@ function validateLogV2(value) {
  * @param {number} previousElapsedMs
  */
 function validateEntryV2(value, previousElapsedMs) {
-  const input = record(value, "Each replay action must be an object.");
+  const input = requireObjectRecord(
+    value,
+    "Each replay action must be an object.",
+    ReplayInputError
+  );
   if (
     !Number.isInteger(input.elapsedMs) ||
     Number(input.elapsedMs) < previousElapsedMs ||
@@ -470,7 +479,11 @@ function replayActionV2(entry, run) {
 
 /** @param {unknown} value */
 function validateLog(value) {
-  const input = record(value, "Run Action Log must be an object.");
+  const input = requireObjectRecord(
+    value,
+    "Run Action Log must be an object.",
+    ReplayInputError
+  );
   if (input.version !== RUN_ACTION_LOG_VERSION) {
     throw new ReplayInputError("Run Action Log version is not supported.");
   }
@@ -500,7 +513,11 @@ function validateLog(value) {
  * @param {number} previousElapsedMs
  */
 function validateEntry(value, previousElapsedMs) {
-  const input = record(value, "Each replay action must be an object.");
+  const input = requireObjectRecord(
+    value,
+    "Each replay action must be an object.",
+    ReplayInputError
+  );
   if (
     !Number.isInteger(input.elapsedMs) ||
     Number(input.elapsedMs) < previousElapsedMs ||
@@ -606,20 +623,4 @@ function assertTrustedQuestion(question) {
       "Trusted Question resolver returned an invalid Question."
     );
   }
-}
-
-/** @param {unknown} value @param {string} message */
-function record(value, message) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new ReplayInputError(message);
-  }
-  return /** @type {Record<string, unknown>} */ (value);
-}
-
-/** @param {Record<string, unknown>} value @param {string[]} keys */
-function hasOnlyKeys(value, keys) {
-  return (
-    Object.keys(value).length === keys.length &&
-    keys.every((key) => Object.hasOwn(value, key))
-  );
 }

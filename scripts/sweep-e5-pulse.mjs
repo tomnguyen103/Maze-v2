@@ -39,7 +39,7 @@ function mulberry32(seed) {
  * @param {number} number Labyrinth number, 1 to 20.
  * @param {number} seed
  */
-export function unknownShare(level, number, seed) {
+function unknownShare(level, number, seed) {
   const revision = REVISIONS[Math.floor((number - 1) / 4)];
   const random = mulberry32(seed * 31 + number);
   let run = createRun(`E5-${LEVELS.indexOf(level)}-${number}-${seed}`, offlineReplayConfigFor(level, number, revision));

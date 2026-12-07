@@ -48,13 +48,13 @@ const LEVELS = ["bright-start", "trail-scout", "maze-master"];
  * @param {string} revision
  * @param {number} index
  */
-export function sweepRow(revision, index) {
+function sweepRow(revision, index) {
   const numbers = numbersOf(revision);
   return successorRulesRow(revision, LEVELS[index % LEVELS.length], numbers[Math.floor(index / LEVELS.length) % numbers.length]);
 }
 
 /** @param {number} seeds */
-export function sweep(seeds) {
+function sweep(seeds) {
   /** @type {Record<string, unknown>} */
   const report = {};
   for (const revision of SUCCESSOR_REVISIONS) {

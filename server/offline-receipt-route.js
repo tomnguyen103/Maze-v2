@@ -13,7 +13,10 @@ import {
   validateRunRequest
 } from "./run-access-route.js";
 import { answerDeletedUser } from "./deleted-user-guard.js";
-import { questIdentityMatches } from "../shared/quest-identity.js";
+import {
+  QUEST_ID_PATTERN,
+  questIdentityMatches
+} from "../shared/quest-identity.js";
 import {
   createUnavailableHandler,
   methodNotAllowed,
@@ -64,7 +67,7 @@ async function readReceiptRequest(request) {
       : {};
   if (
     typeof input.questId !== "string" ||
-    !/^(quest|legacy)_[A-Za-z0-9_-]{7,92}$/.test(input.questId)
+    !QUEST_ID_PATTERN.test(input.questId)
   ) {
     throw new RunAccessInputError("Quest ID is invalid.");
   }

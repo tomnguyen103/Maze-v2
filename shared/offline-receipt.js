@@ -42,11 +42,11 @@ const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
 /** Play authority ends here, or at terminal state, whichever comes first. */
-export const OFFLINE_PLAY_WINDOW_MS = 7 * DAY_MS;
+const OFFLINE_PLAY_WINDOW_MS = 7 * DAY_MS;
 /** The hard cap on submission validity, however late the Run ends. */
-export const OFFLINE_SUBMISSION_WINDOW_MS = 9 * DAY_MS;
+const OFFLINE_SUBMISSION_WINDOW_MS = 9 * DAY_MS;
 /** How long a terminal Run stays submittable, within that cap. */
-export const OFFLINE_TERMINAL_GRACE_MS = 48 * HOUR_MS;
+const OFFLINE_TERMINAL_GRACE_MS = 48 * HOUR_MS;
 
 /**
  * The exact bytes both sides sign and verify. Built as an ordered array rather
