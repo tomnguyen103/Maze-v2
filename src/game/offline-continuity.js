@@ -3,11 +3,6 @@ import {
   offlineSubmissionOpen,
   receiptBindingMatches
 } from "../../shared/offline-receipt.js";
-import {
-  OFFLINE_ACTION_LOG_KEY,
-  OFFLINE_RECEIPT_KEY,
-  OFFLINE_RUN_RECORD_KEY
-} from "./offline-local-scrub.js";
 
 /**
  * The Continue Offline player flow, per ADRs 0034 and 0035.
@@ -194,13 +189,3 @@ export function offlineSubmissionExpiry(receipt, terminalAt, now) {
 export function offlineIdempotencyKey(runId) {
   return `offline_${runId}`;
 }
-
-/**
- * The local artefacts this flow writes, so the sign-out scrub and this module
- * cannot drift apart about what "the offline state" is.
- */
-export const OFFLINE_CONTINUITY_KEYS = Object.freeze({
-  receipt: OFFLINE_RECEIPT_KEY,
-  actionLog: OFFLINE_ACTION_LOG_KEY,
-  runRecord: OFFLINE_RUN_RECORD_KEY
-});

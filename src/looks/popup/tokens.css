@@ -1,7 +1,6 @@
 /* Popup look tokens: warm paper, plum ink, one coral accent. Every colour is oklch. */
 :root {
   color-scheme: light;
-  --theme-surface: popup;
 
   --font-display: "Chewy", "Arial Rounded MT Bold", Verdana, sans-serif;
   --font-body: "Andika", Verdana, sans-serif;
@@ -23,7 +22,6 @@
   --cover-deep: oklch(42.6% 0.07 186.8);
   --cover-fill: oklch(42.6% 0.07 186.8);
   --clover: oklch(84.4% 0.092 2);
-  --scarf: oklch(69.8% 0.117 185.5);
   --fur: oklch(26% 0.086 299.6);
   --focus: oklch(36% 0.15 285);
 
@@ -52,16 +50,11 @@
   --color-signal-bright: oklch(88% 0.08 32.5);
   --color-signal-deep: var(--coral-deep);
   --color-on-signal-deep: var(--card);
-  --color-signal-glow: oklch(68.5% 0.206 32.5 / 30%);
   --color-explorer: oklch(45% 0.13 243.2);
-  --color-explorer-bright: var(--color-water-2);
   --color-explorer-teal: var(--cover-deep);
   --color-explorer-sunset: var(--coral-deep);
   --color-explorer-violet: oklch(42% 0.15 300);
   --color-explorer-gold: oklch(45% 0.1 65);
-  --color-explorer-sunset-bright: oklch(92% 0.06 32.5);
-  --color-explorer-violet-bright: oklch(92% 0.05 300);
-  --color-explorer-gold-bright: oklch(94% 0.07 85);
   --color-accent-ink: var(--ink);
   --color-echo: var(--sun);
   --color-echo-soft: oklch(95% 0.05 85);
@@ -149,7 +142,6 @@
   --space-7: 1.75rem;
   --space-8: 2rem;
   --space-10: 2.5rem;
-  --space-12: 3rem;
   --space-16: 4rem;
 
   --radius-sm: 0.125rem;
@@ -173,7 +165,6 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --theme-surface: night;
 
     --paper: oklch(20% 0.05 310);
     --card: oklch(26% 0.055 310);
@@ -204,7 +195,6 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --theme-surface: night;
 
   --paper: oklch(20% 0.05 310);
   --card: oklch(26% 0.055 310);

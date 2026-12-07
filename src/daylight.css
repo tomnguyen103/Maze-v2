@@ -30,19 +30,16 @@ body {
 :root[data-explorer-palette="sunset"] {
   --color-explorer: var(--color-explorer-sunset);
   --board-explorer: var(--board-explorer-sunset);
-  --color-explorer-bright: var(--color-explorer-sunset-bright);
 }
 
 :root[data-explorer-palette="violet"] {
   --color-explorer: var(--color-explorer-violet);
   --board-explorer: var(--board-explorer-violet);
-  --color-explorer-bright: var(--color-explorer-violet-bright);
 }
 
 :root[data-explorer-palette="gold"] {
   --color-explorer: var(--color-explorer-gold);
   --board-explorer: var(--board-explorer-gold);
-  --color-explorer-bright: var(--color-explorer-gold-bright);
 }
 
 /* A forced mode paints a light passage in every theme, so the marks, the Explorer disc and the overlay ink keep the light values. */

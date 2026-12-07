@@ -1,6 +1,6 @@
 import { LIFETIME_PRICE_ONCE } from "../../../shared/lifetime-product.js";
 
-export const SIGN_IN_CONFIRM_MESSAGE =
+const SIGN_IN_CONFIRM_MESSAGE =
   "Sign in to confirm your Lifetime Membership. Your saved Run stays safe.";
 
 const LIFETIME_UNLOCKED_NO_RUN_MESSAGE =

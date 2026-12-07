@@ -15,11 +15,11 @@ import {
   SUCCESSOR_REVISIONS
 } from "../game/engine-gen2/successor-revisions.js";
 import { createClerkBrowser } from "./clerk-browser.js";
-import { createLanternJournal } from "../learning/lantern-journal.js";
 import { loadSelectedClassroom } from "../classroom/classroom-selection.js";
 import { hasUnverifiedOfflineResult } from "../game/offline-local-scrub.js";
 import { GUEST_REPLAY_OWNER_ID } from "../game/storage.js";
 import { resolveStorage } from "../game/storage-safe.js";
+import { formatTime } from "../game/shell/helpers.js";
 
 /**
  * @typedef {{
@@ -131,7 +131,6 @@ export function createPlayerController({
   let journalContinuityPromise = null;
   let journalContinuityRetry = false;
   let journalContinuityFailedTwice = false;
-  let lanternJournal = createLanternJournal();
 
   setPalettes(DEFAULT_PLAYER_PROFILE);
   bindEvents();
@@ -196,9 +195,6 @@ export function createPlayerController({
     },
     getApiClient() {
       return client;
-    },
-    getLanternJournal() {
-      return lanternJournal;
     },
     /**
      * @param {{ id: string, topicId: string, learningObjectiveId: string, difficultyBand: string }} question
@@ -501,9 +497,8 @@ export function createPlayerController({
           createJournalContinuity({
             client,
             onChange: (
-              /** @type {ReturnType<typeof createLanternJournal>} */ journal
+              /** @type {ReturnType<typeof import("../learning/lantern-journal.js").createLanternJournal>} */ journal
             ) => {
-              lanternJournal = journal;
               onJournalChange(journal);
             },
             onStatus: onJournalStatusChange
@@ -838,12 +833,6 @@ function errorMessage(error) {
   return error instanceof Error
     ? error.message
     : "Player services are unavailable. Guest play still works.";
-}
-
-/** @param {number} elapsedMs */
-function formatTime(elapsedMs) {
-  const totalSeconds = Math.floor(elapsedMs / 1000);
-  return `${String(Math.floor(totalSeconds / 60)).padStart(2, "0")}:${String(totalSeconds % 60).padStart(2, "0")}`;
 }
 
 /**

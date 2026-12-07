@@ -282,5 +282,5 @@ export function createQuestionNarration({
   }
   refreshVoices();
 
-  return { refreshVoices, stop };
+  return { stop };
 }

@@ -261,7 +261,6 @@ export function createQuestSyncShell(deps) {
 
   return {
     showQuestConflict,
-    resolveQuestConflictChoice,
     receiveCloudQuestProgress,
     applyDeferredCloudQuest
   };

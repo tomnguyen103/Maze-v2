@@ -9,9 +9,9 @@ import { QUEST_LABYRINTH_COUNT } from "./quest-constants.js";
 import { REGION_MOTIFS } from "./region-metadata.js";
 import { uniqueId } from "./unique-id.js";
 
-export const QUEST_I_CONTENT_PACK_ID = "quest-i";
+const QUEST_I_CONTENT_PACK_ID = "quest-i";
 export const QUEST_II_CONTENT_PACK_ID = "quest-ii";
-export const QUEST_CONTENT_PACK_IDS = Object.freeze([
+const QUEST_CONTENT_PACK_IDS = Object.freeze([
   QUEST_I_CONTENT_PACK_ID,
   QUEST_II_CONTENT_PACK_ID
 ]);
