@@ -1050,7 +1050,7 @@ tests/engine-gen2-e6.test.js > Active Run Recovery needs spawn and par drops a R
 tests/engine-gen2-e6.test.js > Active Run Recovery needs spawn and par recovers an untouched checkpoint
 tests/engine-gen2-e6.test.js > B-128 wardensDefeated is at most wardenCount + 1 one Warden counts once however often it is answered
 tests/engine-gen2-e6.test.js > B-128 wardensDefeated is at most wardenCount + 1 the replay score bound still covers the best escape score
-tests/engine-gen2-e6.test.js > B-128 wardensDefeated is at most wardenCount + 1 the server accepts wardenCount + 1 with a Gate Warden and refuses one more
+tests/engine-gen2-e6.test.js > B-128 wardensDefeated is at most wardenCount + 1 the server replay accepts wardenCount + 1 with a Gate Warden and ignores inflated claims
 tests/engine-gen2-e6.test.js > N-04 a Classic Run holds no Question (rule 9, rule 10) a returned Warden never takes the next tile of another Warden
 tests/engine-gen2-e6.test.js > N-04 a Classic Run holds no Question (rule 9, rule 10) an occupied spawn sends the Warden to the nearest free tile
 tests/engine-gen2-e6.test.js > N-04 a Classic Run holds no Question (rule 9, rule 10) contact costs 1 Vitality, sends the Warden to its spawn and keeps the Run active
@@ -2339,17 +2339,12 @@ tests/player-store.test.js > player store returns one ranked best escaped run pe
 tests/player-store.test.js > player store upserts a Player Profile using the normalized username key
 tests/player-store.test.js > player store writes a Class Play Score only inside synchronized tenant context
 tests/player-validation.test.js > player validation US-01.1 reads the Run Action Log shape without trusting client counts
-tests/player-validation.test.js > player validation US-01.2 caps legacy elapsed time at exactly 4 hours
-tests/player-validation.test.js > player validation maps legacy score submissions to Classic Rules
 tests/player-validation.test.js > player validation normalizes a valid profile
 tests/player-validation.test.js > player validation refuses legacy score bodies lacking actionLog with ClientOutdatedError (V1 PR 3)
 tests/player-validation.test.js > player validation rejects an invalid profile value
 tests/player-validation.test.js > player validation rejects an invalid profile value
 tests/player-validation.test.js > player validation rejects an invalid profile value
 tests/player-validation.test.js > player validation rejects an invalid profile value
-tests/player-validation.test.js > player validation rejects unfinished and out-of-bounds runs
-tests/player-validation.test.js > player validation uses the documented score formula
-tests/player-validation.test.js > player validation validates an escaped run and computes score on the server
 tests/popup-board-art.test.js > Popup board art draws a Lured Fangmoor with closed eyes and a rounded square badge in every level
 tests/popup-board-art.test.js > Popup board art draws each Warden Mode with no throw and a Mode badge path of its own
 tests/popup-board-art.test.js > Popup board art draws each of the five Explorer Figures with a signature of its own
