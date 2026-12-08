@@ -60,7 +60,7 @@ export function validateRun(run) {
  *
  * @param {Pick<GameRun, "labyrinth" | "explorer" | "wardens" | "rules">} run
  */
-export function wardenNearStart({ labyrinth, explorer, wardens, rules }) {
+function wardenNearStart({ labyrinth, explorer, wardens, rules }) {
   const fromStart = distancesFrom(labyrinth, explorer);
   return wardens.some((warden) => /** @type {number} */ (fromStart.get(positionKey(warden))) <= rules.interceptRadius);
 }

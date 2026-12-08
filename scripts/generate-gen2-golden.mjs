@@ -137,7 +137,7 @@ export function recordGen2Golden(spec, config = goldenConfig(spec)) {
 const formatJson = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
 /** Writes the fixtures and the manifest. The allowlist is never touched. */
-export function writeGen2Goldens() {
+function writeGen2Goldens() {
   mkdirSync(FIXTURE_DIR, { recursive: true });
   const goldens = GEN2_GOLDEN_SPECS.map((spec) => recordGen2Golden(spec));
   for (const golden of goldens) {

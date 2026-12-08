@@ -1,10 +1,10 @@
+import { QUEST_ID_PATTERN } from "../../shared/quest-identity.js";
 import { QUEST_LABYRINTH_COUNT } from "../questions/quest-levels.js";
 import { explorerCanBeTrapped } from "./engine-gen1/helpers.js";
 import { currentRunRuleset, normalizeRunRuleset } from "./run-ruleset.js";
 import { resolveStorage } from "./storage-safe.js";
 
 const ACTIVE_RUN_LOCATOR_KEY = "echo-maze:active-run:v1";
-const QUEST_ID_PATTERN = /^(?:quest|legacy)_[A-Za-z0-9_-]{7,92}$/;
 
 /**
  * @typedef {{

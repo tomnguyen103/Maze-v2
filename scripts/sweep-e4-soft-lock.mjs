@@ -155,7 +155,7 @@ export function findSoftLock(run, engine) {
 const FIRST_LABYRINTH = { classic: 1, "echo-hush": 1, windways: 5, "echo-bridges": 9, "tide-doors": 13, "warden-bells": 17 };
 
 /** @param {number} seeds */
-export function sweep(seeds) {
+function sweep(seeds) {
   /** @type {Record<string, { boards: number, locks: number }>} */
   const report = {};
   for (let index = 0; index < seeds; index += 1) {

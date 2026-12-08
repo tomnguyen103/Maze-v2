@@ -594,13 +594,9 @@ export function createDailyShell(deps) {
     renderDailyBoardNote,
     startDailyRun,
     openDailyDialog,
-    closeDailyDialog,
     clearDialogState,
     resetQuestionIndex,
     nextQuestion,
-    copyDailyLink,
-    retryConstellation,
-    retryVerifiedBoard,
     persistDailyOutcome,
     finishDailyRun
   };

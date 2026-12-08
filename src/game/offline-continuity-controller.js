@@ -15,11 +15,13 @@ import {
   createRunActionLogV2,
   tryAppendRunActionV2
 } from "./run-action-log-v2.js";
-import { normalizeOfflineAssetPackage } from "../../shared/offline-asset-package.js";
+import {
+  normalizeOfflineAssetPackage,
+  validAccountScope
+} from "../../shared/offline-asset-package.js";
 
 const ACTION_LOG_SCHEMA = "echo-maze-offline-action-log/1";
 const RUN_RECORD_SCHEMA = "echo-maze-offline-run-record/1";
-const ACCOUNT_SCOPE_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
 /**
  * The durable browser boundary for Offline Continuity. The game engine still
@@ -185,11 +187,6 @@ function runRecord(value) {
     return null;
   }
   return value;
-}
-
-/** @param {unknown} value @returns {boolean} */
-function validAccountScope(value) {
-  return typeof value === "string" && ACCOUNT_SCOPE_PATTERN.test(value);
 }
 
 /**

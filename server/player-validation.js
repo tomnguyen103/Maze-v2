@@ -1,7 +1,5 @@
-import {
-  QUEST_LEVELS,
-  getLabyrinthConfig
-} from "../src/questions/quest-levels.js";
+import { requireObjectRecord } from "./http-retry.js";
+import { QUEST_LEVELS } from "../src/questions/quest-levels.js";
 import {
   normalizeKnownRunRuleset,
   normalizeRunRuleset
@@ -23,8 +21,6 @@ const IDEMPOTENCY_PATTERN = /^[a-z0-9_-]{12,128}$/i;
 const OFFLINE_KEY_PREFIX = /^offline_/i;
 const RUN_ID_PATTERN = /^[a-z0-9_-]{12,128}$/i;
 const OWNER_ID_PATTERN = /^[a-z0-9_-]{1,128}$/i;
-/** The Run Action Log replay limit (`RUN_REPLAY_LIMITS.maxElapsedMs`). */
-const MAX_ELAPSED_MS = 14_400_000;
 
 export class InputError extends Error {}
 export class ClientOutdatedError extends InputError {}
@@ -82,17 +78,6 @@ const CONFUSABLES = Object.freeze({
   с: "c", т: "t", у: "y", х: "x", ѕ: "s", і: "i", ј: "j", ԁ: "d",
   ο: "o", ρ: "p", τ: "t", ν: "v", ι: "i", κ: "k", α: "a", ε: "e"
 });
-
-/**
- * @param {unknown} value
- * @returns {Record<string, unknown>}
- */
-function objectInput(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new InputError("Request body must be a JSON object.");
-  }
-  return /** @type {Record<string, unknown>} */ (value);
-}
 
 /**
  * @param {Record<string, unknown>} input
@@ -196,7 +181,11 @@ function looksLikeContactDetail(username) {
 
 /** @param {unknown} value */
 export function validateProfileInput(value) {
-  const input = objectInput(value);
+  const input = requireObjectRecord(
+    value,
+    "Request body must be a JSON object.",
+    InputError
+  );
   const username = normalizedUsername(input.username);
   if (
     typeof input.explorerPalette !== "string" ||
@@ -219,65 +208,6 @@ export function validateProfileInput(value) {
 }
 
 /**
- * @param {{
- *   wardensDefeated: number,
- *   echoesCollected: number,
- *   escaped: boolean
- * }} run
- */
-export function computeRunScore(run) {
-  return (
-    run.wardensDefeated * 100 +
-    run.echoesCollected * 50 +
-    (run.escaped ? 500 : 0)
-  );
-}
-
-/** @param {unknown} value */
-export function validateScoreInput(value) {
-  const input = objectInput(value);
-  const header = validateScoreRun(input, () => {
-    if (input.escaped !== true) {
-      throw new InputError("Only escaped runs can enter the Global Scoreboard.");
-    }
-  });
-  const run = {
-    ...header,
-    wardensDefeated: boundedInteger(
-      input,
-      "wardensDefeated",
-      0,
-      20,
-      "Wardens defeated"
-    ),
-    echoesCollected: boundedInteger(
-      input,
-      "echoesCollected",
-      0,
-      20,
-      "Echoes collected"
-    ),
-    moves: boundedInteger(input, "moves", 1, 100000, "Moves"),
-    elapsedMs: boundedInteger(input, "elapsedMs", 0, MAX_ELAPSED_MS, "Elapsed time"),
-    escaped: true
-  };
-  const config = getLabyrinthConfig(run.levelId, run.labyrinthNumber);
-  if (run.echoesCollected !== config.echoCount) {
-    throw new InputError(
-      "Echo count does not match the selected Labyrinth."
-    );
-  }
-  // B-128: a Quest Run with a Gate Warden milestone holds one Gate Warden besides the ordinary Wardens.
-  if (run.wardensDefeated > config.wardenCount + ("gateWarden" in config && config.gateWarden ? 1 : 0)) {
-    throw new InputError(
-      "Warden count exceeds the selected Labyrinth."
-    );
-  }
-
-  return { ...run, score: computeRunScore(run) };
-}
-
-/**
  * Reads one `POST /api/scores` body. Every accepted submission carries a Run
  * Action Log for server replay; legacy payloads lacking `actionLog` reject
  * with `ClientOutdatedError` (V1 PR 3, ADR 0068).
@@ -285,7 +215,11 @@ export function validateScoreInput(value) {
  * @param {unknown} value
  */
 export function validateScoreSubmission(value) {
-  const input = objectInput(value);
+  const input = requireObjectRecord(
+    value,
+    "Request body must be a JSON object.",
+    InputError
+  );
   if (!Object.hasOwn(input, "actionLog") || input.actionLog === undefined) {
     throw new ClientOutdatedError(
       "Reload this page to update the game client."

@@ -1,9 +1,11 @@
 import { normalizeRunRuleset } from "./run-ruleset.js";
 import { uniqueId } from "./unique-id.js";
-import { questIdentityMatches } from "../../shared/quest-identity.js";
+import {
+  QUEST_ID_PATTERN,
+  questIdentityMatches
+} from "../../shared/quest-identity.js";
 
 const RUN_ID_PATTERN = /^[a-zA-Z0-9_-]{12,128}$/;
-const QUEST_ID_PATTERN = /^(?:quest|legacy)_[A-Za-z0-9_-]{7,92}$/;
 
 /** @param {() => string} [idFactory] */
 export function createRunAccessId(idFactory = uniqueId) {

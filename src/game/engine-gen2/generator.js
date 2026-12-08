@@ -5,7 +5,7 @@ import { validateRun } from "./validator.js";
 /** @typedef {import("./game-session.js").RunConfigInput} RunConfigInput */
 
 /** The first seed and 16 derived seeds (ADR 0073). */
-export const MAX_ATTEMPTS = 17;
+const MAX_ATTEMPTS = 17;
 
 // Rule 11: par is computed once per Run, here. The validator and the score read it.
 /** @type {typeof createCore} */

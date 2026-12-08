@@ -122,7 +122,6 @@ async function openLevelPicker(requireChoice = false, trigger = null) {
 }
 
 export {
-  HIGHEST_PUBLISHED_QUEST_LEVEL_NUMBER,
   loadLevelPickerShell,
   openLevelPicker
 };

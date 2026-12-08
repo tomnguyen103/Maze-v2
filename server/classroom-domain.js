@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { requiredString, requiredTimestamp } from "./clerk-event-fields.js";
 import publicEmailDomainSnapshot from "../data/public-email-domains.json" with {
   type: "json"
 };
@@ -26,7 +27,7 @@ export class ClassroomDomainConflictError extends Error {
 }
 
 /** @param {unknown} value */
-export function normalizeEmailDomain(value) {
+function normalizeEmailDomain(value) {
   const domain = typeof value === "string"
     ? value.trim().toLowerCase()
     : "";
@@ -93,9 +94,9 @@ export async function processClassroomAutoJoinEvent(
   const payload = /** @type {Record<string, unknown>} */ (
     event.payload ?? {}
   );
-  const userId = requiredString(payload.id);
+  const userId = requiredString(payload.id, "Clerk auto-join event");
   const domain = normalizeEmailDomain(payload.emailDomain);
-  requiredTimestamp(payload.occurredAt);
+  requiredTimestamp(payload.occurredAt, "Clerk auto-join");
   const classroomId = await store.classroomForDomain(domain);
   if (!classroomId) {
     return null;
@@ -113,26 +114,6 @@ export async function processClassroomAutoJoinEvent(
     },
     metadata: { classroomId, userId }
   };
-}
-
-/** @param {unknown} value */
-function requiredString(value) {
-  if (typeof value !== "string" || !value) {
-    throw new Error("Clerk auto-join event is invalid.");
-  }
-  return value;
-}
-
-/** @param {unknown} value */
-function requiredTimestamp(value) {
-  if (
-    typeof value !== "number" ||
-    !Number.isSafeInteger(value) ||
-    value <= 0
-  ) {
-    throw new Error("Clerk auto-join timestamp is invalid.");
-  }
-  return value;
 }
 
 /**

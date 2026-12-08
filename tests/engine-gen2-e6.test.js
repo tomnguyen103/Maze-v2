@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { applyAction, createRun } from "../src/game/engine-gen2/entry.js";
 import { escapeScore, holdsQuestions } from "../src/game/engine-gen2/helpers.js";
-import { offlineReplayConfigFor, ReplayInputError, verifyRunReplay } from "../server/run-replay.js";
-import { validateScoreInput } from "../server/player-validation.js";
+import { offlineReplayConfigFor, ReplayInputError, verifyOfflineRunReplay, verifyRunReplay } from "../server/run-replay.js";
+import { validateScoreSubmission } from "../server/player-validation.js";
 import { ACTIVE_RUN_RECOVERY_KEY, createActiveRunRecoveryController } from "../src/game/active-run-recovery.js";
 import { RUN_REPLAY_MAX_SCORE } from "../src/game/run-replay-contract.js";
 import { selectReviewedDeckQuestion } from "../src/questions/learning-deck-selection.js";
@@ -213,23 +213,82 @@ describe("B-128 wardensDefeated is at most wardenCount + 1", () => {
     expect(run.wardensDefeated).toBe(1);
   });
 
-  it("the server accepts wardenCount + 1 with a Gate Warden and refuses one more", () => {
+  it("the server replay accepts wardenCount + 1 with a Gate Warden and ignores inflated claims", () => {
     const config = /** @type {any} */ (offlineReplayConfigFor("trail-scout", 20, "warden-bells-v2"));
-    const input = (/** @type {number} */ wardensDefeated) => ({
-      idempotencyKey: "run_01J1E6B128",
+    const steps = /** @type {const} */ ([["up", -1, 0], ["right", 0, 1], ["down", 1, 0], ["left", 0, -1]]);
+    const nextStep = (/** @type {any} */ state, /** @type {{ row: number, col: number }[]} */ goals) => {
+      const key = (/** @type {{ row: number, col: number }} */ at) => `${at.row},${at.col}`;
+      const open = (/** @type {{ row: number, col: number }} */ at) => state.labyrinth[at.row]?.[at.col] === 1;
+      /** @type {Map<string, "up" | "right" | "down" | "left" | null>} */
+      const first = new Map([[key(state.explorer), null]]);
+      const queue = [{ row: state.explorer.row, col: state.explorer.col }];
+      for (let i = 0; i < queue.length; i += 1) {
+        const at = queue[i];
+        if (i > 0 && goals.some((goal) => key(goal) === key(at))) return first.get(key(at)) ?? null;
+        for (const [direction, dRow, dCol] of steps) {
+          const next = { row: at.row + dRow, col: at.col + dCol };
+          if (!open(next) || first.has(key(next))) continue;
+          first.set(key(next), i === 0 ? direction : first.get(key(at)) ?? null);
+          queue.push(next);
+        }
+      }
+      return null;
+    };
+    let run = createRun("E6-B128", config);
+    /** @type {Record<string, unknown>[]} */
+    const actions = [];
+    const defeated = new Set();
+    while ((run.status === "active" || run.status === "challenge") && actions.length < 2000) {
+      if (run.status === "challenge") {
+        const wardenId = run.challenge?.wardenId;
+        run = applyAction(run, { type: "provide-question", question: QUESTION });
+        actions.push({ type: "answer-question", questionRevisionId: QUESTION.id, optionId: QUESTION.answerId, elapsedMs: Math.round(run.elapsedMs) });
+        run = applyAction(run, { type: "answer-question", answerId: QUESTION.answerId });
+        defeated.add(wardenId);
+        continue;
+      }
+      const echoes = run.echoes.filter((echo) => !echo.collected);
+      const wardens = run.wardens.filter((warden) => !defeated.has(warden.id));
+      const direction = nextStep(run, echoes.length > 0 ? echoes : wardens.length > 0 ? wardens : [run.gate]);
+      expect(direction).toBeTruthy();
+      run = applyAction(run, { type: "tick", deltaMs: 250 });
+      actions.push({ type: "move", direction, elapsedMs: Math.round(run.elapsedMs) });
+      run = applyAction(run, {
+        type: "move",
+        direction: /** @type {"up" | "right" | "down" | "left"} */ (direction)
+      });
+    }
+    const actionLog = { version: 2, actions };
+    const submission = validateScoreSubmission({
+      idempotencyKey: "run_01J1E6B128_REPLAY",
+      runId: "access_01J1E6B128",
       levelId: "trail-scout",
       labyrinthNumber: 20,
       seed: "E6-B128",
-      wardensDefeated,
-      echoesCollected: config.echoCount,
-      moves: 90,
-      elapsedMs: 60000,
-      escaped: true,
+      wardensDefeated: config.wardenCount + 2,
       atlasRegionId: config.ruleset.atlasRegionId,
-      rulesetRevision: "warden-bells-v2"
+      rulesetRevision: "warden-bells-v2",
+      actionLog
     });
-    expect(validateScoreInput(input(config.wardenCount + 1)).wardensDefeated).toBe(config.wardenCount + 1);
-    expect(() => validateScoreInput(input(config.wardenCount + 2))).toThrow();
+    expect("wardensDefeated" in submission).toBe(false);
+    const replayed = verifyOfflineRunReplay(submission.actionLog, {
+      seed: submission.seed,
+      config,
+      questionForRevision: (id) => (id === QUESTION.id ? QUESTION : null)
+    });
+    expect(replayed.status).toBe("won");
+    expect(replayed.wardensDefeated).toBe(config.wardenCount + 1);
+    const inflatedLog = {
+      version: 2,
+      actions: [...actions, { type: "answer-question", questionRevisionId: QUESTION.id, optionId: QUESTION.answerId, elapsedMs: replayed.elapsedMs }]
+    };
+    expect(() =>
+      verifyOfflineRunReplay(inflatedLog, {
+        seed: submission.seed,
+        config,
+        questionForRevision: (id) => (id === QUESTION.id ? QUESTION : null)
+      })
+    ).toThrow(ReplayInputError);
   });
 
   it("the replay score bound still covers the best escape score", () => {

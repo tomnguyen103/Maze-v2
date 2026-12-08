@@ -2,7 +2,7 @@ export const OFFLINE_DEVICE_NONCE_KEY =
   "echo-maze:offline-device-installation:v1";
 
 /** @param {{ randomUUID?: () => string } | undefined} [cryptoLike] */
-export function createOfflineDeviceInstallationNonce(cryptoLike = globalThis.crypto) {
+function createOfflineDeviceInstallationNonce(cryptoLike = globalThis.crypto) {
   if (!cryptoLike || typeof cryptoLike.randomUUID !== "function") {
     throw new Error("Offline Continuity needs a secure device identifier.");
   }

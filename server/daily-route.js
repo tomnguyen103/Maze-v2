@@ -5,8 +5,10 @@ import {
 } from "../src/game/daily-labyrinth.js";
 import { answerDeletedUser } from "./deleted-user-guard.js";
 import {
+  hasOnlyKeys,
   methodNotAllowed,
   readJsonBody as readJsonBodyWith,
+  requireObjectRecord,
   sendJson
 } from "./http-retry.js";
 import { getLabyrinthConfig } from "../src/questions/quest-levels.js";
@@ -25,8 +27,8 @@ import {
 } from "./ruleset-generation-2.js";
 
 export const DAILY_LEADERBOARD_PATH = "/api/daily/leaderboard";
-export const DAILY_SCORES_PATH = "/api/daily/scores";
-export const DAILY_CONSTELLATION_PATH = "/api/daily/constellation";
+const DAILY_SCORES_PATH = "/api/daily/scores";
+const DAILY_CONSTELLATION_PATH = "/api/daily/constellation";
 export const DAILY_PATHS = new Set([
   DAILY_LEADERBOARD_PATH,
   DAILY_SCORES_PATH,
@@ -443,7 +445,11 @@ export function readJsonBody(request) {
 
 /** @param {unknown} value @param {ReturnType<typeof createDailyContract>} daily */
 function validateSubmission(value, daily) {
-  const input = record(value, "Daily submission must be an object.");
+  const input = requireObjectRecord(
+    value,
+    "Daily submission must be an object.",
+    DailyInputError
+  );
   if (
     !hasOnlyKeys(input, [
       "idempotencyKey",
@@ -456,7 +462,11 @@ function validateSubmission(value, daily) {
   ) {
     throw new DailyInputError("Daily submission is not valid.");
   }
-  const contract = record(input.contract, "Daily contract must be an object.");
+  const contract = requireObjectRecord(
+    input.contract,
+    "Daily contract must be an object.",
+    DailyInputError
+  );
   // The route date comes from the server clock once per request. A Run of
   // another UTC date is a plain mismatch, not a contract the server can serve (B-113).
   if (contract.date !== daily.date) {
@@ -477,7 +487,11 @@ function validateSubmission(value, daily) {
       409
     );
   }
-  const claimed = record(input.claimed, "Daily result claim must be an object.");
+  const claimed = requireObjectRecord(
+    input.claimed,
+    "Daily result claim must be an object.",
+    DailyInputError
+  );
   if (
     !hasOnlyKeys(claimed, CLAIM_KEYS) ||
     typeof claimed.status !== "string" ||
@@ -540,20 +554,4 @@ function publicEntry(entry) {
     score: entry.score,
     moves: entry.moves
   };
-}
-
-/** @param {unknown} value @param {string} message */
-function record(value, message) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new DailyInputError(message);
-  }
-  return /** @type {Record<string, unknown>} */ (value);
-}
-
-/** @param {Record<string, unknown>} value @param {string[]} keys */
-function hasOnlyKeys(value, keys) {
-  return (
-    Object.keys(value).length === keys.length &&
-    keys.every((key) => Object.hasOwn(value, key))
-  );
 }

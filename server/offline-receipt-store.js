@@ -1,9 +1,5 @@
+import { isoTimestamp } from "./iso-timestamp.js";
 import { withTenantContext } from "./tenant-context.js";
-
-/** @param {unknown} value */
-function instant(value) {
-  return value instanceof Date ? value.toISOString() : String(value);
-}
 
 /**
  * Database adapter for the existing migration 0024 definer functions. The
@@ -92,9 +88,9 @@ export function createOfflineReceiptStore(pool) {
                     : []
                 }
               : {}),
-            issuedAt: instant(row.issued_at),
-            playExpiresAt: instant(row.play_expires_at),
-            submissionExpiresAt: instant(row.submission_expires_at)
+            issuedAt: isoTimestamp(row.issued_at),
+            playExpiresAt: isoTimestamp(row.play_expires_at),
+            submissionExpiresAt: isoTimestamp(row.submission_expires_at)
           };
         }
       );

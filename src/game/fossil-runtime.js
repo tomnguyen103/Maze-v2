@@ -119,7 +119,6 @@ export function createFossilRuntime({
 
   return {
     getCollection: () => continuity.getCollection(),
-    getStatus: () => atlasStatus,
     async getSnapshot() {
       await refresh();
       return {

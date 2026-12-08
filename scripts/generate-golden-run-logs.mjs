@@ -113,7 +113,7 @@ const sha256 = (text) => createHash("sha256").update(text).digest("hex");
  *
  * @param {Run} run
  */
-export function projectRunState(run) {
+function projectRunState(run) {
   return {
     explorer: { row: run.explorer.row, col: run.explorer.col },
     vitality: run.explorer.vitality,
@@ -233,7 +233,7 @@ const unspentBell = (run) => run.signalBells.find((bell) => !bell.spent);
  *
  * @param {GoldenSpec} spec
  */
-export function recordGoldenLog(spec) {
+function recordGoldenLog(spec) {
   const classic = spec.revision === CLASSIC_REVISION;
   const ruleset = goldenRuleset(spec.revision, spec.labyrinthNumber);
   let run = createRun(spec.seed, { ...getLabyrinthConfig(spec.levelId, spec.labyrinthNumber), ruleset });

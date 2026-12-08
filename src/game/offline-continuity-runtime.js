@@ -792,7 +792,6 @@ export function createOfflineContinuityRuntime({
     loadQuestion,
     terminal,
     cancelPreparation,
-    setAccountScope,
-    isActive: () => active
+    setAccountScope
   };
 }

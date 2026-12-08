@@ -1,3 +1,4 @@
+import { nullableIsoTimestamp } from "./iso-timestamp.js";
 import { normalizeQuestion } from "../src/questions/question-contract.js";
 import { QUEST_LEVELS } from "../src/questions/quest-levels.js";
 
@@ -178,8 +179,8 @@ export function createQuestionBankStore(pool) {
             version: Number(row.version),
             status: String(row.status),
             content: row.content,
-            createdAt: asIso(row.created_at),
-            publishedAt: asIso(row.published_at)
+            createdAt: nullableIsoTimestamp(row.created_at),
+            publishedAt: nullableIsoTimestamp(row.published_at)
           });
         }
       }
@@ -503,14 +504,6 @@ async function rollback(client) {
     // Preserve the operation error; a dropped connection cannot roll back.
     return false;
   }
-}
-
-/** @param {unknown} value */
-function asIso(value) {
-  if (value === null || value === undefined) {
-    return null;
-  }
-  return value instanceof Date ? value.toISOString() : String(value);
 }
 
 /** @param {string} questionId @param {number} version */

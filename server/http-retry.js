@@ -30,7 +30,7 @@ export function setRetryAfter(response, status) {
   }
 }
 
-export class HttpInputError extends Error {
+class HttpInputError extends Error {
   /** @param {string} message @param {number} [status=400] */
   constructor(message, status = 400) {
     super(message);
@@ -182,4 +182,32 @@ export async function readJsonBody(
     throw new ErrorClass(notObjectMessage);
   }
   return parsed;
+}
+
+/**
+ * @param {unknown} value
+ * @param {string} [message]
+ * @param {new (message: string) => Error} [ErrorClass]
+ * @returns {Record<string, unknown>}
+ */
+export function requireObjectRecord(
+  value,
+  message = "Request body must be a JSON object.",
+  ErrorClass = HttpInputError
+) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new ErrorClass(message);
+  }
+  return /** @type {Record<string, unknown>} */ (value);
+}
+
+/**
+ * @param {Record<string, unknown>} value
+ * @param {readonly string[]} keys
+ */
+export function hasOnlyKeys(value, keys) {
+  return (
+    Object.keys(value).length === keys.length &&
+    keys.every((key) => Object.hasOwn(value, key))
+  );
 }

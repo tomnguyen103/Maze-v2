@@ -13,6 +13,8 @@
  * bottom of the stack where the module-boundary guard requires it.
  */
 
+export const QUEST_ID_PATTERN = /^(?:quest|legacy)_[A-Za-z0-9_-]{7,92}$/;
+
 /**
  * Quest II Quest IDs are prefixed at creation (`src/game/quest-content.js`).
  * Anything else — including a value that is not a string — is Quest I.

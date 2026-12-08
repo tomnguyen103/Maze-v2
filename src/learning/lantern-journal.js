@@ -3,8 +3,8 @@ import {
   isLearningMetadata
 } from "../questions/learning-objectives.js";
 
-export const LANTERN_JOURNAL_VERSION = 1;
-export const MAX_JOURNAL_EVENTS = 200;
+const LANTERN_JOURNAL_VERSION = 1;
+const MAX_JOURNAL_EVENTS = 200;
 const OUTCOMES = new Set(["correct", "wrong", "hint", "skip"]);
 const EVENT_ID_PATTERN =
   /^event_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

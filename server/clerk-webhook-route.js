@@ -4,6 +4,10 @@ import { safeErrorName } from "./safe-error-log.js";
 import { SYSTEM_ACTORS } from "./audit.js";
 import { verifiedEmailDomain } from "./classroom-domain.js";
 import {
+  requiredString,
+  requiredTimestamp
+} from "./clerk-event-fields.js";
+import {
   methodNotAllowed,
   readRawBody,
   sendJson
@@ -173,6 +177,8 @@ export function createClerkWebhookHandler({
   };
 }
 
+const CLERK_FIELD_LABEL = "Clerk event field";
+
 /**
  * Minimize verified Clerk events before they enter the retryable inbox. Public
  * profile fields, emails, images, and metadata are not Classroom authority.
@@ -186,7 +192,7 @@ export function createClerkWebhookHandler({
 function deliveryPayloadFrom(event) {
   const data = /** @type {Record<string, unknown>} */ (event.data ?? {});
   if (event.type === "user.deleted") {
-    return { id: requiredString(data.id) };
+    return { id: requiredString(data.id, CLERK_FIELD_LABEL) };
   }
   if (event.type === "user.created" || event.type === "user.updated") {
     const primaryEmailAddressId = data.primary_email_address_id;
@@ -209,7 +215,7 @@ function deliveryPayloadFrom(event) {
       return null;
     }
     return {
-      id: requiredString(data.id),
+      id: requiredString(data.id, CLERK_FIELD_LABEL),
       emailDomain,
       occurredAt: eventTimestamp(event)
     };
@@ -219,14 +225,14 @@ function deliveryPayloadFrom(event) {
     event.type === "organization.updated"
   ) {
     return {
-      id: requiredString(data.id),
-      name: requiredString(data.name),
+      id: requiredString(data.id, CLERK_FIELD_LABEL),
+      name: requiredString(data.name, CLERK_FIELD_LABEL),
       occurredAt: eventTimestamp(event)
     };
   }
   if (event.type === "organization.deleted") {
     return {
-      id: requiredString(data.id),
+      id: requiredString(data.id, CLERK_FIELD_LABEL),
       occurredAt: eventTimestamp(event)
     };
   }
@@ -240,10 +246,10 @@ function deliveryPayloadFrom(event) {
     const publicUserData =
       /** @type {Record<string, unknown>} */ (data.public_user_data ?? {});
     return {
-      id: requiredString(data.id),
-      classroomId: requiredString(organization.id),
-      userId: requiredString(publicUserData.user_id),
-      role: requiredString(data.role),
+      id: requiredString(data.id, CLERK_FIELD_LABEL),
+      classroomId: requiredString(organization.id, CLERK_FIELD_LABEL),
+      userId: requiredString(publicUserData.user_id, CLERK_FIELD_LABEL),
+      role: requiredString(data.role, CLERK_FIELD_LABEL),
       occurredAt: eventTimestamp(event)
     };
   }
@@ -253,23 +259,7 @@ function deliveryPayloadFrom(event) {
 /** @param {{ timestamp?: unknown, data: object }} event */
 function eventTimestamp(event) {
   const data = /** @type {Record<string, unknown>} */ (event.data);
-  const candidate = event.timestamp ?? data.updated_at;
-  if (
-    typeof candidate !== "number" ||
-    !Number.isSafeInteger(candidate) ||
-    candidate <= 0
-  ) {
-    throw new Error("Clerk event timestamp is invalid.");
-  }
-  return candidate;
-}
-
-/** @param {unknown} value */
-function requiredString(value) {
-  if (typeof value !== "string" || !value) {
-    throw new Error("Clerk event field is invalid.");
-  }
-  return value;
+  return requiredTimestamp(event.timestamp ?? data.updated_at, "Clerk event");
 }
 
 /** @param {import("node:http").IncomingMessage} request */

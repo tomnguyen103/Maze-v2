@@ -3,7 +3,7 @@ import { isQuietExpeditionSettings } from "./quiet-expedition.js";
 export const ACCESS_SETTINGS_STORAGE_KEY =
   "echo-maze:explorer-access-settings:v1";
 
-export const NARRATION_PACES = Object.freeze([
+const NARRATION_PACES = Object.freeze([
   "standard",
   "slower",
   "faster"

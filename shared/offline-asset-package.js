@@ -8,7 +8,13 @@
  */
 
 const VERSION_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+const ACCOUNT_SCOPE_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const ASSET_SCOPES = new Set(["public", "account"]);
+
+/** @param {unknown} value @returns {value is string} */
+export function validAccountScope(value) {
+  return typeof value === "string" && ACCOUNT_SCOPE_PATTERN.test(value);
+}
 
 /** @param {unknown} value @returns {OfflineAssetPackage} */
 export function normalizeOfflineAssetPackage(value) {
