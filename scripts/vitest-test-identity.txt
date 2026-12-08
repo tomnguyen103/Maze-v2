@@ -347,9 +347,6 @@ tests/audit-performance.test.js > US-03 and US-04 — the landing hero shows the
 tests/audit-performance.test.js > US-03 and US-04 — the landing hero shows the demo, the price and one trail US-03.1 shows a gameplay crop with alt text and 4:3 size in both markups
 tests/audit-performance.test.js > US-03 and US-04 — the landing hero shows the demo, the price and one trail US-03.3 keeps video, testimonials and extra copy out of the landing
 tests/audit-performance.test.js > US-03 and US-04 — the landing hero shows the demo, the price and one trail US-03.5 reserves the 4:3 crop frame so a failed image shifts nothing
-tests/audit-performance.test.js > US-03 and US-04 — the landing hero shows the demo, the price and one trail US-04.1 animates stroke-dashoffset from undrawn to drawn
-tests/audit-performance.test.js > US-03 and US-04 — the landing hero shows the demo, the price and one trail US-04.1 keeps the trail decorative with one path
-tests/audit-performance.test.js > US-03 and US-04 — the landing hero shows the demo, the price and one trail US-04.2 runs the trail animation once, only under no-preference
 tests/audit-performance.test.js > WP-01 — a visitor who never signs in never downloads Clerk does not initialize Clerk on load
 tests/audit-performance.test.js > WP-01 — a visitor who never signs in never downloads Clerk loads it on the first sign-in click instead
 tests/audit-performance.test.js > WP-01 — a visitor who never signs in never downloads Clerk reads Clerk's own signed-in hint rather than guessing
@@ -2048,14 +2045,6 @@ tests/offline-continuity-controller.test.js > offline continuity controller reje
 tests/offline-continuity-controller.test.js > offline continuity controller replaces an older outcome-only record when preparing a new Run
 tests/offline-continuity-controller.test.js > offline continuity controller reports quota failure without leaving a partial durable package
 tests/offline-continuity-controller.test.js > offline continuity controller stores a bounded outcome-only pending record at the terminal boundary
-tests/offline-continuity.test.js > Continue Offline eligibility is never offered for a Class Run
-tests/offline-continuity.test.js > Continue Offline eligibility is offered for an eligible Run holding a valid receipt
-tests/offline-continuity.test.js > Continue Offline eligibility is withheld once play authority has run out
-tests/offline-continuity.test.js > Continue Offline eligibility is withheld when the receipt names another device or Run
-tests/offline-continuity.test.js > Continue Offline eligibility is withheld without a receipt, or one that failed verification
-tests/offline-continuity.test.js > Network loss and expiry preserve rather than delete keeps a Class Run as paused recovery pending both authorities
-tests/offline-continuity.test.js > Network loss and expiry preserve rather than delete keeps a non-terminal Run when play authority expires offline
-tests/offline-continuity.test.js > Network loss and expiry preserve rather than delete keeps the outcome-only Run Record when the deadline is missed
 tests/offline-continuity.test.js > Verification labels keeps the log and retries when transport fails, resolving nothing
 tests/offline-continuity.test.js > Verification labels leaves a terminal rejection Offline—unverified with no cloud change
 tests/offline-continuity.test.js > Verification labels mints one idempotency key per Run, whatever the attempt
@@ -2083,13 +2072,6 @@ tests/offline-migration.test.js > Offline Run Continuity migration scopes ledger
 tests/offline-migration.test.js > Offline Run Continuity migration scopes the recorded outcome it reports to the Run that asked
 tests/offline-migration.test.js > Offline Run Continuity migration stores both expiry instants so no client clock is trusted
 tests/offline-migration.test.js > Offline Run Continuity migration wraps the whole migration in one transaction
-tests/offline-practice-and-scrub.test.js > Offline Practice cannot answer anything but the Question it is on
-tests/offline-practice-and-scrub.test.js > Offline Practice keys the Practice pin apart from any Quest Run pin
-tests/offline-practice-and-scrub.test.js > Offline Practice leaves nothing behind for a closed or refreshed tab to sync
-tests/offline-practice-and-scrub.test.js > Offline Practice never touches Quest, score, Run Record, or shared state
-tests/offline-practice-and-scrub.test.js > Offline Practice pins exactly one Trail of three required and up to two optional
-tests/offline-practice-and-scrub.test.js > Offline Practice queues coarse outcomes only, never an option or reviewed text
-tests/offline-practice-and-scrub.test.js > Offline Practice syncs idempotently when the same tab reconnects
 tests/offline-practice-and-scrub.test.js > Offline sign-out cleanup detects a receipt left by a different identity before startup reuse
 tests/offline-practice-and-scrub.test.js > Offline sign-out cleanup erases every account-scoped artefact, asserted per key
 tests/offline-practice-and-scrub.test.js > Offline sign-out cleanup leaves another account nothing to reuse or inspect
@@ -3224,9 +3206,7 @@ tests/theme.test.js > theme choice defaults to system
 tests/theme.test.js > theme choice falls back to system rather than trusting a corrupted value
 tests/theme.test.js > theme choice keeps the change when storage refuses to persist it
 tests/theme.test.js > theme choice never throws when storage is unreachable
-tests/theme.test.js > theme choice offers the other surface, so one control is one tap
 tests/theme.test.js > theme choice removes both when the choice is system
-tests/theme.test.js > theme choice resolves system against the OS and an explicit choice against nothing
 tests/theme.test.js > theme choice stamps an explicit choice and stores it
 tests/theme.test.js > theme choice survives a localStorage getter that throws
 tests/trail-compass.test.js > R5g generation 2 marks counts Remembered passages only, skipping walls and seen tiles
