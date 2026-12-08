@@ -225,40 +225,6 @@ export function validateScoreSubmission(value) {
       "Reload this page to update the game client."
     );
   }
-  const header = validateScoreRun(input, () => {
-    if (typeof input.runId !== "string" || !RUN_ID_PATTERN.test(input.runId)) {
-      throw new InputError("Run id is not valid.");
-    }
-    if (
-      input.replayOwnerId !== undefined &&
-      (typeof input.replayOwnerId !== "string" ||
-        !OWNER_ID_PATTERN.test(input.replayOwnerId))
-    ) {
-      throw new InputError("Run Replay owner is not valid.");
-    }
-  });
-  return {
-    kind: /** @type {const} */ ("replay"),
-    idempotencyKey: header.idempotencyKey,
-    runId: /** @type {string} */ (input.runId),
-    levelId: header.levelId,
-    labyrinthNumber: header.labyrinthNumber,
-    seed: header.seed,
-    atlasRegionId: header.atlasRegionId,
-    rulesetRevision: header.rulesetRevision,
-    replayOwnerId:
-      typeof input.replayOwnerId === "string" ? input.replayOwnerId : null,
-    actionLog: input.actionLog
-  };
-}
-
-/**
- * The fields both score shapes share: Run identity and its scoring partition.
- *
- * @param {Record<string, unknown>} input
- * @param {() => void} checkShape checks that run after the Quest Level and seed
- */
-function validateScoreRun(input, checkShape) {
   if (
     typeof input.idempotencyKey !== "string" ||
     !IDEMPOTENCY_PATTERN.test(input.idempotencyKey) ||
@@ -272,8 +238,16 @@ function validateScoreRun(input, checkShape) {
   if (typeof input.seed !== "string" || !SEED_PATTERN.test(input.seed)) {
     throw new InputError("Run seed is not valid.");
   }
-  checkShape();
-
+  if (typeof input.runId !== "string" || !RUN_ID_PATTERN.test(input.runId)) {
+    throw new InputError("Run id is not valid.");
+  }
+  if (
+    input.replayOwnerId !== undefined &&
+    (typeof input.replayOwnerId !== "string" ||
+      !OWNER_ID_PATTERN.test(input.replayOwnerId))
+  ) {
+    throw new InputError("Run Replay owner is not valid.");
+  }
   const labyrinthNumber = boundedInteger(
     input,
     "labyrinthNumber",
@@ -281,31 +255,37 @@ function validateScoreRun(input, checkShape) {
     20,
     "Labyrinth"
   );
-  const run = {
-    idempotencyKey: input.idempotencyKey,
-    levelId: input.levelId,
-    labyrinthNumber,
-    seed: input.seed,
-    ...validateScorePartition({
-      atlasRegionId: input.atlasRegionId,
-      rulesetRevision: input.rulesetRevision,
-      labyrinthNumber
-    })
-  };
+  const partition = validateScorePartition({
+    atlasRegionId: input.atlasRegionId,
+    rulesetRevision: input.rulesetRevision,
+    labyrinthNumber
+  });
   if (
     !normalizeRunRuleset(
       {
-        atlasRegionId: run.atlasRegionId,
-        revision: run.rulesetRevision
+        atlasRegionId: partition.atlasRegionId,
+        revision: partition.rulesetRevision
       },
-      run.labyrinthNumber
+      labyrinthNumber
     )
   ) {
     throw new InputError(
       "Score Region and ruleset do not match the selected Labyrinth."
     );
   }
-  return run;
+  return {
+    kind: /** @type {const} */ ("replay"),
+    idempotencyKey: input.idempotencyKey,
+    runId: input.runId,
+    levelId: input.levelId,
+    labyrinthNumber,
+    seed: input.seed,
+    atlasRegionId: partition.atlasRegionId,
+    rulesetRevision: partition.rulesetRevision,
+    replayOwnerId:
+      typeof input.replayOwnerId === "string" ? input.replayOwnerId : null,
+    actionLog: input.actionLog
+  };
 }
 
 /** @param {{ atlasRegionId?: unknown, rulesetRevision?: unknown, labyrinthNumber?: number }} input */

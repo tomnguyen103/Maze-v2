@@ -4,6 +4,7 @@ import { normalizeDatabaseConnectionString } from "../server/database.js";
 import {
   AUDIT_GENESIS_HASH,
   createAuditStore,
+  readAuditChain,
   verifyAuditChain
 } from "../server/audit-store.js";
 
@@ -46,7 +47,7 @@ describe.runIf(runIntegration)("Audit store on PostgreSQL", () => {
     const second = await store.appendAudit(event("two"));
     expect(String(second.prev_hash)).toBe(String(first.row_hash));
 
-    const rows = await store.readChain({
+    const rows = await readAuditChain(pool.query.bind(pool), {
       afterId: Number(first.id) - 1,
       limit: 2
     });
@@ -68,7 +69,7 @@ describe.runIf(runIntegration)("Audit store on PostgreSQL", () => {
     await Promise.all(
       ["a", "b", "c", "d", "e"].map((suffix) => store.appendAudit(event(suffix)))
     );
-    const rows = await store.readChain({
+    const rows = await readAuditChain(pool.query.bind(pool), {
       afterId: Number(firstId.rows[0].next) - 1,
       limit: 10
     });
@@ -95,7 +96,7 @@ describe.runIf(runIntegration)("Audit store on PostgreSQL", () => {
            "resource_type": "player_profile" }'
       )`
     );
-    const rows = await createAuditStore(pool).readChain({
+    const rows = await readAuditChain(pool.query.bind(pool), {
       afterId: Number(inserted.rows[0].id) - 1,
       limit: 1
     });

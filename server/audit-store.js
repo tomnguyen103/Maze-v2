@@ -222,13 +222,6 @@ export function createAuditStore(pool) {
         throw new Error("Privileged audit append returned no row.");
       }
       return inserted.rows[0];
-    },
-
-    /**
-     * @param {{ afterId?: number, limit?: number }} [options]
-     */
-    readChain(options) {
-      return readAuditChain(pool.query.bind(pool), options);
     }
   };
 }
