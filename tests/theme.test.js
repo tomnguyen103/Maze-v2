@@ -5,10 +5,8 @@ import {
   applyThemeChoice,
   isThemeChoice,
   nextThemeChoice,
-  nextTheme,
   onThemeChoiceChange,
   readThemeChoice,
-  resolveTheme,
   THEME_CHOICES,
   THEME_COLORS,
   THEME_STORAGE_KEY
@@ -93,20 +91,6 @@ describe("theme choice", () => {
       if (original) Object.defineProperty(globalThis, "localStorage", original);
       else Reflect.deleteProperty(globalThis, "localStorage");
     }
-  });
-
-  it("resolves system against the OS and an explicit choice against nothing", () => {
-    expect(resolveTheme("system", true)).toBe("dark");
-    expect(resolveTheme("system", false)).toBe("light");
-    // An explicit choice wins in both directions: choosing Light on a dark OS
-    // has to actually give light.
-    expect(resolveTheme("light", true)).toBe("light");
-    expect(resolveTheme("dark", false)).toBe("dark");
-  });
-
-  it("offers the other surface, so one control is one tap", () => {
-    expect(nextTheme("light")).toBe("dark");
-    expect(nextTheme("dark")).toBe("light");
   });
 
   it("stamps an explicit choice and stores it", () => {

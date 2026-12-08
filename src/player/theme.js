@@ -49,31 +49,6 @@ export function readThemeChoice(storage) {
 }
 
 /**
- * The surface a choice resolves to right now.
- *
- * @param {ThemeChoice} choice
- * @param {boolean} systemPrefersDark
- * @returns {"light" | "dark"}
- */
-export function resolveTheme(choice, systemPrefersDark) {
-  if (choice === "light" || choice === "dark") {
-    return choice;
-  }
-  return systemPrefersDark ? "dark" : "light";
-}
-
-/**
- * The theme a control should offer next, and the one its icon should show.
- * One button, one tap: whatever is on screen now, this is the other one.
- *
- * @param {"light" | "dark"} current
- * @returns {"light" | "dark"}
- */
-export function nextTheme(current) {
-  return current === "dark" ? "light" : "dark";
-}
-
-/**
  * The choice a cycle button moves to next: light, dark, system, then light.
  *
  * @param {ThemeChoice} choice
