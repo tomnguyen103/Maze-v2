@@ -222,33 +222,4 @@ describe("US-03 and US-04 — the landing hero shows the demo, the price and one
       /\.landing-hero__frame \{[^}]*aspect-ratio: 4 \/ 3;/
     );
   });
-
-  it("US-04.1 keeps the trail decorative with one path", () => {
-    for (const markup of markups()) {
-      const trail = markup.match(/<svg class="landing-hero__trail"[\s\S]*?<\/svg>/)?.[0] ?? "";
-      expect(trail).toContain('aria-hidden="true" focusable="false"');
-      expect(trail.match(/<path\b/g)).toHaveLength(1);
-    }
-  });
-
-  it("US-04.1 animates stroke-dashoffset from undrawn to drawn", () => {
-    const css = source("src/daylight.css");
-    const keyframes = css.indexOf("@keyframes landing-trail-draw {");
-    expect(keyframes).toBeGreaterThan(-1);
-    expect(css.slice(keyframes, keyframes + 200)).toMatch(
-      /from\s*\{[^}]*stroke-dashoffset:\s*1;[^}]*\}\s*to\s*\{[^}]*stroke-dashoffset:\s*0;/
-    );
-  });
-
-  it("US-04.2 runs the trail animation once, only under no-preference", () => {
-    // The stylesheet can use CRLF line endings, so line breaks are normalized.
-    const css = source("src/daylight.css").replace(/\r\n/g, "\n");
-    const start = css.indexOf("@media (prefers-reduced-motion: no-preference) {");
-    expect(start).toBeGreaterThan(-1);
-    const block = css.slice(start, css.indexOf("\n}\n", start));
-    expect(block).toContain("animation-name: landing-trail-draw");
-    expect(block).toContain("animation-iteration-count: 1");
-    expect(block).toContain("animation-fill-mode: both");
-    expect(css.slice(0, start)).not.toContain("animation-name: landing-trail-draw");
-  });
 });

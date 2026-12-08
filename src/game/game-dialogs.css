@@ -1460,7 +1460,6 @@ dialog > .dialog-heading > button {
   background: var(--color-water-1);
   font-family: var(--font-display);
   font-size: 1.5rem;
-  font-weight: 800;
 }
 
 .challenge-dialog[data-kind="gate-warden"] .challenge-dialog__crest {
@@ -1497,7 +1496,6 @@ dialog > .dialog-heading > button {
   margin: var(--space-6) 0 var(--space-4);
   font-family: var(--font-display);
   font-size: clamp(1.35rem, 4vw, 1.9rem);
-  font-weight: 720;
   letter-spacing: -0.035em;
   line-height: 1.12;
 }

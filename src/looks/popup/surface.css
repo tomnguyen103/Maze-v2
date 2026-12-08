@@ -286,11 +286,6 @@
   aspect-ratio: 1;
 }
 
-/* The Popup hero is a board crop, so the line hides. */
-.landing-hero__trail {
-  display: none;
-}
-
 /* Motion layer: paper decorations over the board. The pieces ignore input and never change layout.
    The layer covers the board canvas only. The canvas margin holds the coordinate labels. */
 .motion-layer {

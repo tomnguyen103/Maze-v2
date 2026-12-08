@@ -30,27 +30,6 @@ export function createRunActionLog() {
 }
 
 /**
- * @param {RunActionLog} log
- * @param {GameRun} previous
- * @param {Parameters<(typeof import("./engine-gen1/game-session.js"))["applyAction"]>[1]} action
- * @param {GameRun} next
- * @returns {RunActionLog}
- */
-export function appendRunAction(log, previous, action, next) {
-  const entry = replayEntry(previous, action, next);
-  if (!entry) {
-    return log;
-  }
-  if (log.actions.length >= RUN_ACTION_LOG_MAX_ACTIONS) {
-    throw new Error("Run Action Log has too many actions.");
-  }
-  return {
-    version: RUN_ACTION_LOG_VERSION,
-    actions: [...log.actions, entry]
-  };
-}
-
-/**
  * Browser-safe append boundary. A Daily that exceeds the replay protocol
  * remains playable, but its truncated log must not be submitted as verified.
  *

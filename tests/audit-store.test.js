@@ -317,7 +317,7 @@ describe("createAuditStore", () => {
     const pool = createFakePool({
       rows: [[{ id: 1, prev_hash: AUDIT_GENESIS_HASH }]]
     });
-    await createAuditStore(pool).readChain();
+    await readAuditChain(pool.query.bind(pool));
     const read = pool.calls.find((call) =>
       call.sql.includes("FROM audit_events")
     );

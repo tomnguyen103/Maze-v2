@@ -1,19 +1,8 @@
-import {
-  offlinePlayAuthorityOpen,
-  offlineSubmissionOpen,
-  receiptBindingMatches
-} from "../../shared/offline-receipt.js";
-
 /**
  * The Continue Offline player flow, per ADRs 0034 and 0035.
  *
- * Three things decide everything here. Continue Offline is offered only for an
- * eligible Guest or Personal Run holding a receipt that verifies and still has
- * play authority. A Class Run is never offered it — a disconnected client
- * cannot establish that Membership and assignment authority are still active,
- * so it is preserved as paused local recovery and resumed only after an online
- * recheck of both. And the label an Explorer sees is always the truth about
- * verification, never an optimistic guess.
+ * The label an Explorer sees is always the truth about verification, never an
+ * optimistic guess.
  *
  * @typedef {import("../../shared/offline-receipt.js").OfflineReceipt} OfflineReceipt
  * @typedef {"pending" | "verified" | "unverified"} VerificationState
@@ -28,83 +17,6 @@ export function verificationLabel(state) {
     return PENDING_VERIFICATION_LABEL;
   }
   return state === "unverified" ? OFFLINE_UNVERIFIED_LABEL : "";
-}
-
-/**
- * @param {{
- *   receipt: OfflineReceipt | null,
- *   verified: boolean,
- *   classroomId: string | null,
- *   run: {
- *     runId: string,
- *     seed: string,
- *     levelId: string,
- *     labyrinthNumber: number,
- *     rulesetRevision: string
- *   },
- *   deviceInstallationHash: string,
- *   contentPackHash: string,
- *   now: Date
- * }} context
- * @returns {{ offered: boolean, reason?: string }}
- */
-export function offlineContinuityOffer(context) {
-  if (context.classroomId) {
-    // Not "no receipt yet" but "never": ADR 0034 makes Class Play ineligible,
-    // and offering it here would promise something the server refuses to sign.
-    return { offered: false, reason: "class-run" };
-  }
-  if (!context.receipt || !context.verified) {
-    return { offered: false, reason: "receipt" };
-  }
-  if (
-    !receiptBindingMatches(context.receipt, {
-      runId: context.run.runId,
-      deviceInstallationHash: context.deviceInstallationHash,
-      seed: context.run.seed,
-      levelId: context.run.levelId,
-      labyrinthNumber: context.run.labyrinthNumber,
-      rulesetRevision: context.run.rulesetRevision,
-      contentPackHash: context.contentPackHash
-    })
-  ) {
-    return { offered: false, reason: "binding" };
-  }
-  if (!offlinePlayAuthorityOpen(context.receipt, context.now)) {
-    return { offered: false, reason: "expired" };
-  }
-  return { offered: true };
-}
-
-/**
- * What happens to a Class Run when the network drops. Never a deletion: the
- * Run is preserved exactly as it was, and continuing requires both authorities
- * to be rechecked online.
- */
-export function classRunNetworkLoss() {
-  return {
-    preserved: "paused-local-recovery",
-    resumeRequires: Object.freeze(["membership", "assignment"])
-  };
-}
-
-/**
- * Play authority running out mid-Run is not a loss of progress. The Run is
- * preserved as paused Active Run Recovery and Continue Offline asks for a
- * reconnection instead.
- *
- * @param {OfflineReceipt} receipt
- * @param {Date} now
- */
-export function offlinePlayExpiry(receipt, now) {
-  if (offlinePlayAuthorityOpen(receipt, now)) {
-    return { expired: false };
-  }
-  return {
-    expired: true,
-    preserved: "paused-local-recovery",
-    resumeRequires: Object.freeze(["reconnect"])
-  };
 }
 
 /**
@@ -155,27 +67,6 @@ export function reconcileOfflineRun({ outcome, transportFailed = false }) {
     discardDetailedLog: true,
     retry: false,
     cloudWritten: false
-  };
-}
-
-/**
- * Missing the submission deadline keeps the outcome-only local Run Record and
- * discards the detailed log. Expiry never deletes what the Explorer did.
- *
- * @param {OfflineReceipt} receipt
- * @param {Date} terminalAt
- * @param {Date} now
- */
-export function offlineSubmissionExpiry(receipt, terminalAt, now) {
-  if (offlineSubmissionOpen(receipt, terminalAt, now)) {
-    return { expired: false, discardDetailedLog: false };
-  }
-  return {
-    expired: true,
-    discardDetailedLog: true,
-    verification: /** @type {VerificationState} */ ("unverified"),
-    label: OFFLINE_UNVERIFIED_LABEL,
-    keepsRunRecord: true
   };
 }
 

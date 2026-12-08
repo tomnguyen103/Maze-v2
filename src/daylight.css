@@ -2208,20 +2208,6 @@ body[data-run-mode="first-light"] .play-workbench {
   background: radial-gradient(circle, var(--color-explorer) 0 40%, transparent 45%);
 }
 
-/* The course line follows the chart in the DOM; flex order moves it out of document order, to sit above the legend. */
-.landing-hero__trail {
-  order: 2;
-  width: 100%;
-  height: 3rem;
-  margin-block: var(--space-3);
-  overflow: visible;
-  fill: none;
-  stroke: var(--color-signal);
-  stroke-width: 2;
-  stroke-linejoin: miter;
-  pointer-events: none;
-}
-
 .landing-page :is(a, button):focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 3px;
@@ -2234,10 +2220,6 @@ body[data-run-mode="first-light"] .play-workbench {
 }
 
 @media (max-width: 58rem) {
-  .landing-hero__trail {
-    stroke-width: 3.7;
-  }
-
   .landing-hero {
     grid-template-columns: 1fr;
   }
@@ -2276,27 +2258,5 @@ body[data-run-mode="first-light"] .play-workbench {
 
   .landing-levels li {
     display: grid;
-  }
-}
-
-@keyframes landing-trail-draw {
-  from {
-    stroke-dashoffset: 1;
-  }
-
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-/* One draw of the trail, shown only when motion is not reduced. */
-@media (prefers-reduced-motion: no-preference) {
-  .landing-hero__trail {
-    stroke-dasharray: 1;
-    animation-name: landing-trail-draw;
-    animation-duration: 1.6s;
-    animation-timing-function: ease-out;
-    animation-iteration-count: 1;
-    animation-fill-mode: both;
   }
 }

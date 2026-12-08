@@ -1,11 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { applyAction, createRun } from "../src/game/engine-gen1/game-session.js";
 import {
-  appendRunAction,
   createRunActionLog,
   RUN_ACTION_LOG_MAX_ACTIONS,
   tryAppendRunAction
 } from "../src/game/run-action-log.js";
+
+/** @param {ReturnType<typeof tryAppendRunAction>} log */
+function requireLog(log) {
+  expect(log).not.toBeNull();
+  if (!log) {
+    throw new Error("Expected RunActionLog, got null");
+  }
+  return log;
+}
 
 describe("Run Action Log", () => {
   it("records only successful replay-required player actions", () => {
@@ -31,20 +39,24 @@ describe("Run Action Log", () => {
     const pulsed = applyAction(moved, pulseAction);
 
     let log = createRunActionLog();
-    log = appendRunAction(log, original, blockedAction, blocked);
-    log = appendRunAction(
-      log,
-      original,
-      { type: "tick", deltaMs: 125 },
-      afterTick
+    log = requireLog(tryAppendRunAction(log, original, blockedAction, blocked));
+    log = requireLog(
+      tryAppendRunAction(
+        log,
+        original,
+        { type: "tick", deltaMs: 125 },
+        afterTick
+      )
     );
-    log = appendRunAction(log, afterTick, moveAction, moved);
-    log = appendRunAction(log, moved, pulseAction, pulsed);
-    log = appendRunAction(
-      log,
-      pulsed,
-      { type: "pause" },
-      applyAction(pulsed, { type: "pause" })
+    log = requireLog(tryAppendRunAction(log, afterTick, moveAction, moved));
+    log = requireLog(tryAppendRunAction(log, moved, pulseAction, pulsed));
+    log = requireLog(
+      tryAppendRunAction(
+        log,
+        pulsed,
+        { type: "pause" },
+        applyAction(pulsed, { type: "pause" })
+      )
     );
 
     expect(log).toEqual({
@@ -97,14 +109,20 @@ describe("Run Action Log", () => {
     const skipped = applyAction(nextQuestion, skipAction);
 
     let log = createRunActionLog();
-    log = appendRunAction(log, challenged, answerAction, answered);
-    log = appendRunAction(
-      log,
-      answered,
-      { type: "provide-question", question },
-      nextQuestion
+    log = requireLog(
+      tryAppendRunAction(log, challenged, answerAction, answered)
     );
-    log = appendRunAction(log, nextQuestion, skipAction, skipped);
+    log = requireLog(
+      tryAppendRunAction(
+        log,
+        answered,
+        { type: "provide-question", question },
+        nextQuestion
+      )
+    );
+    log = requireLog(
+      tryAppendRunAction(log, nextQuestion, skipAction, skipped)
+    );
 
     expect(log).toEqual({
       version: 1,
