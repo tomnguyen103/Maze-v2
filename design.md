@@ -51,7 +51,6 @@ colours stay inside that chunk.
 | Cover text | `oklch(42.6% 0.07 186.8)` | `oklch(80% 0.1 186)` | `--cover-deep` |
 | Primary pull-tab fill | `oklch(42.6% 0.07 186.8)` | same | `--cover-fill` |
 | Clover body | `oklch(84.4% 0.092 2)` | same | `--clover` |
-| Clover scarf | `oklch(69.8% 0.117 185.5)` | same | `--scarf` |
 | Fangmoor fur | `oklch(26% 0.086 299.6)` | same | `--fur` |
 | Focus ring, 3:1 on paper, card, and cover | `oklch(36% 0.15 285)` | `oklch(95% 0.03 86)` | `--focus` |
 

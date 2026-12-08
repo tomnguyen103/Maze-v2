@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { applyAction, createRun } from "../src/game/engine-gen2/entry.js";
 import { escapeScore, holdsQuestions } from "../src/game/engine-gen2/helpers.js";
-import { offlineReplayConfigFor, ReplayInputError, verifyRunReplay } from "../server/run-replay.js";
+import { offlineReplayConfigFor, ReplayInputError, verifyOfflineRunReplay, verifyRunReplay } from "../server/run-replay.js";
 import { validateScoreSubmission } from "../server/player-validation.js";
 import { ACTIVE_RUN_RECOVERY_KEY, createActiveRunRecoveryController } from "../src/game/active-run-recovery.js";
 import { RUN_REPLAY_MAX_SCORE } from "../src/game/run-replay-contract.js";
@@ -242,7 +242,7 @@ describe("B-128 wardensDefeated is at most wardenCount + 1", () => {
       if (run.status === "challenge") {
         const wardenId = run.challenge?.wardenId;
         run = applyAction(run, { type: "provide-question", question: QUESTION });
-        actions.push({ type: "answer-question", answerId: QUESTION.answerId, elapsedMs: Math.round(run.elapsedMs) });
+        actions.push({ type: "answer-question", questionRevisionId: QUESTION.id, optionId: QUESTION.answerId, elapsedMs: Math.round(run.elapsedMs) });
         run = applyAction(run, { type: "answer-question", answerId: QUESTION.answerId });
         defeated.add(wardenId);
         continue;
@@ -258,7 +258,7 @@ describe("B-128 wardensDefeated is at most wardenCount + 1", () => {
         direction: /** @type {"up" | "right" | "down" | "left"} */ (direction)
       });
     }
-    const actionLog = { version: 1, actions };
+    const actionLog = { version: 2, actions };
     const submission = validateScoreSubmission({
       idempotencyKey: "run_01J1E6B128_REPLAY",
       runId: "access_01J1E6B128",
@@ -271,19 +271,23 @@ describe("B-128 wardensDefeated is at most wardenCount + 1", () => {
       actionLog
     });
     expect("wardensDefeated" in submission).toBe(false);
-    const replayed = verifyRunReplay(submission.actionLog, {
+    const replayed = verifyOfflineRunReplay(submission.actionLog, {
       seed: submission.seed,
       config,
-      questionFor: () => QUESTION
+      questionForRevision: (id) => (id === QUESTION.id ? QUESTION : null)
     });
     expect(replayed.status).toBe("won");
     expect(replayed.wardensDefeated).toBe(config.wardenCount + 1);
     const inflatedLog = {
-      version: 1,
-      actions: [...actions, { type: "answer-question", answerId: QUESTION.answerId, elapsedMs: replayed.elapsedMs }]
+      version: 2,
+      actions: [...actions, { type: "answer-question", questionRevisionId: QUESTION.id, optionId: QUESTION.answerId, elapsedMs: replayed.elapsedMs }]
     };
     expect(() =>
-      verifyRunReplay(inflatedLog, { seed: submission.seed, config, questionFor: () => QUESTION })
+      verifyOfflineRunReplay(inflatedLog, {
+        seed: submission.seed,
+        config,
+        questionForRevision: (id) => (id === QUESTION.id ? QUESTION : null)
+      })
     ).toThrow(ReplayInputError);
   });
 
