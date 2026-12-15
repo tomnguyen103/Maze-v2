@@ -1210,6 +1210,7 @@ tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-
 tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) accepts a Run of windways-v3 on its first seed
 tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) creates a Run on the first attempt without a retry mark
 tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) keeps the retry rate low: at most 24 of 40 first seeds fail at each Quest Level of each revision (ADR 0071)
+tests/engine-gen2-validator.test.js > E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30) reports all reachability failures when the Explorer starts on a wall
 tests/engine-gen2.test.js > E0d1 engine generation 2 E0d1 no generation 2 file imports a generation 1 file
 tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 R-32 huntDistance sets how near a Warden hunts
 tests/engine-gen2.test.js > E0d2 generation 2 reads its rules from the config row E0d2 keeps only the known rules fields
