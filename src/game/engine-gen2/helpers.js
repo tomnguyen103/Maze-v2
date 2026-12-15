@@ -359,13 +359,15 @@ export function findPar(run, mask) {
  * @param {Position} start
  * @param {(EchoBridge | TideDoor)[]} [shortcuts]
  * @param {Set<string>} [reserved]
+ * @param {number} [limit] Include tiles at most this many steps from the start.
  */
-export function distancesFrom(labyrinth, start, shortcuts = [], reserved = new Set()) {
+export function distancesFrom(labyrinth, start, shortcuts = [], reserved = new Set(), limit = Infinity) {
   const distances = new Map([[positionKey(start), 0]]);
   const queue = [start];
   const d = [0];
   for (let index = 0; index < queue.length; index += 1) {
     const distance = d[index] + 1;
+    if (distance > limit) break;
     for (const neighbor of passageNeighbors(labyrinth, queue[index], shortcuts)) {
       const key = positionKey(neighbor);
       if (distances.has(key) || reserved.has(key)) continue;

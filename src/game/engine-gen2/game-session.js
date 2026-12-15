@@ -255,7 +255,8 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
       const b = positionKey(isW ? c.destination : c.to);
       if (res.has(a) || res.has(b)) continue;
       out.push(c);
-      if (!everyReachableTileReachesObjectives(labyrinth, explorerPosition, objectives, isW ? out : [], isW ? [] : out)) {
+      // Shortcuts only add edges to a connected Labyrinth. Only Windways can trap the Explorer.
+      if (isW && !everyReachableTileReachesObjectives(labyrinth, explorerPosition, objectives, out, [])) {
         out.pop();
         continue;
       }
@@ -274,16 +275,8 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
           const q = { row: r + dr, col: c + dc };
           if (!isPassage(labyrinth, p) || !isPassage(labyrinth, q)) continue;
           if (occupied.has(positionKey(p)) || occupied.has(positionKey(q))) continue;
-          // The generated Labyrinth is connected. With the middle tile blocked,
-          // only the three tiles on either side can form a four-Move detour.
-          const hasShortDetour = [-1, 1].some((side) => {
-            const row = r + side * dc;
-            const col = c + side * dr;
-            return labyrinth[row][col] === 1 &&
-              labyrinth[row - dr][col - dc] === 1 &&
-              labyrinth[row + dr][col + dc] === 1;
-          });
-          if (!hasShortDetour) {
+          // The Labyrinth is connected. A tile outside this search is more than four Moves away.
+          if (!distancesFrom(labyrinth, p, undefined, undefined, 4).has(positionKey(q))) {
             out.push({ from: p, to: q });
           }
         }
@@ -291,8 +284,21 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
     }
     return out;
   };
+  const windwayCandidates = () => {
+    const out = [];
+    for (const source of openTiles) {
+      if (occupied.has(positionKey(source))) continue;
+      for (const d of DIRECTIONS) {
+        const destination = { row: source.row + d.row, col: source.col + d.col };
+        if (isPassage(labyrinth, destination) && !occupied.has(positionKey(destination))) {
+          out.push({ source, destination, direction: d.name });
+        }
+      }
+    }
+    return out;
+  };
   const windways = rules.twist === "windways"
-    ? pickEdges(openTiles.filter((s) => !occupied.has(positionKey(s))).flatMap((s) => DIRECTIONS.map((d) => ({ source: s, destination: { row: s.row + d.row, col: s.col + d.col }, direction: d.name })).filter((w) => isPassage(labyrinth, w.destination) && !occupied.has(positionKey(w.destination)))), rules.twistCounts.windways, true)
+    ? pickEdges(windwayCandidates(), rules.twistCounts.windways, true)
     : [];
   const echoBridges = rules.twist === "echo-bridges"
     ? pickEdges(scCand(), echoes.length).map(({ from, to }, echoIndex) => ({ echoIndex, from, to, open: false }))
@@ -1137,14 +1143,16 @@ function generateLabyrinth(size, random, loops) {
   L[1][1] = 1;
   while (stack.length) {
     const [r, c] = stack[stack.length - 1];
-    const cand = DIRECTIONS.map((d) => [r + d.row * 2, c + d.col * 2, r + d.row, c + d.col])
-      .filter(([nr, nc]) => nr > 0 && nr < size - 1 && nc > 0 && nc < size - 1 && L[nr][nc] === 0);
+    // Odd coordinates on an odd-sized grid never land on the outer wall.
+    const cand = DIRECTIONS.filter((d) => L[r + d.row * 2]?.[c + d.col * 2] === 0);
     if (!cand.length) {
       stack.pop();
       continue;
     }
-    const [nr, nc, br, bc] = cand[Math.floor(random() * cand.length)];
-    L[br][bc] = L[nr][nc] = 1;
+    const d = cand[Math.floor(random() * cand.length)];
+    const nr = r + d.row * 2;
+    const nc = c + d.col * 2;
+    L[r + d.row][c + d.col] = L[nr][nc] = 1;
     stack.push([nr, nc]);
   }
   const lc = [];
