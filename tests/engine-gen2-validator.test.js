@@ -67,6 +67,12 @@ describe("E0e generation 2 validator (R-01, R-02, R-03, R-21, R-30)", () => {
     expect(validateRun(run)).not.toContain("R-30");
   });
 
+  it("reports all reachability failures when the Explorer starts on a wall", () => {
+    const run = createCoreRun("WALLED-START", rowOf("classic-v2"));
+    run.labyrinth[run.explorer.row][run.explorer.col] = 0;
+    expect(validateRun(run)).toEqual(expect.arrayContaining(["R-01", "R-02", "R-03"]));
+  });
+
   it("R-01: rejects an Echo that the Explorer cannot reach", () => {
     const run = clone(createCoreRun("WALLED-ECHO", rowOf("classic-v2")));
     const { row, col } = run.echoes[0];

@@ -1,4 +1,4 @@
-import { everyReachableTileReachesObjectives, countsMatch, distancesFrom, findPar, positionKey } from "./helpers.js";
+import { everyReachableTileReachesObjectives, countsMatch, distancesFrom, findPar, isPassage, positionKey } from "./helpers.js";
 
 /** @typedef {import("./game-session.js").GameRun} GameRun */
 
@@ -28,16 +28,27 @@ const ROUTE_SHARE = 0.1;
 export function validateRun(run) {
   const { labyrinth, explorer, gate, echoes, rules, config } = run;
   const failures = [];
+  // Base passages work both ways. One search covers every objective and Warden.
+  const fromStart = distancesFrom(labyrinth, explorer);
+  // A malformed start on a wall breaks that symmetry. Keep the directed check there.
+  const validStart = isPassage(labyrinth, explorer);
   const reaches = (/** @type {import("./game-session.js").Position} */ target) =>
-    everyReachableTileReachesObjectives(labyrinth, explorer, [target], [], []);
-  if (!echoes.every(reaches)) {
+    validStart
+      ? fromStart.has(positionKey(target))
+      : everyReachableTileReachesObjectives(labyrinth, explorer, [target], [], []);
+  const echoesReachable = echoes.every(reaches);
+  const gateReachable = reaches(gate);
+  if (!echoesReachable) {
     failures.push("R-01");
   }
-  if (!reaches(gate)) {
+  if (!gateReachable) {
     failures.push("R-02");
   }
   const shortcuts = [...run.echoBridges, ...run.tideDoors];
-  if (!everyReachableTileReachesObjectives(labyrinth, explorer, [gate, ...echoes], run.windways, shortcuts)) {
+  const objectivesReachable = run.windways.length || shortcuts.length
+    ? everyReachableTileReachesObjectives(labyrinth, explorer, [gate, ...echoes], run.windways, shortcuts)
+    : echoesReachable && gateReachable;
+  if (!objectivesReachable) {
     failures.push(rules.twist === "echo-bridges" || rules.twist === "tide-doors" ? "R-21" : "R-03");
   }
   if (!countsMatch(run)) {
@@ -51,16 +62,8 @@ export function validateRun(run) {
   if (labyrinth.flat().reduce((sum, tile) => sum + tile) !== (area / 40 | 0) + (config.size - 1) ** 2 / 2 - 1) failures.push("N-16");
   // A Run with no Echo has no route share, so N-17 does not apply to it.
   if (echoes.length && par <= findPar(run, (1 << echoes.length) - 1) * (1 + ROUTE_SHARE)) failures.push("N-17");
-  if (wardenNearStart(run)) failures.push("R-17");
+  if (run.wardens.some((warden) => (fromStart.get(positionKey(warden)) ?? Infinity) <= rules.interceptRadius)) {
+    failures.push("R-17");
+  }
   return failures;
-}
-
-/**
- * R-17 (ADR 0072): an ordinary Warden stands within the Intercept radius of the start.
- *
- * @param {Pick<GameRun, "labyrinth" | "explorer" | "wardens" | "rules">} run
- */
-function wardenNearStart({ labyrinth, explorer, wardens, rules }) {
-  const fromStart = distancesFrom(labyrinth, explorer);
-  return wardens.some((warden) => /** @type {number} */ (fromStart.get(positionKey(warden))) <= rules.interceptRadius);
 }

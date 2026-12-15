@@ -272,7 +272,18 @@ export function createRun(requestedSeed, input = /** @type {RunConfigInput} */ (
         for (const [dr, dc] of [[0, 1], [1, 0]]) {
           const p = { row: r - dr, col: c - dc };
           const q = { row: r + dr, col: c + dc };
-          if (isPassage(labyrinth, p) && isPassage(labyrinth, q) && !occupied.has(positionKey(p)) && !occupied.has(positionKey(q)) && /** @type {number} */ (distancesFrom(labyrinth, p).get(positionKey(q))) > 4) {
+          if (!isPassage(labyrinth, p) || !isPassage(labyrinth, q)) continue;
+          if (occupied.has(positionKey(p)) || occupied.has(positionKey(q))) continue;
+          // The generated Labyrinth is connected. With the middle tile blocked,
+          // only the three tiles on either side can form a four-Move detour.
+          const hasShortDetour = [-1, 1].some((side) => {
+            const row = r + side * dc;
+            const col = c + side * dr;
+            return labyrinth[row][col] === 1 &&
+              labyrinth[row - dr][col - dc] === 1 &&
+              labyrinth[row + dr][col + dc] === 1;
+          });
+          if (!hasShortDetour) {
             out.push({ from: p, to: q });
           }
         }
