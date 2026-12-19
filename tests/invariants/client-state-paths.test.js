@@ -103,14 +103,15 @@ it.each(["same", "replaced", "resumed"])("guards deferred Daily result cards whe
   }
 });
 
-it.each(["first-light", "daily", "removed", "quest"])("ignores a stale %s summary before any dialog write", async kind => {
+it.each(["first-light", "daily", "removed", "quest", "stale"])("ignores an obsolete summary of kind %s before any dialog write", async kind => {
+  const run = {};
   const setResultDialogOpener = vi.fn();
   const shell = createRunFinishShell(/** @type {Parameters<typeof createRunFinishShell>[0]} */ (/** @type {unknown} */ ({
     elements: { resultPlaySeed: document.createElement("button"), resultDialog: document.createElement("dialog") },
     setResultDialogOpener,
-    getRun: () => ({}), isRunFinished: () => true
+    getRun: () => kind === "stale" ? run : {}, isRunFinished: () => true
   })));
-  const outcome = /** @type {Parameters<typeof shell.finishRun>[0]} */ ({ kind, run: {}, won: true });
+  const outcome = /** @type {Parameters<typeof shell.finishRun>[0]} */ ({ kind, run, won: true });
   await expect(shell.finishRun(outcome)).resolves.toBeUndefined();
   expect(setResultDialogOpener).not.toHaveBeenCalled();
 });
