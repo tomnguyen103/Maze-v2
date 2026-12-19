@@ -2261,6 +2261,8 @@ tests/player-controller.test.js > Player Profile dialog does not render a stale 
 tests/player-controller.test.js > Player Profile dialog ignores a late daily response after an account switch
 tests/player-controller.test.js > Player Profile dialog ignores a late load response after an account switch
 tests/player-controller.test.js > Player Profile dialog ignores a late save response after an account switch
+tests/player-controller.test.js > Player Profile dialog ignores score failure after an account switch
+tests/player-controller.test.js > Player Profile dialog ignores score success after an account switch
 tests/player-controller.test.js > Player Profile dialog initializes Clerk before creating authenticated Checkout
 tests/player-controller.test.js > Player Profile dialog initializes Clerk before reading and saving Cloud Quest Progress
 tests/player-controller.test.js > Player Profile dialog keeps Guest Daily submissions casual without calling the verified route

@@ -59,8 +59,16 @@ it("exhausts Quest advance, restart, restore, merge and history permutations", (
     restart: () => initial,
     restore: state => validateCloudQuestWrite({ progress: state, expectedRevision: 0 }).progress,
     merge: state => mergeSameQuestProgress(state, initial),
-    map: state => state.usedMapFingerprints.length ? state : rememberMap(state, "map"),
-    question: state => state.usedQuestionIds.length ? state : rememberQuestion(state, "question")
+    map: state => {
+      if (!state.usedMapFingerprints.length) return rememberMap(state, "map");
+      expect(() => rememberMap(state, " map ")).toThrow(/repeat/);
+      return state;
+    },
+    question: state => {
+      if (!state.usedQuestionIds.length) return rememberQuestion(state, "question");
+      expect(() => rememberQuestion(state, " question ")).toThrow(/repeat/);
+      return state;
+    }
   }, state => {
     expect(normalizeQuestProgress(state)).toEqual(state);
     expect(state.completedLabyrinths).toBe(state.complete ? 20 : state.labyrinthNumber - 1);
@@ -176,8 +184,9 @@ it.each([false, true])("explores First Light action orders with Offer %s", async
   const seen = new Set([JSON.stringify(start)]);
   const statuses = new Set();
   for (const { run, trace } of queue) {
+    const before = JSON.stringify(run);
     const restarted = applyAction(run, { type: "restart" });
-    if (restarted.status !== "active" || restarted.elapsedMs !== 0 || restarted.challenge ||
+    if (JSON.stringify(run) !== before || restarted.status !== "active" || restarted.elapsedMs !== 0 || restarted.challenge ||
         JSON.stringify(restarted.explorer) !== JSON.stringify(start.explorer)) {
       throw new Error([...trace, "restart"].join(" > "));
     }
@@ -186,7 +195,7 @@ it.each([false, true])("explores First Light action orders with Offer %s", async
     for (const action of actions) {
       const path = [...trace, JSON.stringify(action)];
       const next = applyAction(run, action);
-      if (next.elapsedMs < run.elapsedMs || next.explorer.vitality < 0 ||
+      if (JSON.stringify(run) !== before || next.elapsedMs < run.elapsedMs || next.explorer.vitality < 0 ||
           (next.status === "challenge") !== Boolean(next.challenge) ||
           ((run.status === "won" || run.status === "lost") && next !== run) ||
           (run.status === "paused" && action.type !== "pause" && next.status !== "paused")) {

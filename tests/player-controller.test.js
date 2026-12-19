@@ -1000,30 +1000,35 @@ describe("Player Profile dialog", () => {
     expect(client.submitScore).toHaveBeenCalledTimes(1);
   });
 
+  const scorePayload = {
+    runId: "access_01J1MOSSWATCH", seed: "MOSS-WATCH-11", moves: 1, elapsedMs: 100,
+    score: 100, wardensDefeated: 0, echoesCollected: 1, atlasRegionId: "foundation",
+    rulesetRevision: "classic-v1", replayOwnerId: "user_123",
+    actionLog: /** @type {import("../src/game/run-action-log-v2.js").RunActionLogV2} */ ({
+      version: 2, actions: [{ type: "move", direction: "right", elapsedMs: 100 }]
+    })
+  };
+
+  it.each(["success", "failure"])("ignores score %s after an account switch", async outcome => {
+    client.getProfile.mockResolvedValue({ profile });
+    const controller = createPlayerController();
+    await vi.waitFor(() => expect(document.getElementById("player-name")?.textContent).toBe("Moss Runner"));
+    client.submitScore.mockImplementationOnce(async () => {
+      clerkBrowser.user = { id: "user_other" };
+      if (outcome === "failure") throw new Error("Previous account");
+      return {};
+    });
+    const status = document.getElementById("player-form-status")?.textContent;
+    expect(await controller.submitEscapedRun(scorePayload, "trail-scout", 4)).toBeNull();
+    expect(document.getElementById("player-form-status")?.textContent).toBe(status);
+  });
+
   it("returns refusal notices for client-outdated and run-grant-missing on submitEscapedRun (V1 PR 3)", async () => {
     client.getProfile.mockResolvedValue({ profile });
     const controller = createPlayerController();
     await vi.waitFor(() =>
       expect(document.getElementById("player-name")?.textContent).toBe("Moss Runner")
     );
-
-    const payload = {
-      runId: "access_01J1MOSSWATCH",
-      seed: "MOSS-WATCH-11",
-      moves: 1,
-      elapsedMs: 100,
-      score: 100,
-      wardensDefeated: 0,
-      echoesCollected: 1,
-      atlasRegionId: "foundation",
-      rulesetRevision: "classic-v1",
-      replayOwnerId: "user_123",
-      actionLog:
-        /** @type {import("../src/game/run-action-log-v2.js").RunActionLogV2} */ ({
-          version: 2,
-          actions: [{ type: "move", direction: "right", elapsedMs: 100 }]
-        })
-    };
 
     client.submitScore.mockRejectedValueOnce(
       Object.assign(new Error("Reload this page to update the game client."), {
@@ -1032,7 +1037,7 @@ describe("Player Profile dialog", () => {
       })
     );
     await expect(
-      controller.submitEscapedRun(payload, "trail-scout", 4)
+      controller.submitEscapedRun(scorePayload, "trail-scout", 4)
     ).resolves.toEqual({
       submitted: false,
       code: "client-outdated",
@@ -1049,7 +1054,7 @@ describe("Player Profile dialog", () => {
       })
     );
     await expect(
-      controller.submitEscapedRun(payload, "trail-scout", 4)
+      controller.submitEscapedRun(scorePayload, "trail-scout", 4)
     ).resolves.toEqual({
       submitted: false,
       code: "run-grant-missing",

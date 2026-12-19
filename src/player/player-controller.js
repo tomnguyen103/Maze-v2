@@ -303,6 +303,9 @@ export function createPlayerController({
       ) {
         return null;
       }
+      const owner = clerkBrowser.user.id;
+      const generation = identityGeneration;
+      if (!ownsProfile(owner, generation)) return null;
       try {
         await client.submitScore({
           idempotencyKey: createRunIdempotencyKey(
@@ -319,9 +322,11 @@ export function createPlayerController({
           replayOwnerId: clerkBrowser.user.id,
           actionLog: run.actionLog
         });
+        if (!ownsProfile(owner, generation)) return null;
         await refreshLeaderboard();
-        return { submitted: true };
+        return ownsProfile(owner, generation) ? { submitted: true } : null;
       } catch (error) {
+        if (!ownsProfile(owner, generation)) return null;
         const notice = scoreRefusalNotice(error);
         setFormStatus(notice.message, "error");
         return {
