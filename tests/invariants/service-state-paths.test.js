@@ -108,14 +108,16 @@ it.each([0, 403, 409, 503])("scopes Classroom grants and deferred outcomes after
   }
 });
 
-it.each(["confirm", "paid", "dispute"])("routes checkout, confirmation and webhook orders after %s", async first => {
-  for (const second of ["confirm", "paid", "dispute"]) {
+const purchaseEvents = ["confirm", "paid", "dispute"];
+it.each(purchaseEvents.flatMap(first => purchaseEvents.map(second => ({ first, second }))))(
+  "Lifetime checkout > $first > $second > retry", async ({ first, second }) => {
     const deps = dependencies();
     const service = createLifetimeService(deps);
     expect(await service.createCheckout(USER_ID)).toMatchObject({ state: "checkout_open" });
     let paid = 0;
     let disputes = 0;
-    for (const event of [first, second, second]) {
+    for (const [index, event] of [first, second, second].entries()) {
+      const step = `step ${index + 1} (${event})`;
       if (event === "confirm") {
         await service.confirmCheckout(USER_ID, SESSION_ID);
       } else {
@@ -129,12 +131,12 @@ it.each(["confirm", "paid", "dispute"])("routes checkout, confirmation and webho
       }
       if (event === "dispute") disputes++;
       else paid++;
-      expect(deps.store.activatePurchase).toHaveBeenCalledTimes(paid);
-      expect(deps.store.transitionEntitlement).toHaveBeenCalledTimes(disputes);
-      expect(deps.provider.createCheckout).toHaveBeenCalledOnce();
+      expect(deps.store.activatePurchase, step).toHaveBeenCalledTimes(paid);
+      expect(deps.store.transitionEntitlement, step).toHaveBeenCalledTimes(disputes);
+      expect(deps.provider.createCheckout, step).toHaveBeenCalledOnce();
     }
   }
-});
+);
 
 it("isolates offline receipt, owner, package and expiry boundaries", async () => {
   const run = createRunIdentity(createRun("OFFLINE-MATRIX"));
@@ -194,27 +196,28 @@ it("maps Classroom join, role changes and removal to the same membership", async
   }
 });
 
-it("routes every pair of Class Expedition License events to its durable operation", async () => {
-  const types = ["checkout.session.completed", "checkout.session.expired", "refund.created"];
-  for (const first of types) for (const second of types) {
+const licenseEvents = ["checkout.session.completed", "checkout.session.expired", "refund.created"];
+it.each(licenseEvents.flatMap(first => licenseEvents.map(second => ({ first, second }))))(
+  "Class Expedition License > $first > $second", async ({ first, second }) => {
     const store = fakeStore();
     const service = billing(fakeStripe({ status: "complete" }), store);
     for (const [index, type] of [first, second].entries()) {
+      const step = `step ${index + 1} (${type})`;
       const created = 1000 + index;
       await service.processVerifiedEvent({
         id: "evt_" + index, type, created,
         data: { object: type === "refund.created" ? { payment_intent: "pi_expedition_1", status: "succeeded" } : stripeSession() }
       });
       if (type === "checkout.session.completed") {
-        expect(store.activateLicense).toHaveBeenLastCalledWith(expect.objectContaining({ eventCreated: created }));
+        expect(store.activateLicense, step).toHaveBeenLastCalledWith(expect.objectContaining({ eventCreated: created }));
       } else {
-        expect(store.transitionLicense).toHaveBeenLastCalledWith(stripeSession().metadata.purchase_id,
+        expect(store.transitionLicense, step).toHaveBeenLastCalledWith(stripeSession().metadata.purchase_id,
           type === "refund.created" ? "refunded" : "expired", created);
       }
       expect(store.activateLicense.mock.calls.length + store.transitionLicense.mock.calls.length).toBe(index + 1);
     }
   }
-});
+);
 
 it.each(["same", "other", "absent", "error"])("handles a %s device across worker retries", async (device) => {
   const run = createRunIdentity(createRun("DEVICE-MATRIX"));

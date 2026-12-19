@@ -182,7 +182,7 @@ export function createRunFinishShell(deps) {
 
   /** @param {PersistedTerminalOutcome} persisted */
   async function finishRun(persisted) {
-    if (persisted.kind === "stale" || persisted.run !== getRun() || !isRunFinished()) {
+    if (persisted.kind === "stale" || persisted.run !== getRun()) {
       return;
     }
     if (!elements.resultDialog.open) {

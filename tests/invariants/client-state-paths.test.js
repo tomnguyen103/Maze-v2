@@ -25,29 +25,30 @@ afterEach(() => {
 });
 
 const day = "2028-02-29";
-it("keeps Daily bests across midnight, versions, ties and defeats", () => {
-  for (const version of /** @type {const} */ ([1, 2])) {
-    const daily = createDailyContract(day, version);
-    for (const offset of [-1, 0, 1]) {
-      const now = new Date(Date.parse("2028-03-01T00:00:00Z") + offset);
-      expect(isDailyCurrent(daily, now)).toBe(offset < 0);
-      expect(resolveDailyRequest(day, now).status).toBe(offset < 0 ? "current" : "expired");
+it.each(/** @type {const} */ ([1, 2]))("keeps Daily v%i bests across midnight, ties and defeats", version => {
+  const daily = createDailyContract(day, version);
+  for (const offset of [-1, 0, 1]) {
+    const now = new Date(Date.parse("2028-03-01T00:00:00Z") + offset);
+    expect(isDailyCurrent(daily, now), `offset ${offset} ms`).toBe(offset < 0);
+    expect(resolveDailyRequest(day, now).status, `offset ${offset} ms`).toBe(offset < 0 ? "current" : "expired");
+  }
+  const results = /** @type {const} */ ([
+    { outcome: "escaped", elapsedMs: 12, moves: 8 },
+    { outcome: "escaped", elapsedMs: 12, moves: 7 },
+    { outcome: "escaped", elapsedMs: 10, moves: 10 },
+    { outcome: "defeated", elapsedMs: 1, moves: 1 }
+  ]);
+  for (const a of results) for (const b of results) for (const c of results) {
+    const storage = memoryStorage();
+    const path = [a, b, c];
+    for (const [index, result] of path.entries()) {
+      expect(saveDailyResult(daily, result, storage).persisted, JSON.stringify({ path, index })).toBe(true);
     }
-    const results = /** @type {const} */ ([
-      { outcome: "escaped", elapsedMs: 12, moves: 8 },
-      { outcome: "escaped", elapsedMs: 12, moves: 7 },
-      { outcome: "escaped", elapsedMs: 10, moves: 10 },
-      { outcome: "defeated", elapsedMs: 1, moves: 1 }
-    ]);
-    for (const a of results) for (const b of results) for (const c of results) {
-      const storage = memoryStorage();
-      for (const result of [a, b, c]) expect(saveDailyResult(daily, result, storage).persisted).toBe(true);
-      const best = [a, b, c].filter(r => r.outcome === "escaped")
-        .sort((x, y) => x.elapsedMs - y.elapsedMs || x.moves - y.moves)[0];
-      expect(loadDailyRecord(day, storage), JSON.stringify([a,b,c])).toMatchObject({
-        completed: Boolean(best), bestElapsedMs: best?.elapsedMs ?? null, bestMoves: best?.moves ?? null
-      });
-    }
+    const best = path.filter(r => r.outcome === "escaped")
+      .sort((x, y) => x.elapsedMs - y.elapsedMs || x.moves - y.moves)[0];
+    expect(loadDailyRecord(day, storage), JSON.stringify(path)).toMatchObject({
+      completed: Boolean(best), bestElapsedMs: best?.elapsedMs ?? null, bestMoves: best?.moves ?? null
+    });
   }
 });
 

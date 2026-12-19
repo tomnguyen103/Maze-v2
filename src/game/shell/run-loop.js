@@ -864,6 +864,7 @@ async function finishRun() {
       return;
     }
     const finishShell = await runLoopDeps.loadRunFinishShell();
+    if (persisted.run !== shellState.run || !shellState.runFinished) return;
     if (!finishShell) {
       showEvent("Run summary is unavailable. Try again.");
       return;
