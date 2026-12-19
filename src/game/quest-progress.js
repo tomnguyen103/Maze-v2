@@ -12,6 +12,9 @@ import { resolveStorage, storageFailureReason } from "./storage-safe.js";
 const QUEST_PROGRESS_KEY = "echo-maze:quest-progress:v1";
 const MAX_QUESTION_HISTORY = 5000;
 const MAX_MAP_HISTORY = 1000;
+const MAX_FINGERPRINT_LENGTH = 1000;
+const MAX_QUESTION_ID_LENGTH = 120;
+const MAX_NEXT_ORDINAL = 100000;
 
 /**
  * @typedef {"bright-start" | "trail-scout" | "maze-master"} QuestLevelId
@@ -108,6 +111,9 @@ export function rememberMap(progress, fingerprint) {
   if (!normalizedFingerprint) {
     throw new Error("Map fingerprint is required.");
   }
+  if (normalizedFingerprint.length > MAX_FINGERPRINT_LENGTH) {
+    throw new Error("Map fingerprint is too long.");
+  }
   if (progress.usedMapFingerprints.includes(normalizedFingerprint)) {
     throw new Error("Map would repeat during this Quest.");
   }
@@ -162,6 +168,9 @@ export function rememberQuestion(
     questionOrdinal < progress.nextQuestionOrdinal
   ) {
     throw new Error("Question ordinal cannot move backward.");
+  }
+  if (normalizedId.length > MAX_QUESTION_ID_LENGTH || questionOrdinal >= MAX_NEXT_ORDINAL) {
+    throw new Error("Question exceeds the Quest history limits.");
   }
   if (progress.usedQuestionIds.includes(normalizedId)) {
     throw new Error("Question would repeat during this Quest.");
@@ -266,18 +275,20 @@ export function normalizeQuestProgress(value) {
       (fingerprint) =>
         typeof fingerprint !== "string" ||
         !fingerprint.trim() ||
-        fingerprint.length > 1000
+        fingerprint.length > MAX_FINGERPRINT_LENGTH
     ) ||
     new Set(usedMapFingerprints).size !== usedMapFingerprints.length ||
     !Array.isArray(candidate.usedQuestionIds) ||
     candidate.usedQuestionIds.length > MAX_QUESTION_HISTORY ||
     candidate.usedQuestionIds.some(
-      (id) => typeof id !== "string" || !id.trim() || id.length > 120
+      (id) => typeof id !== "string" || !id.trim() || id.length > MAX_QUESTION_ID_LENGTH
     ) ||
     new Set(candidate.usedQuestionIds).size !==
       candidate.usedQuestionIds.length ||
     !Number.isInteger(candidate.nextQuestionOrdinal) ||
     Number(candidate.nextQuestionOrdinal) < candidate.usedQuestionIds.length ||
+    Number(candidate.nextQuestionOrdinal) > MAX_NEXT_ORDINAL ||
+    (candidate.complete && candidate.labyrinthNumber !== QUEST_LABYRINTH_COUNT) ||
     typeof candidate.complete !== "boolean"
   ) {
     return null;
