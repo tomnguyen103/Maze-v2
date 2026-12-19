@@ -182,7 +182,7 @@ export function createRunFinishShell(deps) {
 
   /** @param {PersistedTerminalOutcome} persisted */
   async function finishRun(persisted) {
-    if (persisted.kind === "stale") {
+    if (persisted.kind === "stale" || persisted.run !== getRun() || !isRunFinished()) {
       return;
     }
     if (!elements.resultDialog.open) {
@@ -239,6 +239,7 @@ export function createRunFinishShell(deps) {
     elements.freshRun.textContent = "New Quest";
     if (persisted.kind === "daily") {
       const dailyShell = await ensureDailyShell();
+      if (persisted.run !== getRun() || !isRunFinished()) return;
       if (!dailyShell) {
         showEvent("Run summary is unavailable. Try again.");
         return;

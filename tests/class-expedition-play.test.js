@@ -10,61 +10,7 @@ import {
 } from "../src/classroom/class-expedition-selection.js";
 import { saveSelectedClassroom } from "../src/classroom/classroom-selection.js";
 
-const USER = "user_student_play_1";
-const SELECTION = {
-  classroomId: "org_class_play_1",
-  expeditionId: "exped_play_1",
-  atlasRegion: 2,
-  levelId: "trail-scout",
-  learningDeckId: "mixed-trail",
-  learningDeckRevision:
-    "deck:mixed-trail:v1:d0647e88de6cbe1dea606b07e468ab92"
-};
-
-function fakeStorage() {
-  /** @type {Map<string, string>} */
-  const map = new Map();
-  return {
-    /** @param {string} key */
-    getItem: (key) => map.get(key) ?? null,
-    /** @param {string} key @param {string} value */
-    setItem: (key, value) => void map.set(key, String(value)),
-    /** @param {string} key */
-    removeItem: (key) => void map.delete(key)
-  };
-}
-
-/** @param {number} status */
-function apiError(status, message = "denied") {
-  const error = new Error(message);
-  // Mirrors PlayerApiError's status field without importing browser wiring.
-  Object.assign(error, { status });
-  return error;
-}
-
-/** @param {Record<string, unknown>} [clientOverrides] */
-function play(clientOverrides = {}) {
-  const storage = fakeStorage();
-  saveSelectedClassroom(SELECTION.classroomId, storage, USER);
-  saveClassExpeditionSelection(storage, USER, SELECTION);
-  const client = {
-    issueClassRunGrant: vi.fn(async () => ({
-      grant: { runId: "class_run_p0001", status: "issued", duplicate: false }
-    })),
-    recordClassRunOutcome: vi.fn(async () => ({ recorded: true })),
-    ...clientOverrides
-  };
-  const announce = vi.fn();
-  const onFailClose = vi.fn(async () => {});
-  const module = createClassExpeditionPlay({
-    client,
-    getUserId: () => USER,
-    storage,
-    announce,
-    onFailClose
-  });
-  return { module, client, announce, onFailClose, storage };
-}
+import { USER, SELECTION, fakeStorage, apiError, play } from "./helpers/class-expedition-play-fixture.js";
 
 describe("Class Expedition play", () => {
   it("authorizes an assigned Labyrinth through an idempotent Grant", async () => {
