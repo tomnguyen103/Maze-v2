@@ -121,6 +121,13 @@ export function recordLearningOutcome(
   if (!event) {
     throw new Error("Learning outcome event id is invalid.");
   }
+  const existing = normalized.events.find(item => item.eventId === event.eventId);
+  if (existing) {
+    if (JSON.stringify(existing) !== JSON.stringify(event)) {
+      throw new Error("Learning event ID already has a different outcome or Question.");
+    }
+    return normalized;
+  }
   return {
     version: LANTERN_JOURNAL_VERSION,
     events: [...normalized.events, event].slice(-MAX_JOURNAL_EVENTS)

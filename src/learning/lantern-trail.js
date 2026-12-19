@@ -273,7 +273,7 @@ function sessionState(trail, index) {
     index,
     hintUsed: false,
     outcome: "",
-    requiredComplete: false,
+    requiredComplete: index >= REQUIRED_QUESTION_COUNT,
     complete: false
   });
 }

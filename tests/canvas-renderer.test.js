@@ -3204,7 +3204,9 @@ describe("M1 S3 theme repaints", () => {
       renderer.render(board({}));
       const initialClears = context.clearRect.mock.calls.length;
 
+      // Let the root observer process each attribute batch before Vitest starts its timer.
       applyAccessSettings({ ...DEFAULT_ACCESS_SETTINGS, highContrast: true });
+      await Promise.resolve();
       await vi.waitFor(() => {
         expect(context.clearRect.mock.calls.length).toBe(initialClears + 1);
       });
@@ -3212,6 +3214,7 @@ describe("M1 S3 theme repaints", () => {
       expect(context.clearRect.mock.calls.length).toBe(initialClears + 1);
 
       applyPlayerPalettes({ explorerPalette: "sunset", playgroundPalette: "twilight" });
+      await Promise.resolve();
       await vi.waitFor(() => {
         expect(context.clearRect.mock.calls.length).toBe(initialClears + 2);
       });

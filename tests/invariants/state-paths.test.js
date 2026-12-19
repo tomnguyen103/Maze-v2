@@ -1,3 +1,4 @@
+import { explore } from "./path-helpers.js";
 import {
   clearPendingGuestDemo, markGuestDemoComplete, markGuestDemoPendingAuthentication, requiresDemoAccount
 } from "../../src/game/demo-access.js";
@@ -16,42 +17,10 @@ import {
   createQuestProgress, advanceQuest, normalizeQuestProgress, rememberMap, rememberQuestion
 } from "../../src/game/quest-progress.js";
 import { validateCloudQuestWrite } from "../../server/quest-progress-validation.js";
-import { mergeSameQuestProgress } from "../../src/game/quest-continuity.js";
+import { getPublishedLearningDeckOptions } from "../../src/questions/learning-deck-catalog.js";
+import { reconcileQuestProgress, selectDeferredQuestProgress, mergeSameQuestProgress } from "../../src/game/quest-continuity.js";
 
 const initial = createQuestProgress("trail-scout", 1, "quest_state_paths");
-
-// Models use JSON records with fixed field order. Each queue entry owns a shortest witness.
-/**
- * @template S
- * @param {S} start
- * @param {Record<string, (state: S) => S>} events
- * @param {(state: S) => void} check
- */
-function explore(start, events, check) {
-  const queue = [{ state: start, path: /** @type {string[]} */ ([]) }];
-  const seen = new Set([JSON.stringify(start)]);
-  check(start);
-  for (const { state, path } of queue) {
-    for (const [name, step] of Object.entries(events)) {
-      const trace = [...path, name];
-      try {
-        const before = JSON.stringify(state);
-        const next = step(state);
-        if (JSON.stringify(state) !== before) throw new Error("Input mutation");
-        check(next);
-        const key = JSON.stringify(next);
-        if (!seen.has(key)) {
-          seen.add(key);
-          queue.push({ state: next, path: trace });
-          if (queue.length > 10000) throw new Error("State limit exceeded");
-        }
-      } catch (cause) {
-        throw new Error(trace.join(" > "), { cause });
-      }
-    }
-  }
-  return seen.size;
-}
 
 it("exhausts Quest advance, restart, restore, merge and history permutations", () => {
   const count = explore(initial, {
@@ -314,4 +283,53 @@ it("preserves a full replay log on refusal and signals overflow on the next move
   expect(tryAppendRunActionV2(fullOffline, run, tick, timed)).toBe(fullOffline);
   expect(tryAppendRunAction(fullDaily, run, move, moved)).toBeNull();
   expect(tryAppendRunActionV2(fullOffline, run, move, moved)).toBeNull();
+});
+
+it("checks all six Quest reconciliation decisions and deferred identity changes", () => {
+  const deck = getPublishedLearningDeckOptions().find(option => option.deckId === "number-trail");
+  if (!deck) throw new Error("Missing Number Trail");
+  const variants = [
+    null, initial, advanceQuest(initial),
+    createQuestProgress("trail-scout", 2, "quest_another_123"),
+    createQuestProgress("bright-start", 2, initial.questId),
+    createQuestProgress("trail-scout", 2, initial.questId, deck)
+  ];
+  const decisions = new Set();
+  for (const local of variants) for (const remote of variants) {
+    const result = reconcileQuestProgress(local, remote && { progress: remote, revision: 7, updatedAt: "2026-08-01" });
+    decisions.add(result.kind);
+    if (!local || !remote) {
+      expect(result.kind).toBe(local ? "upload-local" : remote ? "restore-cloud" : "empty");
+      continue;
+    }
+    const same = local.questId === remote.questId && local.levelId === remote.levelId &&
+      local.learningDeckId === remote.learningDeckId;
+    if (!same) {
+      expect(result.kind).toBe("conflict");
+      expect(selectDeferredQuestProgress(local, remote)).toEqual(local.questId === remote.questId ? local : remote);
+    } else {
+      const ahead = local.completedLabyrinths > remote.completedLabyrinths;
+      expect(result.kind).toBe(ahead ? "merge-and-upload" : "cloud-current");
+      expect(selectDeferredQuestProgress(local, remote)).toEqual(ahead ? local : remote);
+    }
+  }
+  expect(decisions.size).toBe(6);
+});
+
+it("bounds Fossil Collection unions and repeated awards at the 40th slot", () => {
+  const empty = createFossilCollection(initial.questId);
+  const awards = Array.from({ length: 42 }, (_, index) => createEchoFossil({
+    questId: initial.questId, labyrinthNumber: 1, atlasRegionId: "foundation", outcome: "escaped",
+    fossilId: "fossil_00000000-0000-4000-8000-" + String(index + 1).padStart(12, "0")
+  }));
+  for (const length of [39, 40, 41, 42]) {
+    const batch = awards.slice(0, length);
+    const left = batch.slice(0, 20).reduce(addEchoFossil, empty);
+    const right = batch.slice(20).reduce(addEchoFossil, empty);
+    const merged = mergeEchoFossilCollections(left, right);
+    expect(merged.fossils).toEqual(batch.slice(0, 40));
+    expect(mergeEchoFossilCollections(right, left)).toEqual(merged);
+    expect(batch.reduce(addEchoFossil, empty)).toEqual(merged);
+    expect(addEchoFossil(merged, awards[0])).toEqual(merged);
+  }
 });

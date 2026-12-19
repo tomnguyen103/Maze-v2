@@ -94,8 +94,8 @@ export function createQuestionNarration({
   let localVoices = [];
   /** @type {{ setAvailable: (available: boolean) => void }[]} */
   const mounted = [];
-  let speaking = false;
-  let paused = false;
+  /** @type {{ button: HTMLButtonElement, paused: boolean } | null} */
+  let active = null;
 
   function refreshVoices() {
     // ADR 0032: only localService voices for the content language are ever
@@ -131,12 +131,18 @@ export function createQuestionNarration({
     return voice;
   }
 
+  function reset(cancel = false) {
+    const request = active;
+    if (!request) return;
+    active = null;
+    request.button.textContent = "Pause";
+    if (cancel) synthesis?.cancel();
+    // SpeechSynthesis.cancel() leaves the global queue paused.
+    if (request.paused) synthesis?.resume();
+  }
+
   function stop() {
-    if (speaking || paused) {
-      synthesis?.cancel();
-    }
-    speaking = false;
-    paused = false;
+    reset(true);
   }
 
   /** @param {readonly string[]} partIds */
@@ -201,39 +207,36 @@ export function createQuestionNarration({
       utterance.lang = voice.lang;
       utterance.rate =
         RATES[/** @type {keyof typeof RATES} */ (getPace())] ?? 1;
-      speaking = true;
-      paused = false;
-      pause.textContent = "Pause";
-      utterance.onend = () => {
-        speaking = false;
-        paused = false;
+      const request = { button: pause, paused: false };
+      active = request;
+      const finish = () => {
+        if (active === request) reset();
       };
+      utterance.onend = finish;
+      utterance.onerror = finish;
       synthesis?.speak(utterance);
     });
     pause.addEventListener("click", () => {
-      if (!speaking) {
-        return;
-      }
-      if (paused) {
-        synthesis?.resume();
-        paused = false;
-        pause.textContent = "Pause";
-      } else {
-        synthesis?.pause();
-        paused = true;
-        pause.textContent = "Resume";
-      }
+      const request = active;
+      if (request?.button !== pause) return;
+      request.paused = !request.paused;
+      pause.textContent = request.paused ? "Resume" : "Pause";
+      if (request.paused) synthesis?.pause();
+      else synthesis?.resume();
     });
-    stopButton.addEventListener("click", stop);
+    function stopSurface() {
+      if (active?.button === pause) stop();
+    }
+    stopButton.addEventListener("click", stopSurface);
 
     const dialog = root.getElementById(config.dialogId);
     if (dialog) {
-      dialog.addEventListener("close", stop);
+      dialog.addEventListener("close", stopSurface);
       // The Echo Lens surface is a <details> element: collapsing it fires
       // toggle, not close, and must cancel speech just the same.
       dialog.addEventListener("toggle", () => {
         if (!(/** @type {{ open?: boolean }} */ (dialog).open)) {
-          stop();
+          stopSurface();
         }
       });
       // Replaced or re-rendered content cancels speech immediately: the
@@ -241,7 +244,7 @@ export function createQuestionNarration({
       // controls row itself is exempt — Pause flipping its own label must
       // not read as a content change and self-cancel the narration.
       const observer = new MutationObserver((records) => {
-        if (!speaking) {
+        if (active?.button !== pause) {
           return;
         }
         const external = records.some((record) => {
@@ -252,7 +255,7 @@ export function createQuestionNarration({
           return !node?.closest(".narration-controls");
         });
         if (external) {
-          stop();
+          stopSurface();
         }
       });
       observer.observe(dialog, {
