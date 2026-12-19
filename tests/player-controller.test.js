@@ -575,11 +575,37 @@ describe("Player Profile dialog", () => {
   });
 
   it("distinguishes a failed Daily profile lookup from a missing profile", async () => {
-    client.getProfile.mockRejectedValue(new Error("offline"));
     const controller = createPlayerController();
     await vi.waitFor(() => expect(client.getProfile).toHaveBeenCalledOnce());
+    client.getProfile.mockRejectedValue(new Error("offline"));
     expect(await controller.submitVerifiedDaily({})).toMatchObject({ state: "network-failure" });
     expect(client.submitVerifiedDaily).not.toHaveBeenCalled();
+  });
+
+  it("verifies Daily when Clerk restores the initial session", async () => {
+    clerkBrowser.user = null;
+    clerkBrowser.initialize.mockImplementationOnce(async () => {
+      clerkBrowser.user = { id: "user_123" };
+      return true;
+    });
+    client.getProfile.mockResolvedValue({ profile });
+    const controller = createPlayerController();
+    expect(await controller.submitVerifiedDaily({})).toMatchObject({ state: "verified" });
+  });
+
+  it("releases Save when a transient account switch hides the response", async () => {
+    client.getProfile.mockResolvedValue({ profile });
+    const controller = createPlayerController();
+    await vi.waitFor(() => expect(document.getElementById("player-name")?.textContent).toBe("Moss Runner"));
+    client.saveProfile.mockImplementationOnce(async () => {
+      clerkBrowser.user = { id: "user_other" };
+      return { profile };
+    });
+    document.getElementById("player-form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    clerkBrowser.user = { id: "user_123" };
+    await controller.isAuthenticated();
+    expect(document.getElementById("player-save")).toMatchObject({ disabled: false });
   });
 
   it("loads the public Daily board and verifies an authenticated Profile result", async () => {

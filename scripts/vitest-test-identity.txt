@@ -2273,6 +2273,7 @@ tests/player-controller.test.js > Player Profile dialog re-enables auth and sync
 tests/player-controller.test.js > Player Profile dialog reads the authenticated allowance status
 tests/player-controller.test.js > Player Profile dialog reads the server-owned enforcement state
 tests/player-controller.test.js > Player Profile dialog rejects guest-tagged escape payload even if Clerk signs in concurrently during submitEscapedRun (4733483131)
+tests/player-controller.test.js > Player Profile dialog releases Save when a transient account switch hides the response
 tests/player-controller.test.js > Player Profile dialog reports the initial identity and its explicit sign-out
 tests/player-controller.test.js > Player Profile dialog reports when Clerk removes the active account identity
 tests/player-controller.test.js > Player Profile dialog requires a Player Profile before submitting a verified Daily result
@@ -2283,6 +2284,7 @@ tests/player-controller.test.js > Player Profile dialog serializes ensureClerkAv
 tests/player-controller.test.js > Player Profile dialog settles signOut without deadlocking when clerkBrowser.signOut awaits onChange (Engine 2 P1)
 tests/player-controller.test.js > Player Profile dialog submits an escaped Run with its runId, actionLog, and replayOwnerId (V1 PR 2)
 tests/player-controller.test.js > Player Profile dialog suppresses /api/scores submission for guest-replay or missing actionLog/runId
+tests/player-controller.test.js > Player Profile dialog verifies Daily when Clerk restores the initial session
 tests/player-controller.test.js > Player Profile dialog warns before signing out when an offline result is unverified
 tests/player-controller.test.js > Player Profile dialog wraps localStorage safely when creating getClassroomId under restricted storage (C3 watch)
 tests/player-route.test.js > player API B-108: refuses a score idempotency key with the reserved offline_ prefix (enforcement off)

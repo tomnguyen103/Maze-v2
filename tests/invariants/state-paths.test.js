@@ -176,12 +176,10 @@ it.each([false, true])("explores First Light action orders with Offer %s", async
   const seen = new Set([JSON.stringify(start)]);
   const statuses = new Set();
   for (const { run, trace } of queue) {
-    if (!statuses.has(run.status)) {
-      const restarted = applyAction(run, { type: "restart" });
-      expect(restarted.status).toBe("active");
-      expect(restarted.explorer).toEqual(start.explorer);
-      expect(restarted.challenge).toBeNull();
-      expect(restarted.elapsedMs).toBe(0);
+    const restarted = applyAction(run, { type: "restart" });
+    if (restarted.status !== "active" || restarted.elapsedMs !== 0 || restarted.challenge ||
+        JSON.stringify(restarted.explorer) !== JSON.stringify(start.explorer)) {
+      throw new Error([...trace, "restart"].join(" > "));
     }
     statuses.add(run.status);
     if (trace.length === 8) continue;
@@ -253,7 +251,11 @@ it("closes the guest demo graph through authentication, cancellation and reload"
   }
   const count = explore(/** @type {string | null} */ (null), {
     complete: apply(markGuestDemoComplete),
-    pending: apply(markGuestDemoPendingAuthentication),
+    pending: value => {
+      const next = apply(markGuestDemoPendingAuthentication)(value);
+      if (value && !JSON.parse(value).pendingAuthentication) expect(next).toBe(value);
+      return next;
+    },
     cancel: apply(clearPendingGuestDemo)
   }, value => {
     expect(requiresDemoAccount(true, storage(value))).toBe(false);
