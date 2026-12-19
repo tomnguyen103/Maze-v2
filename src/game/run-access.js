@@ -84,6 +84,7 @@ export function isAdmittedRunResume(active, candidate) {
   return Boolean(
     (active?.version === 2 || active?.version === 3) &&
     active.pending === false &&
+    typeof active.runId === "string" && RUN_ID_PATTERN.test(active.runId) &&
     active.runId === candidate.runId &&
     questIdentityMatches(active.questId, candidate.questId)
   );

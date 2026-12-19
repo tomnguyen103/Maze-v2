@@ -36,7 +36,8 @@ export function markGuestDemoComplete(storage) {
 
 /** @param {DemoAccessStorage} [storage] */
 export function markGuestDemoPendingAuthentication(storage) {
-  saveGuestDemoRecord(resolveStorage(storage), true);
+  const target = resolveStorage(storage);
+  if (target && !hasCompletedGuestDemo(target)) saveGuestDemoRecord(target, true);
 }
 
 /** @param {DemoAccessStorage} [storage] */
