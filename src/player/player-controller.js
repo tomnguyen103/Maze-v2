@@ -94,6 +94,12 @@ export function createPlayerController({
   let reportedUserId = "";
   let leaderboardRefreshId = 0;
   let profileSaveGeneration = 0;
+  let identityGeneration = 0;
+
+  /** @param {string} userId @param {number} generation */
+  function ownsProfile(userId, generation) {
+    return generation === identityGeneration && userId === playerState.userId && userId === clerkBrowser.user?.id;
+  }
   const clerkBrowser =
     injectedDependencies?.clerkBrowser ??
     createClerkBrowser({
@@ -297,6 +303,9 @@ export function createPlayerController({
       ) {
         return null;
       }
+      const owner = clerkBrowser.user.id;
+      const generation = identityGeneration;
+      if (!ownsProfile(owner, generation)) return null;
       try {
         await client.submitScore({
           idempotencyKey: createRunIdempotencyKey(
@@ -313,9 +322,11 @@ export function createPlayerController({
           replayOwnerId: clerkBrowser.user.id,
           actionLog: run.actionLog
         });
+        if (!ownsProfile(owner, generation)) return null;
         await refreshLeaderboard();
-        return { submitted: true };
+        return ownsProfile(owner, generation) ? { submitted: true } : null;
       } catch (error) {
+        if (!ownsProfile(owner, generation)) return null;
         const notice = scoreRefusalNotice(error);
         setFormStatus(notice.message, "error");
         return {
@@ -327,29 +338,26 @@ export function createPlayerController({
     },
     /** @param {Record<string, unknown>} submission */
     async submitVerifiedDaily(submission) {
-      await ensureClerkAvailable();
-      if (!clerkBrowser.user) {
+      const previousOwner = clerkBrowser.user?.id;
+      const unresolved = !clerkAvailable && !authenticationReported;
+      const lookup = await ensureClerkAvailable();
+      const owner = clerkBrowser.user?.id;
+      if (!owner || owner !== playerState.userId ||
+          (owner !== previousOwner && (previousOwner || !unresolved))) {
         return { state: "signed-out" };
       }
+      // ensureClerkAvailable already loads a missing profile inside the auth queue.
+      const generation = identityGeneration;
       try {
+        if (lookup?.failure) throw lookup.failure;
         if (!playerState.profile) {
-          const result = await client.getProfile();
-          if (!result.profile) {
-            return { state: "profile-required" };
-          }
-          playerState = reducePlayerState(playerState, {
-            type: "profile-loaded",
-            profile: result.profile
-          });
-          setPalettes(result.profile);
-          fillProfileForm(result.profile);
-          renderAuth();
+          return { state: playerState.profileRequired ? "profile-required" : "network-failure" };
         }
-        return {
-          state: "verified",
-          ...(await client.submitVerifiedDaily(submission))
-        };
+        const result = await client.submitVerifiedDaily(submission);
+        if (!ownsProfile(owner, generation)) return { state: "signed-out" };
+        return { state: "verified", ...result };
       } catch (error) {
+        if (!ownsProfile(owner, generation)) return { state: "signed-out" };
         const status =
           error &&
           typeof error === "object" &&
@@ -457,10 +465,10 @@ export function createPlayerController({
           (expectedUserId && !playerState.profile))
       ) {
         clerkAvailable = true;
-        await syncAuthenticatedPlayer();
+        const lookup = await syncAuthenticatedPlayer();
         reportAuthenticationChange();
+        return lookup;
       }
-      return available;
     });
   }
 
@@ -531,7 +539,12 @@ export function createPlayerController({
       return;
     }
     if (userId !== playerState.userId) {
+      identityGeneration += 1;
+      elements.save.disabled = false;
+      setFormStatus("");
       if (playerState.userId) {
+        setPalettes(DEFAULT_PLAYER_PROFILE);
+        fillProfileForm(DEFAULT_PLAYER_PROFILE);
         await onIdentityEnd();
       }
       playerState = reducePlayerState(playerState, {
@@ -549,10 +562,13 @@ export function createPlayerController({
     }
     renderAuth(true);
     const profileWasRequired = playerState.profileRequired;
+    const generation = identityGeneration;
     const startGen = profileSaveGeneration;
+    const current = () => ownsProfile(userId, generation) && profileSaveGeneration === startGen;
+    if (!current()) return;
     try {
       const result = await client.getProfile();
-      if (profileSaveGeneration !== startGen) {
+      if (!current()) {
         return;
       }
       playerState = reducePlayerState(playerState, {
@@ -567,11 +583,12 @@ export function createPlayerController({
         openPlayerDialog();
       }
     } catch (error) {
-      if (profileSaveGeneration === startGen) {
+      if (current()) {
         setFormStatus(errorMessage(error), "error");
+        return { failure: error };
       }
     } finally {
-      if (playerState.loading) {
+      if (current() && playerState.loading) {
         playerState = { ...playerState, loading: false };
       }
       renderAuth();
@@ -599,6 +616,9 @@ export function createPlayerController({
       );
       return;
     }
+    const userId = clerkBrowser.user.id;
+    const generation = identityGeneration;
+    if (!ownsProfile(userId, generation) || elements.save.disabled) return;
     const form = new FormData(elements.form);
     const profileWasRequired = playerState.profileRequired;
     elements.save.disabled = true;
@@ -612,6 +632,7 @@ export function createPlayerController({
       if (!result.profile) {
         throw new Error("Player service returned an empty profile.");
       }
+      if (!ownsProfile(userId, generation)) return;
       profileSaveGeneration += 1;
       playerState = reducePlayerState(playerState, {
         type: "profile-saved",
@@ -625,9 +646,10 @@ export function createPlayerController({
         elements.dialog.close();
       }
     } catch (error) {
-      setFormStatus(errorMessage(error), "error");
+      if (ownsProfile(userId, generation)) setFormStatus(errorMessage(error), "error");
     } finally {
-      elements.save.disabled = false;
+      // A new identity generation owns its own Save button state.
+      if (identityGeneration === generation) elements.save.disabled = false;
     }
   }
 

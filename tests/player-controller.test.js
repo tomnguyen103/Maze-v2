@@ -521,6 +521,93 @@ describe("Player Profile dialog", () => {
     expect(client.getRunAccess).toHaveBeenCalledOnce();
   });
 
+  it.each(["save", "daily", "load"])("ignores a late %s response after an account switch", async (operation) => {
+    let finish = /** @type {() => void} */ (() => {});
+    /** @type {Promise<{ profile: typeof profile }>} */
+    const late = new Promise((resolve) => {
+      finish = () => resolve({ profile });
+    });
+    if (operation === "load") client.getProfile.mockReturnValueOnce(late);
+    const controller = createPlayerController();
+    await vi.waitFor(() => expect(client.getProfile).toHaveBeenCalledOnce());
+    let daily;
+    if (operation === "save") {
+      client.saveProfile.mockReturnValueOnce(late);
+      document.getElementById("player-form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+      expect(client.saveProfile).toHaveBeenCalledOnce();
+    } else if (operation === "daily") {
+      client.getProfile.mockReturnValueOnce(late);
+      daily = controller.submitVerifiedDaily({ idempotencyKey: "daily_01J1MOSSWATCH" });
+      await vi.waitFor(() => expect(client.getProfile).toHaveBeenCalledTimes(2));
+    }
+    client.getProfile.mockResolvedValue({ profile: { ...profile, username: "Fern" } });
+    clerkBrowser.user = { id: "user_other" };
+    if (operation === "save") {
+      clerkOnChange();
+      await vi.waitFor(() => expect(document.getElementById("player-name")?.textContent).toBe("Fern"));
+    }
+    finish();
+    await daily;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(client.submitVerifiedDaily).not.toHaveBeenCalled();
+    expect(document.getElementById("player-name")?.textContent).not.toBe("Moss Runner");
+  });
+
+  it("cancels Daily submission if Clerk changes before the auth queue starts", async () => {
+    client.getProfile.mockResolvedValue({ profile });
+    const controller = createPlayerController();
+    await vi.waitFor(() => expect(document.getElementById("player-name")?.textContent).toBe("Moss Runner"));
+    const daily = controller.submitVerifiedDaily({ idempotencyKey: "daily_01J1MOSSWATCH" });
+    clerkBrowser.user = { id: "user_other" };
+    expect(await daily).toEqual({ state: "signed-out" });
+    expect(client.submitVerifiedDaily).not.toHaveBeenCalled();
+  });
+
+  it("discards a verified Daily response after an account switch", async () => {
+    client.getProfile.mockResolvedValue({ profile });
+    const controller = createPlayerController();
+    await vi.waitFor(() => expect(document.getElementById("player-name")?.textContent).toBe("Moss Runner"));
+    client.submitVerifiedDaily.mockImplementationOnce(async () => {
+      clerkBrowser.user = { id: "user_other" };
+      return { verification: "verified-replay-v1", bestResult: "created", improved: true };
+    });
+    expect(await controller.submitVerifiedDaily({})).toEqual({ state: "signed-out" });
+  });
+
+  it("distinguishes a failed Daily profile lookup from a missing profile", async () => {
+    const controller = createPlayerController();
+    await vi.waitFor(() => expect(client.getProfile).toHaveBeenCalledOnce());
+    client.getProfile.mockRejectedValue(new Error("offline"));
+    expect(await controller.submitVerifiedDaily({})).toMatchObject({ state: "network-failure" });
+    expect(client.submitVerifiedDaily).not.toHaveBeenCalled();
+  });
+
+  it("verifies Daily when Clerk restores the initial session", async () => {
+    clerkBrowser.user = null;
+    clerkBrowser.initialize.mockImplementationOnce(async () => {
+      clerkBrowser.user = { id: "user_123" };
+      return true;
+    });
+    client.getProfile.mockResolvedValue({ profile });
+    const controller = createPlayerController();
+    expect(await controller.submitVerifiedDaily({})).toMatchObject({ state: "verified" });
+  });
+
+  it("releases Save when a transient account switch hides the response", async () => {
+    client.getProfile.mockResolvedValue({ profile });
+    const controller = createPlayerController();
+    await vi.waitFor(() => expect(document.getElementById("player-name")?.textContent).toBe("Moss Runner"));
+    client.saveProfile.mockImplementationOnce(async () => {
+      clerkBrowser.user = { id: "user_other" };
+      return { profile };
+    });
+    document.getElementById("player-form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    clerkBrowser.user = { id: "user_123" };
+    await controller.isAuthenticated();
+    expect(document.getElementById("player-save")).toMatchObject({ disabled: false });
+  });
+
   it("loads the public Daily board and verifies an authenticated Profile result", async () => {
     client.getProfile.mockResolvedValue({ profile });
     const controller = createPlayerController();
@@ -913,30 +1000,35 @@ describe("Player Profile dialog", () => {
     expect(client.submitScore).toHaveBeenCalledTimes(1);
   });
 
+  const scorePayload = {
+    runId: "access_01J1MOSSWATCH", seed: "MOSS-WATCH-11", moves: 1, elapsedMs: 100,
+    score: 100, wardensDefeated: 0, echoesCollected: 1, atlasRegionId: "foundation",
+    rulesetRevision: "classic-v1", replayOwnerId: "user_123",
+    actionLog: /** @type {import("../src/game/run-action-log-v2.js").RunActionLogV2} */ ({
+      version: 2, actions: [{ type: "move", direction: "right", elapsedMs: 100 }]
+    })
+  };
+
+  it.each(["success", "failure"])("ignores score %s after an account switch", async outcome => {
+    client.getProfile.mockResolvedValue({ profile });
+    const controller = createPlayerController();
+    await vi.waitFor(() => expect(document.getElementById("player-name")?.textContent).toBe("Moss Runner"));
+    client.submitScore.mockImplementationOnce(async () => {
+      clerkBrowser.user = { id: "user_other" };
+      if (outcome === "failure") throw new Error("Previous account");
+      return {};
+    });
+    const status = document.getElementById("player-form-status")?.textContent;
+    expect(await controller.submitEscapedRun(scorePayload, "trail-scout", 4)).toBeNull();
+    expect(document.getElementById("player-form-status")?.textContent).toBe(status);
+  });
+
   it("returns refusal notices for client-outdated and run-grant-missing on submitEscapedRun (V1 PR 3)", async () => {
     client.getProfile.mockResolvedValue({ profile });
     const controller = createPlayerController();
     await vi.waitFor(() =>
       expect(document.getElementById("player-name")?.textContent).toBe("Moss Runner")
     );
-
-    const payload = {
-      runId: "access_01J1MOSSWATCH",
-      seed: "MOSS-WATCH-11",
-      moves: 1,
-      elapsedMs: 100,
-      score: 100,
-      wardensDefeated: 0,
-      echoesCollected: 1,
-      atlasRegionId: "foundation",
-      rulesetRevision: "classic-v1",
-      replayOwnerId: "user_123",
-      actionLog:
-        /** @type {import("../src/game/run-action-log-v2.js").RunActionLogV2} */ ({
-          version: 2,
-          actions: [{ type: "move", direction: "right", elapsedMs: 100 }]
-        })
-    };
 
     client.submitScore.mockRejectedValueOnce(
       Object.assign(new Error("Reload this page to update the game client."), {
@@ -945,7 +1037,7 @@ describe("Player Profile dialog", () => {
       })
     );
     await expect(
-      controller.submitEscapedRun(payload, "trail-scout", 4)
+      controller.submitEscapedRun(scorePayload, "trail-scout", 4)
     ).resolves.toEqual({
       submitted: false,
       code: "client-outdated",
@@ -962,7 +1054,7 @@ describe("Player Profile dialog", () => {
       })
     );
     await expect(
-      controller.submitEscapedRun(payload, "trail-scout", 4)
+      controller.submitEscapedRun(scorePayload, "trail-scout", 4)
     ).resolves.toEqual({
       submitted: false,
       code: "run-grant-missing",

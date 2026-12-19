@@ -2248,13 +2248,21 @@ tests/player-client.test.js > player client times out while waiting for a Clerk 
 tests/player-client.test.js > player client unwraps the verified Classroom Domain response for the workspace
 tests/player-client.test.js > player palettes applies supported palette attributes and falls back to defaults
 tests/player-controller.test.js > Player Profile dialog binds Class Play storage to scoped calls and shows useful navigation
+tests/player-controller.test.js > Player Profile dialog cancels Daily submission if Clerk changes before the auth queue starts
 tests/player-controller.test.js > Player Profile dialog catches clerkBrowser.signOut rejections, guards dialog close on profileRequired, and resets loading in finally (PR #348 Low)
 tests/player-controller.test.js > Player Profile dialog closes the required first-login dialog after a successful save
 tests/player-controller.test.js > Player Profile dialog defaults the board to the current Run partition and exposes Classic Rules
 tests/player-controller.test.js > Player Profile dialog delegates one stable id to the authenticated admission client
 tests/player-controller.test.js > Player Profile dialog delegates the device-bound Offline Continuity receipt request
+tests/player-controller.test.js > Player Profile dialog discards a verified Daily response after an account switch
+tests/player-controller.test.js > Player Profile dialog distinguishes a failed Daily profile lookup from a missing profile
 tests/player-controller.test.js > Player Profile dialog distinguishes rejected replays from unavailable verification
 tests/player-controller.test.js > Player Profile dialog does not render a stale response under a newer partition label
+tests/player-controller.test.js > Player Profile dialog ignores a late daily response after an account switch
+tests/player-controller.test.js > Player Profile dialog ignores a late load response after an account switch
+tests/player-controller.test.js > Player Profile dialog ignores a late save response after an account switch
+tests/player-controller.test.js > Player Profile dialog ignores score failure after an account switch
+tests/player-controller.test.js > Player Profile dialog ignores score success after an account switch
 tests/player-controller.test.js > Player Profile dialog initializes Clerk before creating authenticated Checkout
 tests/player-controller.test.js > Player Profile dialog initializes Clerk before reading and saving Cloud Quest Progress
 tests/player-controller.test.js > Player Profile dialog keeps Guest Daily submissions casual without calling the verified route
@@ -2267,6 +2275,7 @@ tests/player-controller.test.js > Player Profile dialog re-enables auth and sync
 tests/player-controller.test.js > Player Profile dialog reads the authenticated allowance status
 tests/player-controller.test.js > Player Profile dialog reads the server-owned enforcement state
 tests/player-controller.test.js > Player Profile dialog rejects guest-tagged escape payload even if Clerk signs in concurrently during submitEscapedRun (4733483131)
+tests/player-controller.test.js > Player Profile dialog releases Save when a transient account switch hides the response
 tests/player-controller.test.js > Player Profile dialog reports the initial identity and its explicit sign-out
 tests/player-controller.test.js > Player Profile dialog reports when Clerk removes the active account identity
 tests/player-controller.test.js > Player Profile dialog requires a Player Profile before submitting a verified Daily result
@@ -2277,6 +2286,7 @@ tests/player-controller.test.js > Player Profile dialog serializes ensureClerkAv
 tests/player-controller.test.js > Player Profile dialog settles signOut without deadlocking when clerkBrowser.signOut awaits onChange (Engine 2 P1)
 tests/player-controller.test.js > Player Profile dialog submits an escaped Run with its runId, actionLog, and replayOwnerId (V1 PR 2)
 tests/player-controller.test.js > Player Profile dialog suppresses /api/scores submission for guest-replay or missing actionLog/runId
+tests/player-controller.test.js > Player Profile dialog verifies Daily when Clerk restores the initial session
 tests/player-controller.test.js > Player Profile dialog warns before signing out when an offline result is unverified
 tests/player-controller.test.js > Player Profile dialog wraps localStorage safely when creating getClassroomId under restricted storage (C3 watch)
 tests/player-route.test.js > player API B-108: refuses a score idempotency key with the reserved offline_ prefix (enforcement off)
